@@ -4,11 +4,32 @@ import { expect } from 'chai';
 
 import { expectPromise } from '../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
+import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 import { withAsyncUsing } from '../../__testUtils__/withAsyncUsing.ts';
 
 import { mapAsyncIterable } from '../mapAsyncIterable.ts';
 
 /* eslint-disable @typescript-eslint/require-await */
+
+async function expectSourceClosedAfterThrow(firstPull: 'source' | 'mapped') {
+  const events = source();
+  const returned = spyOnMethod(events, 'return');
+  const mapped = mapAsyncIterable(events, (value) => value);
+  const first = await (firstPull === 'mapped' ? mapped : events).next();
+  expect(first).to.deep.equal({ value: 1, done: false });
+
+  await expectPromise(mapped.throw(new Error('stop'))).toRejectWith('stop');
+  expect(returned.callCount).to.equal(1);
+
+  async function* source() {
+    try {
+      yield 1;
+    } catch {
+      yield 2;
+    }
+  }
+}
+
 describe('mapAsyncIterable', () => {
   it('maps over async generator', async () => {
     async function* source() {
@@ -284,6 +305,14 @@ describe('mapAsyncIterable', () => {
     const thrown = mapped.throw(abortReason);
     await expectPromise(thrown).toRejectWith('aborted');
     expect(storedReason).to.equal(abortReason);
+  });
+
+  describe('when the source handles throw and yields again', () => {
+    it('closes the source after a direct pull', () =>
+      expectSourceClosedAfterThrow('source'));
+
+    it('closes the source after a pull through the mapper', () =>
+      expectSourceClosedAfterThrow('mapped'));
   });
 
   it('throws given reason, ignoring source throw result', async () => {
