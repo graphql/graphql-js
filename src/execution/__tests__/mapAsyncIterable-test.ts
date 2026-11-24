@@ -143,6 +143,31 @@ describe('mapAsyncIterable', () => {
     });
   });
 
+  it('closes the active source without delivering its pending item', async () => {
+    let cursors = 0;
+    const closed: Array<number> = [];
+    const source = {
+      [Symbol.asyncIterator]() {
+        const id = ++cursors;
+        return {
+          next: () => Promise.resolve({ done: false, value: id }),
+          return() {
+            closed.push(id);
+            return Promise.resolve({ done: true, value: undefined });
+          },
+        };
+      },
+    };
+    const mapped = mapAsyncIterable(source, (value) => value);
+    expect(await mapped.next()).to.deep.equal({ value: 1, done: false });
+    const pending = mapped.next();
+    const closing = mapped.return();
+    expect(await pending).to.deep.equal({ value: undefined, done: true });
+    await closing;
+    expect(closed).to.deep.equal([1]);
+    expect(cursors).to.equal(1);
+  });
+
   it('allows returning early from mapped async iterable', async () => {
     const items = [1, 2, 3];
 

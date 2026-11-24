@@ -15,32 +15,46 @@ export function mapAsyncIterable<T, U>(
   mapFn: (value: T) => PromiseOrValue<U>,
 ): AsyncGenerator<U, void, void> {
   const iterator = iterable[Symbol.asyncIterator]();
-
-  let started = false;
+  let closed = false;
 
   return withConcurrentAbruptClose(map(), close, (reason) =>
     close(true, reason),
   );
 
   async function* map(): AsyncGenerator<U, void, void> {
-    started = true;
-    for await (const value of iterable) {
-      yield mapFn(value);
+    try {
+      while (true) {
+        // eslint-disable-next-line no-await-in-loop
+        const iteration = await iterator.next();
+        if (iteration.done) {
+          closed = true;
+          return;
+        }
+        if (closed) {
+          ignoreRejection(iteration.value);
+          return;
+        }
+        yield mapFn(iteration.value);
+      }
+    } catch (error) {
+      await close();
+      throw error;
     }
   }
 
   async function close(throwing = false, reason?: unknown): Promise<void> {
+    if (closed) {
+      return;
+    }
+    closed = true;
     const thrown = throwing ? iterator.throw?.(reason) : undefined;
     if (thrown !== undefined) {
       const iteration = await thrown;
       if (iteration.done) {
         return;
       }
+      // The source caught the error and yielded another event.
       ignoreRejection(iteration.value);
-      // An active for-await loop closes the iterator when the error leaves it.
-      if (started) {
-        return;
-      }
     }
     await returnIteratorCatchingErrors(iterator);
   }
