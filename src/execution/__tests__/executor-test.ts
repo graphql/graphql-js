@@ -1581,6 +1581,24 @@ describe('Execute: Handles basic execution tasks', () => {
     expect(third).to.not.equal(first);
   });
 
+  it('observes each promised item once when execution ignores @stream', async () => {
+    let observations = 0;
+    const promise = Promise.resolve(1);
+    const item: PromiseLike<number> = {
+      then(onFulfilled, onRejected) {
+        ++observations;
+        return promise.then(onFulfilled, onRejected);
+      },
+    };
+    const result = await executeIgnoringIncremental({
+      schema: buildSchema('type Query { items: [Int] }'),
+      document: parse('{ items @stream }'),
+      rootValue: { items: [item] },
+    });
+    expect(result).to.deep.equal({ data: { items: [1] } });
+    expect(observations).to.equal(1);
+  });
+
   it('memoizes getStreamUsage results', () => {
     const itemType = new GraphQLObjectType({
       name: 'Item',
