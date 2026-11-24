@@ -5,7 +5,6 @@ import { invariant } from '../jsutils/invariant.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
-import { memoize2 } from '../jsutils/memoize2.ts';
 import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
@@ -69,7 +68,7 @@ import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import { createSharedExecutionContext } from './createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { StreamUsage } from './getStreamUsage.ts';
-import { getStreamUsage as _getStreamUsage } from './getStreamUsage.ts';
+import { getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
 import type { ListIterator } from './ListIterator.ts';
 import { ResolverAbortController } from './ResolverAbortController.ts';
@@ -132,12 +131,7 @@ export const collectSubfields: (
 );
 
 /** @internal */
-export const getStreamUsage: typeof _getStreamUsage = memoize2(
-  (
-    validatedExecutionArgs: ValidatedExecutionArgs,
-    fieldDetailsList: FieldDetailsList,
-  ) => _getStreamUsage(validatedExecutionArgs, fieldDetailsList),
-);
+export { getStreamUsage };
 
 class CollectedErrors {
   private _errorPositions?: Set<Path | undefined>;
