@@ -12,7 +12,12 @@ interface Rejected {
 
 type Settled<T> = { status: 'fulfilled'; value: T } | Rejected;
 
+interface Abortable {
+  abort: (reason?: unknown) => void;
+}
+
 interface ItemEntry<T> {
+  abortable?: Abortable | undefined;
   settled?: Settled<T>;
 }
 
@@ -22,7 +27,10 @@ interface BatchRequest<T> {
 }
 
 interface QueueExecutorOptions<T> {
-  push: (item: PromiseLike<T> | T) => PromiseOrValue<void>;
+  push: (
+    item: PromiseLike<T> | T,
+    abortable?: Abortable,
+  ) => PromiseOrValue<void>;
   stop: (reason?: unknown) => PromiseOrValue<void>;
   onStop: (cleanup: (reason?: unknown) => PromiseOrValue<void>) => void;
   started: Promise<void>;
@@ -229,7 +237,6 @@ export class Queue<T> {
     reason: unknown,
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
-    this._stopRequested = true;
     const cleanupPromises: Array<Promise<void>> = [];
     for (const cleanup of this._stopCleanupCallbacks) {
       try {
@@ -288,13 +295,16 @@ export class Queue<T> {
     return promise;
   }
 
-  private _push(item: PromiseLike<T> | T): PromiseOrValue<void> {
+  private _push(
+    item: PromiseLike<T> | T,
+    abortable?: Abortable,
+  ): PromiseOrValue<void> {
     if (this._stopRequested) {
       throw new Error('Cannot push after stop has been requested.');
     }
     const maybePushPromise = this._reserve();
     if (isPromiseLike(item)) {
-      const entry: ItemEntry<T> = {};
+      const entry: ItemEntry<T> = { abortable };
       this._entries.push(entry);
       item.then(
         (resolved) => {
@@ -308,6 +318,7 @@ export class Queue<T> {
       );
     } else {
       this._entries.push({
+        abortable,
         settled: { status: 'fulfilled', value: item },
       });
       this._deliverBatchIfReady();
@@ -321,24 +332,34 @@ export class Queue<T> {
   ): PromiseOrValue<void> {
     if (this._stopRequested) {
       if (this._entries.length > 0) {
-        this._discardEntries();
+        this._discardEntries(reason);
         this._deliverBatchIfReady();
       }
       return this._stopCompletion;
     }
-    this._discardEntries();
+    this._stopRequested = true;
+    this._discardEntries(reason);
     return this._runStopCleanup(reason, afterCleanup);
   }
 
-  private _discardEntries(): void {
-    this._entries.length = 0;
+  private _discardEntries(reason: unknown): void {
+    const entries = this._entries;
+    this._entries = [];
     this._flush();
+    for (const entry of entries) {
+      try {
+        entry.abortable?.abort(reason);
+      } catch {
+        // Ignore cleanup errors, as with onStop callbacks.
+      }
+    }
   }
 
   private _stop(failure?: { reason: unknown }): PromiseOrValue<void> {
     if (this._stopRequested) {
       return this._stopCompletion;
     }
+    this._stopRequested = true;
     const stopCompletion = this._runStopCleanup(failure?.reason, () => {
       // A queued item may have already failed during cleanup.
       if (this._isStopped) {
@@ -381,9 +402,9 @@ export class Queue<T> {
     if (!this._stopRequested) {
       return this.abort(reason);
     }
-    this._stopOutcome = undefined;
-    this._discardEntries();
     this._isStopped = true;
+    this._stopOutcome = undefined;
+    this._discardEntries(reason);
     this._rejectBatchRequests(reason);
   }
 

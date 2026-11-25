@@ -301,6 +301,60 @@ describe('Queue', () => {
     );
   });
 
+  it('aborts only unconsumed items after the producer stops', async () => {
+    const pending = promiseWithResolvers<number>();
+    const discarded: Array<[number, unknown]> = [];
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1, recordAbortFor(1));
+      push(pending.promise, recordAbortFor(2));
+      push(3, recordAbortFor(3));
+      stop();
+    });
+    const items = queue.subscribe();
+    expect(await items.next()).to.deep.equal({ done: false, value: [1] });
+
+    const reason = new Error('discard');
+    await queue.abort(reason);
+    pending.resolve(2);
+    await queue.abort(reason);
+
+    expect(discarded).to.deep.equal([
+      [2, reason],
+      [3, reason],
+    ]);
+    expect(await items.next()).to.deep.equal({ done: true, value: undefined });
+
+    function recordAbortFor(value: number) {
+      return {
+        abort(error?: unknown) {
+          discarded.push([value, error]);
+        },
+      };
+    }
+  });
+
+  it('finishes discarding items when an abort closes the queue again', async () => {
+    const discarded: Array<unknown> = [];
+    const reason = new Error('discard');
+    const queue = new Queue<number>(({ push }) => {
+      push(1, {
+        abort() {
+          queue.abort(new Error('second discard'));
+          throw new Error('cleanup failed');
+        },
+      });
+      push(2, {
+        abort(error) {
+          discarded.push(error);
+        },
+      });
+    });
+
+    await queue.abort(reason);
+    expect(discarded).to.deep.equal([reason]);
+    await expectPromise(queue.subscribe().next()).toRejectWith('discard');
+  });
+
   it('onStop fires with queue.cancel()', async () => {
     const fixture = createQueueWithOnStopCallback();
     const { queue } = fixture;
