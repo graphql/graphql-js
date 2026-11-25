@@ -10,6 +10,7 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
   onFinished: () => void,
   abortSignal: AbortSignal | undefined,
 ): AsyncGenerator<U, void, void> {
+  let finished = false;
   const results = withConcurrentAbruptClose(
     mapAsyncIterable(events, (batch) => {
       const result = handleBatch(batch);
@@ -29,7 +30,11 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
   }
 
   function finish(): void {
-    onFinished();
+    if (finished) {
+      return;
+    }
+    finished = true;
     abortSignal?.removeEventListener('abort', abort);
+    onFinished();
   }
 }
