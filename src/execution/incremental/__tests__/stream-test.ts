@@ -798,6 +798,44 @@ describe('Execute: stream directive', () => {
     ]);
     expect(order).to.deep.equal([0, 1, 2]);
   });
+  it('delivers ready eager items together while a later item is pending', async () => {
+    const first = promiseWithResolvers<string>();
+    const second = promiseWithResolvers<string>();
+    const last = promiseWithResolvers<string>();
+    const result = await experimentalExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream }'),
+      rootValue: { scalarList: [first.promise, second.promise, last.promise] },
+      enableEarlyExecution: true,
+    });
+    assert('initialResult' in result);
+    expectJSON(result.initialResult).toDeepEqual({
+      data: { scalarList: [] },
+      pending: [{ id: '0', path: ['scalarList'] }],
+      hasNext: true,
+    });
+
+    const next = result.subsequentResults.next();
+    first.resolve('apple');
+    second.resolve('banana');
+    expectJSON(await next).toDeepEqual({
+      value: {
+        incremental: [{ items: ['apple', 'banana'], id: '0' }],
+        hasNext: true,
+      },
+      done: false,
+    });
+
+    last.resolve('coconut');
+    expectJSON(await result.subsequentResults.next()).toDeepEqual({
+      value: {
+        incremental: [{ items: ['coconut'], id: '0' }],
+        completed: [{ id: '0' }],
+        hasNext: false,
+      },
+      done: false,
+    });
+  });
   it('Executes early if specified', async () => {
     const document = parse(`
       query {

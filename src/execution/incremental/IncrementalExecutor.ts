@@ -936,16 +936,11 @@ export class IncrementalExecutor<
             if (isPromiseLike(streamItemResult)) {
               if (enableEarlyExecution) {
                 activeItems.add(executor);
-                streamItemResult = streamItemResult.then(
-                  (resolved) => {
-                    activeItems.delete(executor);
-                    return resolved;
-                  },
-                  (error: unknown) => {
-                    activeItems.delete(executor);
-                    throw error;
-                  },
-                );
+                streamItemResult.then(settled, settled);
+
+                function settled(): void {
+                  activeItems.delete(executor);
+                }
               } else {
                 // eslint-disable-next-line no-await-in-loop
                 streamItemResult = await streamItemResult;
