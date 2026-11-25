@@ -62,6 +62,8 @@ export function withConcurrentAbruptClose<T>(
       await runAbruptCloseFn(beforeReturn);
       if (typeof generator[asyncDispose] === 'function') {
         await generator[asyncDispose]();
+      } else {
+        await generator.return();
       }
     },
   };

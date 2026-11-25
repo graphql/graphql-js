@@ -375,6 +375,7 @@ describe('withConcurrentAbruptClose', () => {
       },
     };
 
+    const returned = spyOnMethod(source, 'return');
     const wrapped = withConcurrentAbruptClose(
       source as AsyncGenerator<number, void, void>,
       () => {
@@ -384,6 +385,7 @@ describe('withConcurrentAbruptClose', () => {
 
     await wrapped[asyncDispose]();
     expect(cleanupCalls).to.equal(1);
+    expect(returned.callCount).to.equal(1);
   });
 
   it('returns the generator itself when the `Symbol.asyncIterator` method is called', async () => {
