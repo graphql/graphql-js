@@ -12,6 +12,8 @@ import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 import { promiseReduce } from '../jsutils/promiseReduce.ts';
+import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
+import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import type { GraphQLFormattedError } from '../error/GraphQLError.ts';
@@ -896,20 +898,17 @@ export class Executor<
     }
   }
 
-  /**
-   * Complete a async iterator value by completing the result and calling
-   * recursively until all the results are completed.
-   *
-   * @internal
-   */
-  async completeAsyncIterableValue(
+  /** @internal */
+  async collectAsyncIterableValue(
     returnType: GraphQLList<GraphQLOutputType>,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     items: AsyncIterable<unknown>,
     positionContext: TPositionContext | undefined,
-  ): Promise<ReadonlyArray<unknown>> {
+    list: PromiseWithResolvers<ReadonlyArray<unknown>>,
+  ): Promise<void> {
+    const tracker = this.sharedExecutionContext.asyncWorkTracker;
     const itemType = returnType.ofType;
     const streamUsage = this.getListStreamUsage(
       path,
@@ -968,11 +967,9 @@ export class Executor<
         index++;
       }
     } catch (error) {
-      this.sharedExecutionContext.asyncWorkTracker.closeIterator(asyncIterator);
+      tracker.closeIterator(asyncIterator);
       if (containsPromise) {
-        this.sharedExecutionContext.asyncWorkTracker.addValues(
-          completedResults,
-        );
+        tracker.addValues(completedResults);
       }
       throw error;
     }
@@ -980,16 +977,14 @@ export class Executor<
     // Throwing on completion outside of the loop may allow engines to better optimize
     if (this.aborted) {
       if (!iteration?.done) {
-        this.sharedExecutionContext.asyncWorkTracker.closeIterator(
-          asyncIterator,
-        );
+        tracker.closeIterator(asyncIterator);
       }
       throw new Error('Aborted!');
     }
 
-    return containsPromise
-      ? this.promiseAll(completedResults)
-      : completedResults;
+    list.resolve(
+      containsPromise ? this.promiseAll(completedResults) : completedResults,
+    );
   }
 
   /* node:coverage ignore next 12 */
@@ -1019,14 +1014,18 @@ export class Executor<
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
     if (isAsyncIterable(result)) {
-      return this.completeAsyncIterableValue(
+      const list = promiseWithResolvers<ReadonlyArray<unknown>>();
+      const collecting = this.collectAsyncIterableValue(
         returnType,
         fieldDetailsList,
         info,
         path,
         result,
         positionContext,
+        list,
       );
+      collecting.catch(list.reject);
+      return list.promise;
     }
 
     if (!isIterableObject(result)) {
