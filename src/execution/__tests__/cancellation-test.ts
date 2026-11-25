@@ -1851,6 +1851,51 @@ describe('Execute: Cancellation', () => {
     expect(id.callCount).to.equal(0);
   });
 
+  it('observes the value yielded by a sync producer that aborts before exhaustion', async () => {
+    const controller = new AbortController();
+    const item = promiseWithResolvers<string>();
+    const iterator = produce();
+    const returned = spyOnMethod(iterator, 'return');
+    expect(() =>
+      execute({
+        schema,
+        document: parse('{ todo { items } }'),
+        abortSignal: controller.signal,
+        rootValue: { todo: { items: iterator } },
+      }),
+    ).to.throw('This operation was aborted');
+    expect(returned.callCount).to.equal(0);
+    item.reject(new Error('late'));
+    await setImmediate();
+
+    function* produce() {
+      controller.abort();
+      yield item.promise;
+    }
+  });
+
+  it('retains the completed list when its final pull aborts execution', () => {
+    const controller = new AbortController();
+    const items = abortOnFinalPull(controller);
+    const returned = spyOnMethod(items, 'return');
+    let caught: unknown;
+    try {
+      execute({
+        schema,
+        document: parse('{ todo { items } }'),
+        rootValue: { todo: { items } },
+        abortSignal: controller.signal,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    assert(caught instanceof AbortedGraphQLExecutionError);
+    expectJSON(caught.abortedResult).toDeepEqual({
+      data: { todo: { items: ['item'] } },
+    });
+    expect(returned.callCount).to.equal(0);
+  });
+
   describe('when a sync stream aborts on its final pull', () => {
     it('does not close the stream during incremental execution', () =>
       expectNoReturnAfterFinalStreamPull(experimentalExecuteIncrementally));

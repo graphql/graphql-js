@@ -1082,6 +1082,9 @@ export class Executor<
     let reading = false;
     try {
       while (true) {
+        if (this.aborted) {
+          throw new Error('Aborted!');
+        }
         if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
@@ -1101,6 +1104,14 @@ export class Executor<
 
         const item = iteration.value;
         reading = false;
+        if (this.aborted) {
+          this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+            item,
+            itemType,
+          );
+          continue;
+        }
+
         // No need to modify the info object containing the path,
         // since from here on it is not ever accessed by resolver functions.
         const itemPath = addPath(path, index, undefined);
