@@ -853,8 +853,8 @@ export class IncrementalExecutor<
   ): Queue<StreamItemResult> {
     const createSubExecutor = this.getCreateSubExecutor();
     const { enableEarlyExecution } = this.validatedExecutionArgs;
-    const sharedExecutionContext = this.sharedExecutionContext;
-    const queue = new Queue<StreamItemResult>(
+    const { asyncWorkTracker } = this.sharedExecutionContext;
+    return new Queue<StreamItemResult>(
       async ({ push, stop, onStop, started }) => {
         const abortStreamItems = new Set<(reason?: unknown) => void>();
         let finishedNormally = false;
@@ -867,11 +867,9 @@ export class IncrementalExecutor<
               abortStreamItem(reason);
             }
             if (iterator.isAsync) {
-              sharedExecutionContext.asyncWorkTracker.closeIterator(
-                iterator.handle,
-              );
+              asyncWorkTracker.closeIterator(iterator.handle);
             } else {
-              sharedExecutionContext.asyncWorkTracker.collectIteratorPromises(
+              asyncWorkTracker.collectIteratorPromises(
                 iterator.handle,
                 itemType,
               );
@@ -879,86 +877,84 @@ export class IncrementalExecutor<
           }
         });
         await (enableEarlyExecution ? Promise.resolve() : started);
-        if (stopRequested) {
-          return;
-        }
-        let index = initialIndex;
-        while (true) {
-          let iteration;
-          try {
-            if (iterator.isAsync) {
-              // eslint-disable-next-line no-await-in-loop
-              iteration = await iterator.handle.next();
-              if (stopRequested) {
-                return;
+        return produce();
+
+        async function produce() {
+          let index = initialIndex;
+          // eslint-disable-next-line no-unmodified-loop-condition -- onStop can run during an await.
+          while (!stopRequested) {
+            let iteration;
+            try {
+              if (iterator.isAsync) {
+                // eslint-disable-next-line no-await-in-loop
+                iteration = await iterator.handle.next();
+                if (stopRequested) {
+                  return;
+                }
+              } else {
+                iteration = iterator.handle.next();
               }
-            } else {
-              iteration = iterator.handle.next();
-            }
-          } catch (rawError) {
-            throw locatedError(
-              rawError,
-              toNodes(fieldDetailsList),
-              pathToArray(streamPath),
-            );
-          }
-
-          if (iteration.done) {
-            finishedNormally = true;
-            ignoreRejection(stop());
-            return;
-          }
-
-          const itemPath = addPath(streamPath, index, undefined);
-
-          const executor = createSubExecutor();
-
-          let streamItemResult = executor.completeStreamItem(
-            itemPath,
-            iteration.value,
-            fieldDetailsList,
-            info,
-            itemType,
-          );
-          if (isPromiseLike(streamItemResult)) {
-            if (enableEarlyExecution) {
-              const abortStreamItem = (reason?: unknown) =>
-                executor.abort(reason);
-              abortStreamItems.add(abortStreamItem);
-              streamItemResult = streamItemResult.then(
-                (resolved) => {
-                  abortStreamItems.delete(abortStreamItem);
-                  return resolved;
-                },
-                (error: unknown) => {
-                  abortStreamItems.delete(abortStreamItem);
-                  throw error;
-                },
+            } catch (rawError) {
+              throw locatedError(
+                rawError,
+                toNodes(fieldDetailsList),
+                pathToArray(streamPath),
               );
-            } else {
-              // eslint-disable-next-line no-await-in-loop
-              streamItemResult = await streamItemResult;
             }
-          }
-          if (stopRequested) {
-            ignoreRejection(streamItemResult);
-            return;
-          }
-          const pushResult = push(streamItemResult);
-          if (isPromise(pushResult)) {
-            // eslint-disable-next-line no-await-in-loop
-            await pushResult;
-            if (stopRequested) {
+
+            if (iteration.done) {
+              finishedNormally = true;
+              ignoreRejection(stop());
               return;
             }
+
+            const itemPath = addPath(streamPath, index, undefined);
+
+            const executor = createSubExecutor();
+
+            let streamItemResult = executor.completeStreamItem(
+              itemPath,
+              iteration.value,
+              fieldDetailsList,
+              info,
+              itemType,
+            );
+            if (isPromiseLike(streamItemResult)) {
+              if (enableEarlyExecution) {
+                const abortStreamItem = (reason?: unknown) =>
+                  executor.abort(reason);
+                abortStreamItems.add(abortStreamItem);
+                streamItemResult = streamItemResult.then(
+                  (resolved) => {
+                    abortStreamItems.delete(abortStreamItem);
+                    return resolved;
+                  },
+                  (error: unknown) => {
+                    abortStreamItems.delete(abortStreamItem);
+                    throw error;
+                  },
+                );
+              } else {
+                // eslint-disable-next-line no-await-in-loop
+                streamItemResult = await streamItemResult;
+              }
+            }
+            if (stopRequested) {
+              ignoreRejection(streamItemResult);
+              return;
+            }
+            const pushResult = push(streamItemResult);
+            if (isPromise(pushResult)) {
+              // eslint-disable-next-line no-await-in-loop
+              await pushResult;
+            }
+            index += 1;
           }
-          index += 1;
         }
       },
       // set initialCapacity to 100 by default
       100,
     );
-    return queue;
   }
 
   completeStreamItem(
