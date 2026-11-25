@@ -62,6 +62,15 @@ const schema = buildSchema(`
   }
 `);
 
+function subscribeToFoo(foo: unknown, abortSignal?: AbortSignal) {
+  return subscribe({
+    schema,
+    document: parse('subscription { foo }'),
+    rootValue: { foo },
+    abortSignal,
+  });
+}
+
 describe('Execute: Cancellation', () => {
   it('should stop the execution when aborted during object field completion', async () => {
     const abortController = new AbortController();
@@ -935,6 +944,66 @@ describe('Execute: Cancellation', () => {
         },
       ],
     });
+  });
+
+  it('closes a subscription source delivered after subscription setup was aborted', async () => {
+    const controller = new AbortController();
+    const source = promiseWithResolvers<unknown>();
+    const closed = promiseWithResolvers<undefined>();
+    const iterator = {
+      next() {
+        throw new Error('unexpected next');
+      },
+      return() {
+        closed.resolve(undefined);
+        return Promise.reject(new Error('return failed'));
+      },
+    };
+    const result = subscribeToFoo(() => source.promise, controller.signal);
+    controller.abort();
+    expectJSON(await result).toDeepEqual({
+      errors: [
+        {
+          message: 'This operation was aborted',
+          locations: [{ line: 1, column: 16 }],
+          path: ['foo'],
+        },
+      ],
+    });
+    source.resolve({ [Symbol.asyncIterator]: () => iterator });
+    await closed.promise;
+  });
+
+  it('skips formatting a discarded subscription resolver result', async () => {
+    const controller = new AbortController();
+    const source = promiseWithResolvers<unknown>();
+    const result = subscribeToFoo(() => source.promise, controller.signal);
+    const value = { toJSON: () => 'unused' };
+    const toJSON = spyOnMethod(value, 'toJSON');
+
+    controller.abort();
+    await result;
+    source.resolve(value);
+    await resolveOnNextTick();
+    expect(toJSON.callCount).to.equal(0);
+  });
+
+  it('handles a subscription source that rejects after the setup was cancelled', async () => {
+    const controller = new AbortController();
+    const source = promiseWithResolvers<unknown>();
+    const result = subscribeToFoo(() => source.promise, controller.signal);
+    controller.abort();
+    expectJSON(await result).toDeepEqual({
+      errors: [
+        {
+          message: 'This operation was aborted',
+          locations: [{ line: 1, column: 16 }],
+          path: ['foo'],
+        },
+      ],
+    });
+    source.reject(new Error('late source failure'));
+    await resolveOnNextTick();
   });
 
   it('should successfully wrap the subscription', async () => {

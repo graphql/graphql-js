@@ -1,5 +1,6 @@
 /** @category Execution */
 
+import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
 import { inspect } from '../jsutils/inspect.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
@@ -55,6 +56,7 @@ import { getVariableSignature } from './getVariableSignature.ts';
 import type { ExperimentalIncrementalExecutionResults } from './incremental/IncrementalExecutor.ts';
 import { IncrementalExecutor } from './incremental/IncrementalExecutor.ts';
 import { mapAsyncIterable } from './mapAsyncIterable.ts';
+import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 import { getArgumentValues, getVariableValues } from './values.ts';
 
 const UNEXPECTED_EXPERIMENTAL_DIRECTIVES =
@@ -1174,7 +1176,18 @@ function resolvePromisedEventStream(
   const promise = abortSignal
     ? cancellablePromise(promisedResult, abortSignal)
     : promisedResult;
-  return promise.then(assertEventStream);
+  return promise.then(assertEventStream, (error: unknown) => {
+    if (abortSignal?.aborted) {
+      ignoreRejection(promisedResult.then(closeEventStream));
+    }
+    throw error;
+  });
+}
+
+function closeEventStream(result: unknown): PromiseOrValue<void> {
+  if (isAsyncIterable(result)) {
+    return returnIteratorCatchingErrors(result[Symbol.asyncIterator]());
+  }
 }
 
 function assertEventStream(result: unknown): AsyncIterable<unknown> {
