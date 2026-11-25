@@ -515,6 +515,36 @@ describe('Execute: Hooks', () => {
     await asyncWorkObserved;
   });
 
+  it('waits for source cleanup when a stream closes before its first pull', async () => {
+    const cleanup = promiseWithResolvers<IteratorResult<string>>();
+    const finished = promiseWithResolvers<undefined>();
+    const hook = spyOn(() => finished.resolve(undefined));
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { items @stream } }'),
+      rootValue: {
+        todo: {
+          items: {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next() {
+              throw new Error('unexpected pull');
+            },
+            return: () => cleanup.promise,
+          },
+        },
+      },
+      hooks: { asyncWorkFinished: hook },
+    });
+    assert('initialResult' in result);
+    await result.subsequentResults.return();
+    expect(hook.callCount).to.equal(0);
+    cleanup.resolve({ done: true, value: undefined });
+    await finished.promise;
+    expect(hook.callCount).to.equal(1);
+  });
+
   it('waits for a running deferred resolver after the consumer closes delivery', async () => {
     const items = promiseWithResolvers<ReadonlyArray<string>>();
     const started = promiseWithResolvers<undefined>();
