@@ -1173,38 +1173,8 @@ export class Executor<
         ),
       );
       return true;
-    } else if (
-      this.completeListItemValue(
-        item,
-        completedResults,
-        itemType,
-        fieldDetailsList,
-        info,
-        itemPath,
-        positionContext,
-      )
-    ) {
-      return true;
     }
-    return false;
-  }
 
-  /**
-   * Complete a list item value by adding it to the completed results.
-   *
-   * Returns true if the value is a Promise.
-   *
-   * @internal
-   */
-  completeListItemValue(
-    item: unknown,
-    completedResults: Array<unknown>,
-    itemType: GraphQLOutputType,
-    fieldDetailsList: FieldDetailsList,
-    info: GraphQLResolveInfo,
-    itemPath: Path,
-    positionContext: TPositionContext | undefined,
-  ): boolean {
     try {
       const completedItem = this.completeValue(
         itemType,
