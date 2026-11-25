@@ -1057,15 +1057,11 @@ export function mapSourceToResponseEvent(
     return rootSelectionSetExecutor(perEventExecutionArgs);
   }
 
-  const externalAbortSignal = validatedExecutionArgs.externalAbortSignal;
-  if (externalAbortSignal) {
-    const generator = mapAsyncIterable(sourceEventStream, mapFn);
-    return {
-      ...generator,
-      next: () => cancellablePromise(generator.next(), externalAbortSignal),
-    };
-  }
-  return mapAsyncIterable(sourceEventStream, mapFn);
+  return mapAsyncIterable(
+    sourceEventStream,
+    mapFn,
+    validatedExecutionArgs.externalAbortSignal,
+  );
 }
 
 function executeSubscription(

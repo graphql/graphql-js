@@ -1,6 +1,7 @@
 import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 
+import { cancellablePromise } from './cancellablePromise.ts';
 import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 import { withConcurrentAbruptClose } from './withConcurrentAbruptClose.ts';
 
@@ -13,21 +14,46 @@ import { withConcurrentAbruptClose } from './withConcurrentAbruptClose.ts';
 export function mapAsyncIterable<T, U>(
   iterable: AsyncGenerator<T> | AsyncIterable<T>,
   mapFn: (value: T) => PromiseOrValue<U>,
+  abortSignal?: AbortSignal,
 ): AsyncGenerator<U, void, void> {
   const iterator = iterable[Symbol.asyncIterator]();
   let closed = false;
 
-  return withConcurrentAbruptClose(map(), close, (reason) =>
+  const generator = withConcurrentAbruptClose(map(), close, (reason) =>
     close(true, reason),
   );
+  if (!abortSignal) {
+    return generator;
+  }
+  let aborted = false;
+  if (abortSignal.aborted) {
+    abort();
+  } else {
+    abortSignal.addEventListener('abort', abort);
+  }
+  return {
+    ...generator,
+    next() {
+      const result = generator.next();
+      return closed && !aborted
+        ? result
+        : cancellablePromise(result, abortSignal);
+    },
+  };
+
+  function abort(): void {
+    aborted = true;
+    ignoreRejection(generator.return());
+  }
 
   async function* map(): AsyncGenerator<U, void, void> {
     try {
-      while (true) {
+      // A consumer can close the iterator while the generator is suspended.
+      while (!closed) {
         // eslint-disable-next-line no-await-in-loop
         const iteration = await iterator.next();
         if (iteration.done) {
-          closed = true;
+          finish();
           return;
         }
         if (closed) {
@@ -46,7 +72,7 @@ export function mapAsyncIterable<T, U>(
     if (closed) {
       return;
     }
-    closed = true;
+    finish();
     const thrown = throwing ? iterator.throw?.(reason) : undefined;
     if (thrown !== undefined) {
       const iteration = await thrown;
@@ -57,5 +83,10 @@ export function mapAsyncIterable<T, U>(
       ignoreRejection(iteration.value);
     }
     await returnIteratorCatchingErrors(iterator);
+  }
+
+  function finish(): void {
+    closed = true;
+    abortSignal?.removeEventListener('abort', abort);
   }
 }
