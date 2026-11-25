@@ -4,7 +4,7 @@ import { expect } from 'chai';
 
 import { expectEqualPromisesOrValues } from '../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
-import { spyOn } from '../../__testUtils__/spyOn.ts';
+import { spyOn, spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
@@ -298,5 +298,22 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
     tracker.collectIteratorPromises(iterator);
     await tracker.wait();
     expect(first.then.callCount).to.equal(1);
+  });
+
+  it('keeps previously yielded work and closes an iterator if draining throws', async () => {
+    const tracker = new AsyncWorkTracker();
+    const item = promiseWithResolvers<string>();
+    const iterator = values();
+    const returned = spyOnMethod(iterator, 'return');
+    tracker.collectIteratorPromises(iterator);
+    expect(returned.callCount).to.equal(1);
+    expect(tracker.wait()).to.be.instanceOf(Promise);
+    item.reject(new Error('late'));
+    await tracker.wait();
+
+    function* values() {
+      yield item.promise;
+      throw new Error('next failed');
+    }
   });
 });

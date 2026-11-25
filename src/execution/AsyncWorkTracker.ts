@@ -65,7 +65,7 @@ export class AsyncWorkTracker {
     try {
       this.addValues({ [Symbol.iterator]: () => iterator });
     } catch {
-      // Previously yielded promises are already tracked.
+      this.closeIterator(iterator);
     }
   }
 
