@@ -4266,6 +4266,23 @@ describe('Execute: stream directive (cancellation)', () => {
     expect(deferredAuthorSpy.callCount).to.equal(0);
   });
 
+  it('cancels pending items after early execution exhausts the stream source', async () => {
+    const item = promiseWithResolvers<{ name: () => string }>();
+    const result = await experimentalExecuteIncrementally({
+      schema,
+      document: parse('{ friendList @stream { name } }'),
+      rootValue: { friendList: [item.promise] },
+      enableEarlyExecution: true,
+    });
+    assert('initialResult' in result);
+    await result.subsequentResults.return();
+    const value = { name: () => 'late' };
+    const name = spyOnMethod(value, 'name');
+    item.resolve(value);
+    await resolveOnNextTick();
+    expect(name.callCount).to.equal(0);
+  });
+
   it('stops when the stream queue is back-pressured and the consumer cancels', async () => {
     const document = parse('{ scalarList @stream(initialCount: 0) }');
     const { promise: reachedCapacity, resolve: resolveReachedCapacity } =
