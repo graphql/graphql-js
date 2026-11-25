@@ -377,6 +377,12 @@ export type IncrementalWork = Work<
   ItemStream
 >;
 
+interface CollectedIncrementalWork {
+  groups: Array<DeliveryGroup>;
+  tasks: Array<ExecutionGroup>;
+  streams: Array<ItemStream>;
+}
+
 /** @internal */
 export interface ExecutionGroupResult {
   value: ExecutionGroupValue;
@@ -400,9 +406,7 @@ export class IncrementalExecutor<
   TExperimental = ExperimentalIncrementalExecutionResults,
 > extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
   deferUsageSet?: DeferUsageSet | undefined;
-  groups: Array<DeliveryGroup>;
-  tasks: Array<ExecutionGroup>;
-  streams: Array<ItemStream>;
+  incrementalWork?: CollectedIncrementalWork;
 
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
@@ -411,9 +415,6 @@ export class IncrementalExecutor<
   ) {
     super(validatedExecutionArgs, sharedExecutionContext);
     this.deferUsageSet = deferUsageSet;
-    this.groups = [];
-    this.tasks = [];
-    this.streams = [];
   }
 
   getCreateSubExecutor(): (
@@ -432,11 +433,15 @@ export class IncrementalExecutor<
 
   override abort(reason?: unknown): void {
     super.abort(reason);
-    for (const task of this.tasks) {
+    const work = this.incrementalWork;
+    if (!work) {
+      return;
+    }
+    for (const task of work.tasks) {
       const aborted = task.computation.abort(reason);
       invariant(!isPromiseLike(aborted));
     }
-    for (const stream of this.streams) {
+    for (const stream of work.streams) {
       const aborted = stream.queue.abort(reason);
       invariant(!isPromiseLike(aborted));
     }
@@ -452,8 +457,7 @@ export class IncrementalExecutor<
     data: ObjMap<unknown> | null,
   ): ExecutionResult | TExperimental {
     const work = this.getIncrementalWork();
-    const { tasks, streams } = work;
-    if (tasks?.length === 0 && streams?.length === 0) {
+    if (!work || (work.tasks.length === 0 && work.streams.length === 0)) {
       return super.buildResponse(data);
     }
 
@@ -512,7 +516,7 @@ export class IncrementalExecutor<
       newDeliveryGroupMap,
     );
 
-    this.groups.push(...newDeliveryGroups);
+    this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
 
     if (newGroupedFieldSets.size > 0) {
       this.collectExecutionGroups(
@@ -525,6 +529,10 @@ export class IncrementalExecutor<
     }
 
     return data;
+  }
+
+  getOrCreateIncrementalWork(): CollectedIncrementalWork {
+    return (this.incrementalWork ??= { groups: [], tasks: [], streams: [] });
   }
 
   buildRootExecutionPlan(
@@ -574,7 +582,9 @@ export class IncrementalExecutor<
       newDeliveryGroupMap,
     );
 
-    this.groups.push(...newDeliveryGroups);
+    if (newDeliveryGroups.length > 0) {
+      this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
+    }
 
     if (newGroupedFieldSets.size > 0) {
       this.collectExecutionGroups(
@@ -641,7 +651,7 @@ export class IncrementalExecutor<
         }
       }
 
-      this.tasks.push(executionGroup);
+      this.getOrCreateIncrementalWork().tasks.push(executionGroup);
     }
   }
 
@@ -696,12 +706,13 @@ export class IncrementalExecutor<
     });
   }
 
-  getIncrementalWork(): IncrementalWork {
-    const { groups, tasks, streams, collectedErrors } = this;
-
-    if (collectedErrors.errors.length === 0) {
-      return { groups, tasks, streams };
+  getIncrementalWork(): CollectedIncrementalWork | undefined {
+    const work = this.incrementalWork;
+    const { collectedErrors } = this;
+    if (!work || collectedErrors.errors.length === 0) {
+      return work;
     }
+    const { groups, tasks, streams } = work;
 
     const cancellationReason = new Error(
       'Cancelled secondary to null within original result',
@@ -823,7 +834,7 @@ export class IncrementalExecutor<
       initialCount: index,
     };
 
-    this.streams.push(itemStream);
+    this.getOrCreateIncrementalWork().streams.push(itemStream);
     return true;
   }
 

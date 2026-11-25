@@ -652,6 +652,10 @@ export function createWorkQueue<
     const newGroups: Array<G> = [];
     const newStreams: Array<S> = [];
     for (const { value, work } of items) {
+      values.push(value);
+      if (!work) {
+        continue;
+      }
       const { newGroups: itemNewGroups, newStreams: itemNewStreams } =
         maybeIntegrateWork(work);
       const nonEmptyNewGroups = pruneEmptyGroups(itemNewGroups);
@@ -659,7 +663,6 @@ export function createWorkQueue<
       // These groups are newly introduced, so their task outcomes have not yet
       // been processed. Even synchronous task results are queued as graph events.
       invariant(groupEvents.length === 0);
-      values.push(value);
       newGroups.push(...nonEmptyNewGroups);
       newStreams.push(...itemNewStreams);
     }
