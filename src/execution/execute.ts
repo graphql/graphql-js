@@ -57,6 +57,10 @@ import type { ExperimentalIncrementalExecutionResults } from './incremental/Incr
 import { IncrementalExecutor } from './incremental/IncrementalExecutor.ts';
 import { mapAsyncIterable } from './mapAsyncIterable.ts';
 import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
+import {
+  SYNC_EXECUTION_ERROR,
+  SynchronousExecutor,
+} from './SynchronousExecutor.ts';
 import { getArgumentValues, getVariableValues } from './values.ts';
 
 const UNEXPECTED_EXPERIMENTAL_DIRECTIVES =
@@ -330,14 +334,29 @@ export function executeRootSelectionSetIgnoringIncremental(
  * ```
  */
 export function executeSync(args: ExecutionArgs): ExecutionResult {
-  const result = experimentalExecuteIncrementally(args);
+  return executeSyncImpl(args);
+}
 
-  // Assert that the execution was synchronous.
-  if (isPromise(result) || 'initialResult' in result) {
-    throw new Error('GraphQL execution failed to complete synchronously.');
+/** @internal */
+export function executeSyncImpl(
+  args: ExecutionArgs,
+  singlePayloadSchema?: true,
+): ExecutionResult {
+  return executeWithTracing(args, executeRoot, singlePayloadSchema);
+
+  function executeRoot(validated: ValidatedExecutionArgs): ExecutionResult {
+    const executor = singlePayloadSchema
+      ? new ExecutorThrowingOnIncremental(validated)
+      : new SynchronousExecutor(validated);
+    const result = executor.executeRootSelectionSet();
+    if (isPromise(result)) {
+      ignoreRejection(result);
+      const reason = new Error(SYNC_EXECUTION_ERROR);
+      executor.abort(reason);
+      throw reason;
+    }
+    return result;
   }
-
-  return result;
 }
 
 /**
