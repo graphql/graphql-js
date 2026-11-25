@@ -535,6 +535,26 @@ describe('Execute: stream directive', () => {
     expect(finishes).to.equal(1);
   });
 
+  it('finishes incremental execution when the caller aborts before publication', async () => {
+    const controller = new AbortController();
+    const finished = promiseWithResolvers<undefined>();
+    expect(() =>
+      experimentalExecuteIncrementally({
+        schema: cancellationSchema,
+        document: parse('{ scalarList @stream blocker }'),
+        rootValue: {
+          scalarList: ['item'],
+          blocker() {
+            controller.abort(new Error('caller stopped'));
+          },
+        },
+        abortSignal: controller.signal,
+        hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+      }),
+    ).to.throw('caller stopped');
+    await finished.promise;
+  });
+
   it('closes the producer after an early non-null item fails while the next pull is pending', async () => {
     const pending = promiseWithResolvers<IteratorResult<unknown>>();
     const secondPull = promiseWithResolvers<undefined>();

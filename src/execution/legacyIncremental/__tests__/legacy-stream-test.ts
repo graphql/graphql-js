@@ -485,6 +485,26 @@ describe('Execute: stream directive (legacy)', () => {
     expect(finishes).to.equal(1);
   });
 
+  it('finishes incremental execution when the caller aborts before publication', async () => {
+    const controller = new AbortController();
+    const finished = promiseWithResolvers<undefined>();
+    expect(() =>
+      legacyExecuteIncrementally({
+        schema: cancellationSchema,
+        document: parse('{ scalarList @stream blocker }'),
+        rootValue: {
+          scalarList: ['item'],
+          blocker() {
+            controller.abort(new Error('caller stopped'));
+          },
+        },
+        abortSignal: controller.signal,
+        hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+      }),
+    ).to.throw('caller stopped');
+    await finished.promise;
+  });
+
   it('Does not execute early if not specified', async () => {
     const document = parse(`
       query {

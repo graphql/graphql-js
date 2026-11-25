@@ -22,7 +22,11 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
     finish,
   );
 
-  abortSignal?.addEventListener('abort', abort);
+  if (abortSignal?.aborted) {
+    abort();
+  } else {
+    abortSignal?.addEventListener('abort', abort);
+  }
   return results;
 
   function abort(): void {
