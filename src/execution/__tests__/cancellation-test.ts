@@ -90,6 +90,49 @@ function asyncList<T>(
   };
 }
 
+async function expectPendingListCleanup(
+  cause: 'sibling failure' | 'external abort',
+) {
+  const controller = new AbortController();
+  const pending = promiseWithResolvers<IteratorResult<unknown>>();
+  const lateItem = promiseWithResolvers<string>();
+  const observed = spyOnMethod(lateItem.promise, 'then');
+  const iterator = asyncList(() => pending.promise);
+  const returned = spyOnMethod(iterator, 'return');
+  const next = spyOnMethod(iterator, 'next');
+  const failure = promiseWithResolvers<string>();
+  const result = execute({
+    schema: buildSchema('type Query { items: [String!] required: String! }'),
+    document: parse('{ items required }'),
+    abortSignal: controller.signal,
+    rootValue: { items: iterator, required: failure.promise },
+  });
+  if (cause === 'external abort') {
+    controller.abort();
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    failure.resolve('ok');
+  } else {
+    failure.reject(new Error('required'));
+    expectJSON(await result).toDeepEqual({
+      data: null,
+      errors: [
+        {
+          message: 'required',
+          locations: [{ line: 1, column: 9 }],
+          path: ['required'],
+        },
+      ],
+    });
+  }
+  expect(returned.callCount).to.equal(1);
+  pending.resolve({ done: false, value: lateItem.promise });
+  await resolveOnNextTick();
+  expect(observed.callCount).to.equal(1);
+  lateItem.reject(new Error('late item'));
+  expect(next.callCount).to.equal(1);
+  expect(returned.callCount).to.equal(1);
+}
+
 async function expectLateListTracked(source: 'field' | 'list item') {
   const late = promiseWithResolvers<unknown>();
   const item = promiseWithResolvers<string>();
@@ -1379,6 +1422,12 @@ describe('Execute: Cancellation', () => {
     );
   });
 
+  it('closes a pending async list and observes its late item after a sibling fails', () =>
+    expectPendingListCleanup('sibling failure'));
+
+  it('closes a pending async list and observes its late item after an external abort', () =>
+    expectPendingListCleanup('external abort'));
+
   it('closes a discarded list when its deferred group ends', async () => {
     const pending = promiseWithResolvers<IteratorResult<string>>();
     const other = promiseWithResolvers<string>();
@@ -1463,6 +1512,25 @@ describe('Execute: Cancellation', () => {
     });
     await expectPromise(result).toRejectWith('This operation was aborted');
     expect(returned.callCount).to.equal(1);
+  });
+
+  it('skips child fields when a pending list pull cancels execution', async () => {
+    const controller = new AbortController();
+    const todo = { id: () => '1' };
+    const id = spyOnMethod(todo, 'id');
+    const result = execute({
+      schema: buildSchema('type Query { todos: [Todo] } type Todo { id: ID }'),
+      document: parse('{ todos { id } }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        todos: asyncList(() => {
+          controller.abort();
+          return Promise.resolve({ done: false, value: todo });
+        }),
+      },
+    });
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    expect(id.callCount).to.equal(0);
   });
 
   describe('tracking lists after null propagation', () => {

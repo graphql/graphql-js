@@ -888,9 +888,6 @@ export class IncrementalExecutor<
               if (iterator.isAsync) {
                 // eslint-disable-next-line no-await-in-loop
                 iteration = await iterator.handle.next();
-                if (stopRequested) {
-                  return;
-                }
               } else {
                 iteration = iterator.handle.next();
               }
@@ -902,6 +899,12 @@ export class IncrementalExecutor<
               );
             }
 
+            if (stopRequested) {
+              if (!iteration.done) {
+                asyncWorkTracker.collectListValue(iteration.value, itemType);
+              }
+              return;
+            }
             if (iteration.done) {
               finishedNormally = true;
               ignoreRejection(stop());

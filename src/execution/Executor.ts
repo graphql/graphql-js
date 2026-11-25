@@ -950,11 +950,13 @@ export class Executor<
         if (iteration.done) {
           break;
         }
+        const item = iteration.value;
         if (closed) {
+          tracker.collectListValue(item, itemType);
           return;
         }
         const pending = this.completeMaybePromisedListItemValue(
-          iteration.value,
+          item,
           completedResults,
           itemType,
           fieldDetailsList,
