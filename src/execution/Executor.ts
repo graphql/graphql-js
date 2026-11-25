@@ -70,6 +70,7 @@ import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { StreamUsage } from './getStreamUsage.ts';
 import { getStreamUsage as _getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
+import { ResolverAbortController } from './ResolverAbortController.ts';
 import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 import { getArgumentValues } from './values.ts';
 
@@ -220,7 +221,7 @@ export class Executor<
   sharedExecutionContext: SharedExecutionContext;
   collectedErrors: CollectedErrors;
   abortResultPromise: (() => void) | undefined;
-  resolverAbortController: AbortController | undefined;
+  resolverAbortController: ResolverAbortController | undefined;
   getAbortSignal: () => AbortSignal | undefined;
   getAsyncHelpers: () => GraphQLResolveInfoHelpers;
   promiseAll: <T>(
@@ -237,9 +238,9 @@ export class Executor<
     this.collectedErrors = new CollectedErrors();
 
     if (sharedExecutionContext === undefined) {
-      this.resolverAbortController = new AbortController();
+      this.resolverAbortController = new ResolverAbortController();
       this.sharedExecutionContext = createSharedExecutionContext(
-        this.resolverAbortController.signal,
+        this.resolverAbortController.getAbortSignal,
       );
     } else {
       this.sharedExecutionContext = sharedExecutionContext;

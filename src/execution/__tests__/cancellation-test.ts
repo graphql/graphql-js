@@ -29,6 +29,7 @@ import { buildSchema } from '../../utilities/buildASTSchema.ts';
 import { AbortedGraphQLExecutionError } from '../AbortedGraphQLExecutionError.ts';
 import {
   execute,
+  executeSync,
   experimentalExecuteIncrementally,
   subscribe,
 } from '../execute.ts';
@@ -104,6 +105,60 @@ describe('Execute: Cancellation', () => {
     expect(getEventListeners(controller.signal, 'abort')).to.have.lengthOf(0);
     pending.resolve('done');
     await expectPromise(result).toRejectWith('This operation was aborted');
+  });
+
+  it('returns an aborted signal when first requested after synchronous execution', () => {
+    let info: GraphQLResolveInfo | undefined;
+    executeSync({
+      schema,
+      document: parse('{ blocker }'),
+      rootValue: {
+        blocker(
+          _args: unknown,
+          _context: unknown,
+          resolveInfo: GraphQLResolveInfo,
+        ) {
+          info = resolveInfo;
+          return 'done';
+        },
+      },
+    });
+
+    const signal = info?.getAbortSignal();
+    assert(signal instanceof AbortSignal);
+    expect(signal.aborted).to.equal(true);
+    expect(signal.reason).to.have.property('name', 'AbortError');
+    expect(info?.getAbortSignal()).to.equal(signal);
+  });
+
+  it('retains the cancellation reason until a resolver first requests its signal', async () => {
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    const pending = promiseWithResolvers<string>();
+    let info: GraphQLResolveInfo | undefined;
+    const result = execute({
+      schema,
+      document: parse('{ blocker }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        blocker(
+          _args: unknown,
+          _context: unknown,
+          resolveInfo: GraphQLResolveInfo,
+        ) {
+          info = resolveInfo;
+          return pending.promise;
+        },
+      },
+    });
+
+    controller.abort(reason);
+    pending.resolve('done');
+    await expectPromise(result).toRejectWith('cancelled');
+    const signal = info?.getAbortSignal();
+    assert(signal instanceof AbortSignal);
+    expect(signal.aborted).to.equal(true);
+    expect(signal.reason).to.equal(reason);
   });
 
   it('should stop the execution when aborted during object field completion', async () => {
@@ -943,6 +998,24 @@ describe('Execute: Cancellation', () => {
     });
 
     await expectPromise(resultPromise).toRejectWith('Custom abort error');
+  });
+
+  it('exposes the external abort signal to the subscription source resolver', async () => {
+    const controller = new AbortController();
+    const result = subscribeToFoo(
+      (_args: unknown, _context: unknown, info: GraphQLResolveInfo) => {
+        expect(info.getAbortSignal()).to.equal(controller.signal);
+        return asyncList(() =>
+          Promise.resolve({ done: true, value: undefined }),
+        );
+      },
+      controller.signal,
+    );
+    assert(isAsyncIterable(result));
+    expect(await result[Symbol.asyncIterator]().next()).to.deep.equal({
+      value: undefined,
+      done: true,
+    });
   });
 
   it('should stop the execution when aborted prior to return of a subscription resolver', async () => {
