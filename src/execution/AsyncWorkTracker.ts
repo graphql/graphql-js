@@ -15,8 +15,12 @@ export class AsyncWorkTracker {
 
   addValues(values: Iterable<unknown>): void {
     for (const value of values) {
-      if (isPromiseLike(value)) {
-        this.add(value);
+      try {
+        if (isPromiseLike(value)) {
+          this.add(value);
+        }
+      } catch {
+        // Continue registering the remaining work when one value cannot be tracked.
       }
     }
   }
