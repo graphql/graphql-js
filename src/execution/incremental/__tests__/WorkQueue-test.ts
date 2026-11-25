@@ -119,6 +119,29 @@ function streamFrom(
 }
 
 describe('WorkQueue', () => {
+  it('cancels the child after the queue accepts its parent result', async () => {
+    const group: TestGroup = {};
+    const started = promiseWithResolvers<undefined>();
+    const pending = promiseWithResolvers<{ value: string }>();
+    const abortChild = spyOn(() => undefined);
+    const child = {
+      groups: [group],
+      computation: new Computation(() => {
+        started.resolve(undefined);
+        return pending.promise;
+      }, abortChild),
+    };
+    const parent = makeTask([group], 'parent', { tasks: [child] });
+    const queue = createWorkQueue({ groups: [group], tasks: [parent] });
+    const pull = queue.events.next();
+    await started.promise;
+
+    await queue.events.return();
+    expect(await pull).to.deep.equal({ done: true, value: undefined });
+    expect(abortChild.callCount).to.equal(1);
+    pending.resolve({ value: 'child' });
+  });
+
   it('cancels sibling tasks and streams when a newly added task closes the queue', async () => {
     const group: TestGroup = {};
     const stream: TestStream = { queue: new Queue(() => undefined) };
