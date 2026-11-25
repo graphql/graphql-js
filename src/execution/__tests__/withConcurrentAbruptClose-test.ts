@@ -239,6 +239,26 @@ describe('withConcurrentAbruptClose', () => {
     }
   });
 
+  it('finishes a consumer pull made while another caller is closing the iterator', async () => {
+    const cleanup = promiseWithResolvers<undefined>();
+    const iterator = withConcurrentAbruptClose(source(), () => cleanup.promise);
+    expect(await iterator.next()).to.deep.equal({ value: 1, done: false });
+
+    // A disconnect starts cleanup while the consumer is processing item 1.
+    const closing = iterator.return();
+    // The consumer asks for item 2 before cleanup finishes.
+    const nextItem = iterator.next();
+    cleanup.resolve(undefined);
+
+    expect(await nextItem).to.deep.equal({ value: undefined, done: true });
+    await closing;
+
+    async function* source() {
+      yield 1;
+      yield 2;
+    }
+  });
+
   it('calls the abrupt-close function at most once before completion is observed', async () => {
     let resolveNext!: (result: IteratorResult<number, void>) => void;
     const nextPromise = new Promise<IteratorResult<number, void>>((resolve) => {
