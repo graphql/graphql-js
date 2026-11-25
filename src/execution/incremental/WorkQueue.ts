@@ -215,6 +215,7 @@ export function createWorkQueue<
 >(initialWork: Work<T, I, G, S> | undefined): WorkQueue<T, I, G, S> {
   const rootGroups = new Set<G>();
   const rootStreams = new Set<S>();
+  const startCallbacks: Array<() => void> = [];
   const groupNodes = new Map<G, GroupNode<T, I, G, S>>();
   const taskNodes = new Map<Task<T, I, G, S>, TaskNode<T, I, G, S>>();
   let pushGraphEvent!: (e: GraphEvent<T, I, G, S>) => PromiseOrValue<void>;
@@ -260,6 +261,7 @@ export function createWorkQueue<
   function cancel(reason?: unknown): PromiseOrValue<void> {
     // Tasks and streams can settle after their consumer has stopped.
     pushGraphEvent = () => undefined;
+    startCallbacks.length = 0;
     const cancelPromises: Array<Promise<unknown>> = [];
     for (const group of rootGroups) {
       cancelGroup(group, reason, cancelPromises);
@@ -391,7 +393,7 @@ export function createWorkQueue<
         groupNode.tasks.add(task);
         groupNode.pending++;
         if (rootGroups.has(group)) {
-          startTask(task);
+          startCallbacks.push(() => startTask(task));
         }
       }
     }
@@ -444,7 +446,7 @@ export function createWorkQueue<
     const streamsToStart = [...newStreams];
     for (const group of groupsToStart) {
       rootGroups.add(group);
-      startGroup(group);
+      startCallbacks.push(() => startGroup(group));
       const groupNode = groupNodes.get(group);
       if (groupNode) {
         maybeFinishGroup(
@@ -458,8 +460,10 @@ export function createWorkQueue<
     }
     for (const stream of streamsToStart) {
       rootStreams.add(stream);
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      startStream(stream);
+      startCallbacks.push(() => {
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        startStream(stream);
+      });
     }
     return groupEvents;
   }
@@ -556,6 +560,11 @@ export function createWorkQueue<
           workQueueEvents.push(graphEvent);
           break;
       }
+      // A resolver can cancel synchronously. Register its siblings first.
+      for (const start of startCallbacks) {
+        start();
+      }
+      startCallbacks.length = 0;
     }
 
     if (rootGroups.size === 0 && rootStreams.size === 0) {

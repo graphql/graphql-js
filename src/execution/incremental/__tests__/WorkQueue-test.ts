@@ -119,6 +119,55 @@ function streamFrom(
 }
 
 describe('WorkQueue', () => {
+  it('cancels sibling tasks and streams when a newly added task closes the queue', async () => {
+    const group: TestGroup = {};
+    const stream: TestStream = { queue: new Queue(() => undefined) };
+    const pending = promiseWithResolvers<{ value: string }>();
+    const onAbort = spyOn(() => undefined);
+    const sibling = {
+      groups: [group],
+      computation: new Computation(() => pending.promise, onAbort),
+    };
+    sibling.computation.prime();
+    const child = makeTask([group], async () => {
+      await queue.events.return();
+      return { value: 'child' };
+    });
+    const parent = makeTask([group], 'parent', {
+      tasks: [child, sibling],
+      streams: [stream],
+    });
+    const queue = createWorkQueue({ groups: [group], tasks: [parent] });
+
+    await queue.events.next();
+    pending.resolve({ value: 'sibling' });
+    expect(onAbort.callCount).to.equal(1);
+    expect(stream.queue.isStopped()).to.equal(true);
+  });
+
+  it('closes a sibling stream when a newly released group cancels', async () => {
+    const root: TestGroup = {};
+    const group: TestGroup = { parent: root };
+    const onStart = spyOn(() => undefined);
+    const stream: TestStream = {
+      queue: new Queue(({ started }) => started.then(onStart)),
+    };
+    const child = makeTask([group], async () => {
+      await queue.events.return();
+      return { value: 'child' };
+    });
+    const parent = makeTask([root], 'parent', {
+      groups: [group],
+      tasks: [child],
+      streams: [stream],
+    });
+    const queue = createWorkQueue({ groups: [root], tasks: [parent] });
+
+    await queue.events.next();
+    expect(stream.queue.isStopped()).to.equal(true);
+    expect(onStart.callCount).to.equal(0);
+  });
+
   it('runs parent and child groups sequentially', async () => {
     const root: TestGroup = { parent: undefined };
     const child: TestGroup = { parent: root };
