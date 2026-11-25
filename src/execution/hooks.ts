@@ -1,5 +1,7 @@
 /** @category Execution */
 
+import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
+
 import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import type {
   AsyncWorkFinishedInfo,
@@ -25,9 +27,9 @@ export function runAsyncWorkFinishedHook(
     runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
     return;
   }
-  maybeWaitForAsyncWork
-    .then(() => {
+  ignoreRejection(
+    maybeWaitForAsyncWork.then(() => {
       runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
-    })
-    .catch(() => undefined);
+    }),
+  );
 }
