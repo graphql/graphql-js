@@ -1,5 +1,5 @@
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
-import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
+import { isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
@@ -251,24 +251,21 @@ export class Queue<T> {
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
     this._stopRequested = true;
-    const cleanupPromises = this._stopCleanupCallbacks.flatMap(
-      (cleanupCallback): Array<Promise<unknown>> => {
-        try {
-          const result = cleanupCallback(reason);
-          return isPromiseLike(result) ? [result] : [];
-        } catch {
-          // ignore errors
-          return [];
+    const cleanupPromises: Array<Promise<void>> = [];
+    for (const cleanup of this._stopCleanupCallbacks) {
+      try {
+        const result = cleanup(reason);
+        if (isPromiseLike(result)) {
+          cleanupPromises.push(result);
         }
-      },
-    );
-    const cleanup =
-      cleanupPromises.length > 0
-        ? Promise.allSettled(cleanupPromises).then(() => undefined)
-        : undefined;
-    if (isPromise(cleanup)) {
-      this._stopCompletion = cleanup
-        .then(afterCleanup, afterCleanup)
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+    if (cleanupPromises.length > 0) {
+      this._stopCompletion = Promise.allSettled(cleanupPromises)
+        .then(afterCleanup)
+        // Let pending pulls settle before callers resume from stop().
         .then(() => undefined);
       return this._stopCompletion;
     }
