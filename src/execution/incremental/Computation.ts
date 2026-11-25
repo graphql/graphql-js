@@ -51,15 +51,13 @@ export class Computation<T> {
     }
   }
   abort(reason?: unknown): PromiseOrValue<void> {
-    const maybePromise = this._maybePromise;
-    if (!maybePromise || maybePromise.status === 'pending') {
-      this._maybePromise = {
-        status: 'rejected',
-        reason,
-      };
-      if (this._started) {
-        return this._onAbort?.(reason);
-      }
+    const status = this._maybePromise?.status;
+    if (status === 'fulfilled' || status === 'rejected') {
+      return;
+    }
+    this._maybePromise = { status: 'rejected', reason };
+    if (this._started) {
+      return this._onAbort?.(reason);
     }
   }
   private _setResult(result: MaybePromise<T>): MaybePromise<T> {
