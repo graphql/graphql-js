@@ -556,6 +556,36 @@ describe('WorkQueue', () => {
     });
   });
 
+  it('closes a buffered child stream when its last group fails', async () => {
+    const group: TestGroup = {};
+    const failed = promiseWithResolvers<never>();
+    const error = new Error('group failed');
+    const closed = spyOn(async () => {
+      await resolveOnNextTick();
+    });
+    const childStream: TestStream = {
+      queue: new Queue(({ onStop }) => onStop(closed)),
+    };
+    const root = createWorkQueue({
+      groups: [group],
+      tasks: [
+        makeTask([group], 'ready', { streams: [childStream] }),
+        makeTask([group], () => failed.promise),
+      ],
+    });
+    const next = root.events.next();
+    await resolveOnNextTick();
+    failed.reject(error);
+    expect(await next).to.deep.equal({
+      done: false,
+      value: [
+        { kind: 'GROUP_FAILURE', group, error },
+        { kind: 'WORK_QUEUE_TERMINATION' },
+      ],
+    });
+    expect(closed.callCount).to.equal(1);
+  });
+
   it('ignores late outcomes owned only by failed groups and their descendants', async () => {
     const root: TestGroup = {};
     const parent: TestGroup = {};
