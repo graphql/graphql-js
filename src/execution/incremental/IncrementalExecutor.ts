@@ -851,6 +851,7 @@ export class IncrementalExecutor<
             } else {
               sharedExecutionContext.asyncWorkTracker.collectIteratorPromises(
                 iterator.handle,
+                itemType,
               );
             }
           }

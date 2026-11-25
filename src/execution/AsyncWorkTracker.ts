@@ -1,7 +1,12 @@
+import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
+import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
 import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
+
+import type { GraphQLOutputType } from '../type/definition.ts';
+import { getNullableType, isListType } from '../type/definition.ts';
 
 import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 
@@ -55,15 +60,40 @@ export class AsyncWorkTracker {
     return promise;
   }
 
+  // Follow the declared list type without running field resolvers.
+  collectListValue(value: unknown, type: GraphQLOutputType): void {
+    try {
+      const nullable = getNullableType(type);
+      if (isPromiseLike(value)) {
+        this.add(
+          isListType(nullable)
+            ? value.then((items) => discardList(items, nullable.ofType, this))
+            : value,
+        );
+      } else if (isListType(nullable)) {
+        discardList(value, nullable.ofType, this);
+      }
+    } catch {
+      // Inspection must preserve the error reported by execution.
+    }
+  }
+
   /**
-   * Drain a sync iterator after abrupt completion so later promise rejections
-   * can be observed before they become unhandled.
-   *
+   * Observe promises yielded by the rest of a synchronous iterator.
    * @internal
    */
-  collectIteratorPromises(iterator: Iterator<unknown>): void {
+  collectIteratorPromises(
+    iterator: Iterator<unknown>,
+    itemType: GraphQLOutputType,
+  ): void {
     try {
-      this.addValues({ [Symbol.iterator]: () => iterator });
+      while (true) {
+        const iteration = iterator.next();
+        if (iteration.done) {
+          return;
+        }
+        this.collectListValue(iteration.value, itemType);
+      }
     } catch {
       this.closeIterator(iterator);
     }
@@ -85,6 +115,18 @@ export class AsyncWorkTracker {
       // eslint-disable-next-line no-await-in-loop
       await (this.idle ??= promiseWithResolvers<undefined>()).promise;
     }
+  }
+}
+
+function discardList(
+  items: unknown,
+  itemType: GraphQLOutputType,
+  tracker: AsyncWorkTracker,
+): void {
+  if (isAsyncIterable(items)) {
+    tracker.closeIterator(items[Symbol.asyncIterator]());
+  } else if (isIterableObject(items)) {
+    tracker.collectIteratorPromises(items[Symbol.iterator](), itemType);
   }
 }
 

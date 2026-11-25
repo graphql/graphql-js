@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { expect } from 'chai';
 
@@ -7,6 +8,9 @@ import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOn, spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
+
+import { GraphQLList } from '../../type/definition.ts';
+import { GraphQLString } from '../../type/scalars.ts';
 
 import { AsyncWorkTracker } from '../AsyncWorkTracker.ts';
 import { createSharedExecutionContext } from '../createSharedExecutionContext.ts';
@@ -253,7 +257,7 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
       },
       later,
     ];
-    tracker.collectIteratorPromises(items.values());
+    tracker.collectIteratorPromises(items.values(), GraphQLString);
     await tracker.wait();
     expect(later.then.callCount).to.equal(1);
   });
@@ -274,7 +278,7 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
     };
 
     const tracker = new AsyncWorkTracker();
-    tracker.collectIteratorPromises(iterator);
+    tracker.collectIteratorPromises(iterator, GraphQLString);
     await tracker.wait();
     expect(first.then.callCount).to.equal(1);
     expect(second.then.callCount).to.equal(1);
@@ -295,9 +299,27 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
     };
 
     const tracker = new AsyncWorkTracker();
-    tracker.collectIteratorPromises(iterator);
+    tracker.collectIteratorPromises(iterator, GraphQLString);
     await tracker.wait();
     expect(first.then.callCount).to.equal(1);
+  });
+
+  it('tracks remaining values through nested promised lists', async () => {
+    const tracker = new AsyncWorkTracker();
+    const item = promiseWithResolvers<string>();
+    const rows = [null, Promise.resolve(new Set([item.promise]))];
+    tracker.collectIteratorPromises(
+      rows.values(),
+      new GraphQLList(GraphQLString),
+    );
+    let finished = false;
+    const wait = Promise.resolve(tracker.wait()).then(() => {
+      finished = true;
+    });
+    await setImmediate();
+    expect(finished).to.equal(false);
+    item.reject(new Error('late'));
+    await wait;
   });
 
   it('keeps previously yielded work and closes an iterator if draining throws', async () => {
@@ -305,7 +327,7 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
     const item = promiseWithResolvers<string>();
     const iterator = values();
     const returned = spyOnMethod(iterator, 'return');
-    tracker.collectIteratorPromises(iterator);
+    tracker.collectIteratorPromises(iterator, GraphQLString);
     expect(returned.callCount).to.equal(1);
     expect(tracker.wait()).to.be.instanceOf(Promise);
     item.reject(new Error('late'));
@@ -315,5 +337,60 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
       yield item.promise;
       throw new Error('next failed');
     }
+  });
+
+  it('exhausts the cursor returned by a discarded list', () => {
+    const close = spyOn(() => ({ done: true, value: undefined }));
+    const value = observableThenable('item');
+    const cursor = Object.assign([value].values(), { return: close });
+    const items = {
+      [Symbol.iterator]: () => cursor,
+    };
+
+    const tracker = new AsyncWorkTracker();
+    tracker.collectListValue(items, new GraphQLList(GraphQLString));
+    expect(value.then.callCount).to.equal(1);
+    expect(close.callCount).to.equal(0);
+  });
+
+  it('tracks cleanup of a discarded async list without pulling items', async () => {
+    const tracker = new AsyncWorkTracker();
+    const cleanup = promiseWithResolvers<IteratorResult<string>>();
+    const source = {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next() {
+        throw new Error('unexpected next');
+      },
+      return() {
+        return cleanup.promise;
+      },
+    };
+    const returned = spyOnMethod(source, 'return');
+    const next = spyOnMethod(source, 'next');
+    tracker.collectListValue(source, new GraphQLList(GraphQLString));
+    expect(returned.callCount).to.equal(1);
+    expect(next.callCount).to.equal(0);
+    expect(tracker.wait()).to.be.instanceOf(Promise);
+    cleanup.resolve({ done: true, value: undefined });
+    await tracker.wait();
+  });
+
+  it('continues past an item whose iterator cannot be acquired', async () => {
+    const tracker = new AsyncWorkTracker();
+    const item = promiseWithResolvers<string>();
+    const invalid = {
+      [Symbol.iterator]() {
+        throw new Error('invalid');
+      },
+    };
+    tracker.collectIteratorPromises(
+      [invalid, [item.promise]].values(),
+      new GraphQLList(GraphQLString),
+    );
+    expect(tracker.wait()).to.be.instanceOf(Promise);
+    item.resolve('ok');
+    await tracker.wait();
   });
 });
