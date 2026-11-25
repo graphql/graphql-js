@@ -8,9 +8,12 @@ import type {
   ValidatedExecutionArgs,
 } from './ExecutionArgs.ts';
 
-function runHookSafely<TInfo>(hook: (info: TInfo) => void, info: TInfo): void {
+function runHookSafely<TInfo>(
+  hook: (info: TInfo) => unknown,
+  info: TInfo,
+): void {
   try {
-    hook?.(info);
+    ignoreRejection(hook(info));
   } catch {
     // ignore hook errors
   }
