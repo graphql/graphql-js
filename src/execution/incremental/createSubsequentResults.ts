@@ -1,0 +1,35 @@
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
+
+import { mapAsyncIterable } from '../mapAsyncIterable.ts';
+import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
+
+/** @internal */
+export function createSubsequentResults<T, U extends { hasNext: boolean }>(
+  events: AsyncIterable<T>,
+  handleBatch: (batch: T) => U,
+  onFinished: () => void,
+  abortSignal: AbortSignal | undefined,
+): AsyncGenerator<U, void, void> {
+  const results = withConcurrentAbruptClose(
+    mapAsyncIterable(events, (batch) => {
+      const result = handleBatch(batch);
+      if (!result.hasNext) {
+        finish();
+      }
+      return result;
+    }),
+    finish,
+  );
+
+  abortSignal?.addEventListener('abort', abort);
+  return results;
+
+  function abort(): void {
+    ignoreRejection(results.throw(abortSignal?.reason));
+  }
+
+  function finish(): void {
+    onFinished();
+    abortSignal?.removeEventListener('abort', abort);
+  }
+}
