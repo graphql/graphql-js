@@ -112,11 +112,19 @@ export type RootSelectionSetExecutor = (
  * ```
  */
 export function execute(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
+  return executeWithTracing(args, executeRootSelectionSet, true);
+}
+
+function executeWithTracing<T>(
+  args: ExecutionArgs,
+  executeRoot: (validated: ValidatedExecutionArgs) => T,
+  singlePayloadSchema?: true,
+): ExecutionResult | T {
   if (!shouldTrace(executeChannel)) {
-    return executeImpl(args);
+    return executeImpl(args, executeRoot, singlePayloadSchema);
   }
   return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    executeImpl(args),
+    executeImpl(args, executeRoot, singlePayloadSchema),
   );
 }
 
@@ -149,19 +157,19 @@ function buildOperationContextFromArgs(
   };
 }
 
-function executeImpl(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
-  if (args.schema.getDirective('defer') || args.schema.getDirective('stream')) {
+function executeImpl<T>(
+  args: ExecutionArgs,
+  executeRoot: (validated: ValidatedExecutionArgs) => T,
+  singlePayloadSchema?: true,
+): ExecutionResult | T {
+  if (
+    singlePayloadSchema &&
+    (args.schema.getDirective('defer') || args.schema.getDirective('stream'))
+  ) {
     throw new Error(UNEXPECTED_EXPERIMENTAL_DIRECTIVES);
   }
-
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return executeRootSelectionSet(validatedExecutionArgs);
+  const validated = validateExecutionArgs(args);
+  return 'schema' in validated ? executeRoot(validated) : { errors: validated };
 }
 
 /**
@@ -201,54 +209,14 @@ function executeImpl(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
 export function experimentalExecuteIncrementally(
   args: ExecutionArgs,
 ): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  if (!shouldTrace(executeChannel)) {
-    return experimentalExecuteIncrementallyImpl(args);
-  }
-  return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    experimentalExecuteIncrementallyImpl(args),
-  );
-}
-
-function experimentalExecuteIncrementallyImpl(
-  args: ExecutionArgs,
-): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  // If the request cannot produce valid execution arguments, return a
-  // "Response" with only errors.
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return experimentalExecuteRootSelectionSet(validatedExecutionArgs);
+  return executeWithTracing(args, experimentalExecuteRootSelectionSet);
 }
 
 /** @internal */
 export function executeIgnoringIncremental(
   args: ExecutionArgs,
 ): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  if (!shouldTrace(executeChannel)) {
-    return executeIgnoringIncrementalImpl(args);
-  }
-  return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    executeIgnoringIncrementalImpl(args),
-  );
-}
-
-function executeIgnoringIncrementalImpl(
-  args: ExecutionArgs,
-): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  // If the request cannot produce valid execution arguments, return a
-  // "Response" with only errors.
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return executeRootSelectionSetIgnoringIncremental(validatedExecutionArgs);
+  return executeWithTracing(args, executeRootSelectionSetIgnoringIncremental);
 }
 
 /**
