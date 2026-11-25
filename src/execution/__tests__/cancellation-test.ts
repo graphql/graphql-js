@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events';
 import { describe, it } from 'node:test';
 
 import { assert, expect } from 'chai';
@@ -88,6 +89,23 @@ function asyncList<T>(
 }
 
 describe('Execute: Cancellation', () => {
+  it('detaches the external abort listener while a resolver is still pending', async () => {
+    const controller = new AbortController();
+    const pending = promiseWithResolvers<string>();
+    const result = execute({
+      schema,
+      document: parse('{ blocker }'),
+      abortSignal: controller.signal,
+      rootValue: { blocker: pending.promise },
+    });
+
+    expect(getEventListeners(controller.signal, 'abort')).to.have.lengthOf(1);
+    controller.abort();
+    expect(getEventListeners(controller.signal, 'abort')).to.have.lengthOf(0);
+    pending.resolve('done');
+    await expectPromise(result).toRejectWith('This operation was aborted');
+  });
+
   it('should stop the execution when aborted during object field completion', async () => {
     const abortController = new AbortController();
     const document = parse(`

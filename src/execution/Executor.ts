@@ -356,6 +356,7 @@ export class Executor<
         const { promise: cancellablePromise, abort: abortResultPromise } =
           withCancellation(promise.then((resolved) => this.finish(resolved)));
         this.abortResultPromise = () => {
+          maybeRemoveExternalAbortListener();
           abortResultPromise(this.createAbortedExecutionError(promise));
         };
         if (this.aborted) {
