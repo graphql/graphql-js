@@ -124,6 +124,7 @@ describe('WorkQueue', () => {
     const started = promiseWithResolvers<undefined>();
     const pending = promiseWithResolvers<{ value: string }>();
     const abortChild = spyOn(() => undefined);
+    const abortParent = spyOn(() => undefined);
     const child = {
       groups: [group],
       computation: new Computation(() => {
@@ -131,13 +132,20 @@ describe('WorkQueue', () => {
         return pending.promise;
       }, abortChild),
     };
-    const parent = makeTask([group], 'parent', { tasks: [child] });
+    const parent = {
+      groups: [group],
+      computation: new Computation(
+        () => ({ value: 'parent', work: { tasks: [child] } }),
+        abortParent,
+      ),
+    };
     const queue = createWorkQueue({ groups: [group], tasks: [parent] });
     const pull = queue.events.next();
     await started.promise;
 
     await queue.events.return();
     expect(await pull).to.deep.equal({ done: true, value: undefined });
+    expect(abortParent.callCount).to.equal(0);
     expect(abortChild.callCount).to.equal(1);
     pending.resolve({ value: 'child' });
   });
