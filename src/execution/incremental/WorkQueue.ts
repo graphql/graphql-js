@@ -340,15 +340,20 @@ export function createWorkQueue<
   }
 
   function addTask(task: Task<T, I, G, S>): void {
+    let owned = false;
     for (const group of task.groups) {
       const groupNode = groupNodes.get(group);
       if (groupNode) {
+        owned = true;
         groupNode.tasks.add(task);
         groupNode.pending++;
         if (rootGroups.has(group)) {
           startCallbacks.push(() => startTask(task));
         }
       }
+    }
+    if (!owned) {
+      ignoreRejection(task.computation.abort());
     }
   }
 

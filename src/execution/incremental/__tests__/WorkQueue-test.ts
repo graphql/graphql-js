@@ -556,6 +556,25 @@ describe('WorkQueue', () => {
     });
   });
 
+  it('cancels a primed task discovered after its parent group was removed', async () => {
+    const parent: TestGroup = {};
+    const child: TestGroup = { parent };
+    const pending = promiseWithResolvers<{ value: string }>();
+    const closed = spyOn(() => undefined);
+    const computation = new Computation(() => pending.promise, closed);
+    computation.prime();
+
+    const queue = createWorkQueue({
+      groups: [child],
+      tasks: [{ groups: [child], computation }],
+    });
+
+    expect(queue.initialGroups).to.deep.equal([]);
+    expect(closed.callCount).to.equal(1);
+    pending.resolve({ value: 'done' });
+    await queue.events.return();
+  });
+
   it('closes a buffered child stream when its last group fails', async () => {
     const group: TestGroup = {};
     const failed = promiseWithResolvers<never>();
