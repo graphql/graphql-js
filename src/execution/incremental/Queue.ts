@@ -5,20 +5,16 @@ import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 
-type Settled<T> =
-  | { status: 'fulfilled'; value: T }
-  | { status: 'rejected'; reason: unknown };
+interface Rejected {
+  status: 'rejected';
+  reason: unknown;
+}
+
+type Settled<T> = { status: 'fulfilled'; value: T } | Rejected;
 
 interface ItemEntry<T> {
-  kind: 'item';
   settled?: Settled<T>;
 }
-
-interface StopEntry {
-  kind: 'stop';
-}
-
-type Entry<T> = ItemEntry<T> | StopEntry;
 
 interface BatchRequest<T> {
   resolve: (generator: Generator<T> | undefined) => void;
@@ -81,9 +77,9 @@ interface QueueExecutorOptions<T> {
  */
 export class Queue<T> {
   private _capacity: number;
-  private _backlog = 0;
   private _waiters: Array<() => void> = [];
-  private _entries: Array<Entry<T>> = [];
+  private _entries: Array<ItemEntry<T>> = [];
+  private _stopOutcome: 'stop' | Rejected | undefined;
   private _isStopped = false;
   private _stopRequested = false;
   private _stopCleanupCallbacks: Array<
@@ -163,10 +159,7 @@ export class Queue<T> {
         return;
       }
       // save rejection for later batch requests
-      this._entries.push({
-        kind: 'item',
-        settled: { status: 'rejected', reason },
-      });
+      this._stopOutcome = { status: 'rejected', reason };
     });
   }
 
@@ -214,27 +207,19 @@ export class Queue<T> {
   }
 
   private _flush(): void {
-    while (this._waiters.length > 0 && this._backlog < this._capacity) {
+    while (this._waiters.length > 0 && this._entries.length < this._capacity) {
       this._waiters.shift()?.();
     }
   }
 
   private _reserve(): PromiseOrValue<void> {
-    this._backlog += 1;
-    if (this._backlog < this._capacity) {
+    if (this._entries.length + 1 < this._capacity) {
       return undefined;
     }
     // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
     const { promise, resolve } = promiseWithResolvers<void>();
     this._waiters.push(resolve);
     return promise;
-  }
-
-  private _release(): void {
-    if (this._backlog > 0) {
-      this._backlog -= 1;
-    }
-    this._flush();
   }
 
   private _onStop(cleanup: (reason?: unknown) => PromiseOrValue<void>): void {
@@ -315,7 +300,7 @@ export class Queue<T> {
     }
     const maybePushPromise = this._reserve();
     if (isPromiseLike(item)) {
-      const entry: ItemEntry<T> = { kind: 'item' };
+      const entry: ItemEntry<T> = {};
       this._entries.push(entry);
       item.then(
         (resolved) => {
@@ -329,7 +314,6 @@ export class Queue<T> {
       );
     } else {
       this._entries.push({
-        kind: 'item',
         settled: { status: 'fulfilled', value: item },
       });
       this._deliverBatchIfReady();
@@ -347,7 +331,6 @@ export class Queue<T> {
 
   private _discardEntries(): void {
     this._entries.length = 0;
-    this._backlog = 0;
     this._flush();
   }
 
@@ -360,23 +343,13 @@ export class Queue<T> {
       if (this._isStopped) {
         return;
       }
-      if (failure === undefined) {
-        if (this._entries.length === 0) {
-          this._isStopped = true;
-          this._deliverBatchIfReady();
-          return;
-        }
-
-        this._entries.push({ kind: 'stop' });
-        this._deliverBatchIfReady();
-        return;
+      if (failure !== undefined) {
+        this._stopOutcome = { status: 'rejected', reason: failure.reason };
+      } else if (this._entries.length === 0) {
+        this._isStopped = true;
+      } else {
+        this._stopOutcome = 'stop';
       }
-
-      this._entries.push({
-        kind: 'item',
-        settled: { status: 'rejected', reason: failure.reason },
-      });
-      this._entries.push({ kind: 'stop' });
       this._deliverBatchIfReady();
     });
 
@@ -388,18 +361,15 @@ export class Queue<T> {
     if (!this._batchRequests.size) {
       return;
     }
-    const headEntry = this._peekItem();
+    const settled = this._peekSettled();
     const requests = this._batchRequests;
-    if (headEntry !== undefined) {
-      const settled = headEntry.settled;
-      if (settled !== undefined) {
-        if (settled.status === 'fulfilled') {
-          this._batchRequests = new Set();
-          requests.forEach((request) => request.resolve(this._drainBatch()));
-          return;
-        }
-        ignoreRejection(this._fail(settled.reason));
+    if (settled !== undefined) {
+      if (settled.status === 'fulfilled') {
+        this._batchRequests = new Set();
+        requests.forEach((request) => request.resolve(this._drainBatch()));
+        return;
       }
+      ignoreRejection(this._fail(settled.reason));
     } else if (this._isStopped) {
       this._batchRequests = new Set();
       requests.forEach((request) => request.resolve(undefined));
@@ -410,6 +380,7 @@ export class Queue<T> {
     if (!this._stopRequested) {
       return this.abort(reason);
     }
+    this._stopOutcome = undefined;
     this._discardEntries();
     this._isStopped = true;
     this._rejectBatchRequests(reason);
@@ -422,23 +393,25 @@ export class Queue<T> {
 
   private *_drainBatch(): Generator<T> {
     while (true) {
-      const settled = this._peekItem()?.settled;
+      const settled = this._peekSettled();
       if (settled?.status !== 'fulfilled') {
         return;
       }
       this._entries.shift();
-      this._release();
+      this._flush();
       yield settled.value;
     }
   }
 
-  private _peekItem(): ItemEntry<T> | undefined {
-    const entry = this._entries[0];
-    if (entry?.kind === 'stop') {
-      this._entries.shift();
+  private _peekSettled(): Settled<T> | undefined {
+    const item = this._entries[0];
+    if (item !== undefined) {
+      return item.settled;
+    }
+    if (this._stopOutcome === 'stop') {
       this._isStopped = true;
       return;
     }
-    return entry;
+    return this._stopOutcome;
   }
 }
