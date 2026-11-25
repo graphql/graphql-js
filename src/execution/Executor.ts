@@ -70,7 +70,6 @@ import type { StreamUsage } from './getStreamUsage.ts';
 import { getStreamUsage as _getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
 import { ResolverAbortController } from './ResolverAbortController.ts';
-import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 import { getArgumentValues } from './values.ts';
 
 /* eslint-disable max-params */
@@ -964,9 +963,7 @@ export class Executor<
         index++;
       }
     } catch (error) {
-      this.sharedExecutionContext.asyncWorkTracker.add(
-        returnIteratorCatchingErrors(asyncIterator),
-      );
+      this.sharedExecutionContext.asyncWorkTracker.closeIterator(asyncIterator);
       if (containsPromise) {
         this.sharedExecutionContext.asyncWorkTracker.addValues(
           completedResults,
@@ -978,8 +975,8 @@ export class Executor<
     // Throwing on completion outside of the loop may allow engines to better optimize
     if (this.aborted) {
       if (!iteration?.done) {
-        this.sharedExecutionContext.asyncWorkTracker.add(
-          returnIteratorCatchingErrors(asyncIterator),
+        this.sharedExecutionContext.asyncWorkTracker.closeIterator(
+          asyncIterator,
         );
       }
       throw new Error('Aborted!');

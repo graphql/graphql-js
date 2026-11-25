@@ -38,7 +38,6 @@ import type { ValidatedExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import { Executor } from '../Executor.ts';
 import type { StreamUsage } from '../getStreamUsage.ts';
-import { returnIteratorCatchingErrors } from '../returnIteratorCatchingErrors.ts';
 
 import type { DeferUsageSet, ExecutionPlan } from './buildExecutionPlan.ts';
 import { buildExecutionPlan } from './buildExecutionPlan.ts';
@@ -850,11 +849,7 @@ export class IncrementalExecutor<
               abortStreamItem(reason);
             }
             if (isAsync) {
-              sharedExecutionContext.asyncWorkTracker.add(
-                returnIteratorCatchingErrors(
-                  iterator as AsyncIterator<unknown>,
-                ),
-              );
+              sharedExecutionContext.asyncWorkTracker.closeIterator(iterator);
             } else {
               sharedExecutionContext.asyncWorkTracker.collectIteratorPromises(
                 iterator as Iterator<unknown>,
