@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { expectPromise } from '../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../__testUtils__/resolveOnNextTick.ts';
 import { spyOn } from '../__testUtils__/spyOn.ts';
 
@@ -145,6 +146,27 @@ describe('graphql', () => {
     expect(result.errors?.[0]?.message).to.equal(
       'Query root type must be provided.',
     );
+  });
+
+  it('starts synchronous execution before returning its promise', async () => {
+    const executeSpy = spyOn(execute);
+    const result = graphql({
+      schema,
+      source: '{ a }',
+      harness: { ...defaultHarness, execute: executeSpy },
+    });
+    expect(executeSpy.callCount).to.equal(1);
+    expect(await result).to.deep.equal({ data: { a: 'A' } });
+  });
+
+  it('propagates a rejection from a custom validator', async () => {
+    const error = new Error('validation failed');
+    const result = graphql({
+      schema,
+      source: '{ a }',
+      harness: { ...defaultHarness, validate: () => Promise.reject(error) },
+    });
+    expect(await expectPromise(result).toReject()).to.equal(error);
   });
 
   it('works when a custom harness is provided', async () => {
