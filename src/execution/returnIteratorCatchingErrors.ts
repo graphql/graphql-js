@@ -1,6 +1,6 @@
 /** @internal */
 export async function returnIteratorCatchingErrors(
-  iterator: AsyncIterator<unknown>,
+  iterator: Iterator<unknown> | AsyncIterator<unknown>,
 ): Promise<void> {
   try {
     await iterator.return?.();
