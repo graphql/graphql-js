@@ -899,15 +899,15 @@ export class Executor<
    * @internal
    */
   async completeAsyncIterableValue(
-    itemType: GraphQLOutputType,
+    returnType: GraphQLList<GraphQLOutputType>,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     items: AsyncIterable<unknown>,
     positionContext: TPositionContext | undefined,
   ): Promise<ReadonlyArray<unknown>> {
+    const itemType = returnType.ofType;
     const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
-
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
     const asyncIterator = items[Symbol.asyncIterator]();
@@ -1009,11 +1009,9 @@ export class Executor<
     result: unknown,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    const itemType = returnType.ofType;
-
     if (isAsyncIterable(result)) {
       return this.completeAsyncIterableValue(
-        itemType,
+        returnType,
         fieldDetailsList,
         info,
         path,
@@ -1029,7 +1027,7 @@ export class Executor<
     }
 
     return this.completeIterableValue(
-      itemType,
+      returnType,
       fieldDetailsList,
       info,
       path,
@@ -1049,13 +1047,14 @@ export class Executor<
   }
 
   completeIterableValue(
-    itemType: GraphQLOutputType,
+    returnType: GraphQLList<GraphQLOutputType>,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     items: Iterable<unknown>,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
+    const itemType = returnType.ofType;
     const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
 
     // This is specified as a simple map, however we're optimizing the path
