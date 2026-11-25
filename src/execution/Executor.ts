@@ -227,6 +227,7 @@ export class Executor<
   promiseAll: <T>(
     values: ReadonlyArray<PromiseOrValue<T>>,
   ) => Promise<Array<T>>;
+  listClosers?: Set<(error: unknown) => void>;
 
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
@@ -384,6 +385,7 @@ export class Executor<
     }
     this.abortResultPromise?.();
     this.resolverAbortController?.abort(this.abortReason);
+    this.closePendingLists();
   }
 
   finish<T>(result: T): T {
@@ -391,6 +393,7 @@ export class Executor<
       throw this.createAbortedExecutionError(result);
     }
     this.aborted = true;
+    this.closePendingLists();
     return result;
   }
 
@@ -916,13 +919,19 @@ export class Executor<
       items,
       returnType,
     );
-    let containsPromise = false;
-    const completedResults: Array<unknown> = [];
     const asyncIterator = items[Symbol.asyncIterator]();
-    let index = 0;
-    let iteration;
+    const completedResults: Array<unknown> = [];
+    let containsPromise = false;
+    let closed = false;
+    const listClosers = (this.listClosers ??= new Set());
+    listClosers.add(close);
     try {
-      while (true) {
+      if (this.aborted) {
+        close(new Error('Aborted!'));
+      }
+      let index = 0;
+      // eslint-disable-next-line no-unmodified-loop-condition -- onEnd can run during a pull.
+      while (!closed) {
         if (
           streamUsage?.initialCount === index &&
           this.handleStream(
@@ -936,29 +945,22 @@ export class Executor<
         ) {
           break;
         }
-        const itemPath = addPath(path, index, undefined);
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          iteration = await asyncIterator.next();
-        } catch (rawError) {
-          throw locatedError(
-            rawError,
-            toNodes(fieldDetailsList),
-            pathToArray(path),
-          );
-        }
-        if (this.aborted || iteration.done) {
+        // eslint-disable-next-line no-await-in-loop
+        const iteration = await asyncIterator.next();
+        if (iteration.done) {
           break;
         }
-        const item = iteration.value;
+        if (closed) {
+          return;
+        }
         if (
           this.completeMaybePromisedListItemValue(
-            item,
+            iteration.value,
             completedResults,
             itemType,
             fieldDetailsList,
             info,
-            itemPath,
+            addPath(path, index, undefined),
             positionContext,
           )
         ) {
@@ -966,25 +968,27 @@ export class Executor<
         }
         index++;
       }
+      if (listClosers.delete(close)) {
+        list.resolve(
+          containsPromise
+            ? this.promiseAll(completedResults)
+            : completedResults,
+        );
+      }
     } catch (error) {
-      tracker.closeIterator(asyncIterator);
-      if (containsPromise) {
-        tracker.addValues(completedResults);
-      }
-      throw error;
+      close(error);
     }
 
-    // Throwing on completion outside of the loop may allow engines to better optimize
-    if (this.aborted) {
-      if (!iteration?.done) {
+    function close(error: unknown): void {
+      if (listClosers.delete(close)) {
+        closed = true;
+        list.reject(error);
         tracker.closeIterator(asyncIterator);
+        if (containsPromise) {
+          tracker.addValues(completedResults);
+        }
       }
-      throw new Error('Aborted!');
     }
-
-    list.resolve(
-      containsPromise ? this.promiseAll(completedResults) : completedResults,
-    );
   }
 
   /* node:coverage ignore next 12 */
@@ -1471,6 +1475,14 @@ export class Executor<
       originalGroupedFieldSet,
       undefined,
     );
+  }
+
+  private closePendingLists(): void {
+    if (this.listClosers) {
+      for (const close of this.listClosers) {
+        close(new Error('Aborted!'));
+      }
+    }
   }
 }
 
