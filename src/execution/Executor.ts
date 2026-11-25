@@ -138,12 +138,8 @@ export const getStreamUsage: typeof _getStreamUsage = memoize2(
 );
 
 class CollectedErrors {
-  private _errorPositions: Set<Path | undefined>;
-  private _errors: Array<GraphQLError>;
-  constructor() {
-    this._errorPositions = new Set<Path | undefined>();
-    this._errors = [];
-  }
+  private _errorPositions?: Set<Path | undefined>;
+  private _errors: Array<GraphQLError> = [];
 
   get errors(): ReadonlyArray<GraphQLError> {
     return this._errors;
@@ -157,11 +153,14 @@ class CollectedErrors {
     if (this.hasNulledPosition(path)) {
       return;
     }
-    this._errorPositions.add(path);
+    (this._errorPositions ??= new Set()).add(path);
     this._errors.push(error);
   }
 
   hasNulledPosition(startPath: Path | undefined): boolean {
+    if (!this._errorPositions) {
+      return false;
+    }
     let path = startPath;
     while (path !== undefined) {
       if (this._errorPositions.has(path)) {
