@@ -1,5 +1,6 @@
 import { getEventListeners } from 'node:events';
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { assert, expect } from 'chai';
 
@@ -87,6 +88,39 @@ function asyncList<T>(
       return Promise.resolve({ done: true as const, value: undefined });
     },
   };
+}
+
+async function expectLateListTracked(source: 'field' | 'list item') {
+  const late = promiseWithResolvers<unknown>();
+  const item = promiseWithResolvers<string>();
+  const finished = promiseWithResolvers<undefined>();
+  const onFinished = spyOnMethod(finished, 'resolve');
+  const response = await execute({
+    schema: buildSchema(
+      `type Query { late: ${source === 'list item' ? '[[String]]' : '[String]'} required: String! }`,
+    ),
+    document: parse('{ late required }'),
+    rootValue: {
+      late: source === 'list item' ? [late.promise] : late.promise,
+      required: null,
+    },
+    hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+  });
+  late.resolve([item.promise]);
+  await setImmediate();
+  expect(onFinished.callCount).to.equal(0);
+  item.resolve('done');
+  await finished.promise;
+  expectJSON(response).toDeepEqual({
+    data: null,
+    errors: [
+      {
+        message: 'Cannot return null for non-nullable field Query.required.',
+        locations: [{ line: 1, column: 8 }],
+        path: ['required'],
+      },
+    ],
+  });
 }
 
 describe('Execute: Cancellation', () => {
@@ -1298,6 +1332,14 @@ describe('Execute: Cancellation', () => {
     await expectPromise(subscription.next()).toRejectWith(
       'This operation was aborted',
     );
+  });
+
+  describe('tracking lists after null propagation', () => {
+    it('tracks a list returned by a late field', () =>
+      expectLateListTracked('field'));
+
+    it('tracks a list returned by a late list item', () =>
+      expectLateListTracked('list item'));
   });
 
   it('ignores async iterator return errors after aborting list completion', async () => {

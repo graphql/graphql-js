@@ -86,9 +86,16 @@ export class ExecutorThrowingOnIncremental extends Executor {
     result: unknown,
     positionContext: undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    if (this.getListStreamUsage(path, fieldDetailsList) !== undefined) {
+    if (
+      this.getListStreamUsage(path, fieldDetailsList, result, returnType) !==
+      undefined
+    ) {
       const reason = new Error(UNEXPECTED_MULTIPLE_PAYLOADS);
       this.abort(reason);
+      this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+        result,
+        returnType,
+      );
       throw reason;
     }
 

@@ -871,6 +871,10 @@ export class Executor<
     try {
       const resolved = await result;
       if (this.aborted) {
+        this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+          resolved,
+          returnType,
+        );
         throw new Error('Aborted!');
       }
       let completed = this.completeValue(
@@ -907,7 +911,12 @@ export class Executor<
     positionContext: TPositionContext | undefined,
   ): Promise<ReadonlyArray<unknown>> {
     const itemType = returnType.ofType;
-    const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
+    const streamUsage = this.getListStreamUsage(
+      path,
+      fieldDetailsList,
+      items,
+      returnType,
+    );
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
     const asyncIterator = items[Symbol.asyncIterator]();
@@ -1039,11 +1048,21 @@ export class Executor<
   getListStreamUsage(
     path: Path,
     fieldDetailsList: FieldDetailsList,
+    result: unknown,
+    returnType: GraphQLList<GraphQLOutputType>,
   ): StreamUsage | undefined {
-    // Do not stream inner lists of multi-dimensional lists.
-    return typeof path.key === 'number'
-      ? undefined
-      : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    try {
+      // Do not stream inner lists of multi-dimensional lists.
+      return typeof path.key === 'number'
+        ? undefined
+        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    } catch (error) {
+      this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+        result,
+        returnType,
+      );
+      throw error;
+    }
   }
 
   completeIterableValue(
@@ -1055,7 +1074,12 @@ export class Executor<
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
     const itemType = returnType.ofType;
-    const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
+    const streamUsage = this.getListStreamUsage(
+      path,
+      fieldDetailsList,
+      items,
+      returnType,
+    );
 
     // This is specified as a simple map, however we're optimizing the path
     // where the list contains no Promises by avoiding creating another Promise.
