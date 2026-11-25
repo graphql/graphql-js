@@ -13,7 +13,6 @@ import { GraphQLError } from '../error/GraphQLError.ts';
 import { locatedError } from '../error/locatedError.ts';
 
 import type {
-  FieldNode,
   FragmentDefinitionNode,
   OperationDefinitionNode,
 } from '../language/ast.ts';
@@ -1161,11 +1160,7 @@ function executeSubscription(
       return promise
         .then(assertEventStream)
         .then(undefined, (error: unknown) => {
-          throw locatedError(
-            error,
-            toNodes(fieldDetailsList),
-            pathToArray(path),
-          );
+          throw locatedError(error, fieldNodes, pathToArray(path));
         });
     }
     return assertEventStream(result);
@@ -1188,8 +1183,4 @@ function assertEventStream(result: unknown): AsyncIterable<unknown> {
   }
 
   return result;
-}
-
-function toNodes(fieldDetailsList: FieldDetailsList): ReadonlyArray<FieldNode> {
-  return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
 }
