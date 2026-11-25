@@ -4,11 +4,17 @@ import { expect } from 'chai';
 
 import { expectEqualPromisesOrValues } from '../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
+import { spyOn } from '../../__testUtils__/spyOn.ts';
 
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { AsyncWorkTracker } from '../AsyncWorkTracker.ts';
 import { createSharedExecutionContext } from '../createSharedExecutionContext.ts';
+
+function observableThenable<T>(value: T) {
+  const promise = Promise.resolve(value);
+  return { then: spyOn(promise.then.bind(promise)) };
+}
 
 describe('AsyncWorkTracker', () => {
   it('continues tracking work after a then method throws', async () => {
@@ -232,5 +238,49 @@ describe('wait', () => {
     await tracker.wait();
     await resolveOnNextTick();
     expect(tracker.pendingAsyncWorkCount).to.equal(0);
+  });
+});
+
+describe('AsyncWorkTracker.collectIteratorPromises', () => {
+  it('collects promise values until completion', async () => {
+    const first = observableThenable(1);
+    const second = observableThenable(2);
+    const values: Array<unknown> = [first, 'x', second];
+
+    const iterator: Iterator<unknown> = {
+      next() {
+        const value = values.shift();
+        if (value === undefined) {
+          return { done: true, value: undefined };
+        }
+        return { done: false, value };
+      },
+    };
+
+    const tracker = new AsyncWorkTracker();
+    tracker.collectIteratorPromises(iterator);
+    await tracker.wait();
+    expect(first.then.callCount).to.equal(1);
+    expect(second.then.callCount).to.equal(1);
+  });
+
+  it('observes collected promises when draining throws', async () => {
+    const first = observableThenable(1);
+    let nextCalls = 0;
+
+    const iterator: Iterator<unknown> = {
+      next() {
+        nextCalls += 1;
+        if (nextCalls === 1) {
+          return { done: false, value: first };
+        }
+        throw new Error('bad');
+      },
+    };
+
+    const tracker = new AsyncWorkTracker();
+    tracker.collectIteratorPromises(iterator);
+    await tracker.wait();
+    expect(first.then.callCount).to.equal(1);
   });
 });

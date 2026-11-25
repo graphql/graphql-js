@@ -53,6 +53,30 @@ export class AsyncWorkTracker {
     return promise;
   }
 
+  /**
+   * Drain a sync iterator after abrupt completion so later promise rejections
+   * can be observed before they become unhandled.
+   *
+   * @internal
+   */
+  collectIteratorPromises(iterator: Iterator<unknown>): void {
+    const promises = [];
+    try {
+      while (true) {
+        const iteration = iterator.next();
+        if (iteration.done) {
+          break;
+        }
+        if (isPromiseLike(iteration.value)) {
+          promises.push(iteration.value);
+        }
+      }
+    } catch {
+      // Keep the promises yielded before the iterator failed.
+    }
+    this.addValues(promises);
+  }
+
   release = (): void => {
     if (--this.pendingAsyncWorkCount === 0 && this.idle) {
       this.idle.resolve(undefined);

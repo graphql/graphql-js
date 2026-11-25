@@ -33,7 +33,6 @@ import type {
   GroupedFieldSet,
 } from '../collectFields.ts';
 import { collectSubfields as _collectSubfields } from '../collectFields.ts';
-import { collectIteratorPromises } from '../collectIteratorPromises.ts';
 import type { SharedExecutionContext } from '../createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
@@ -857,8 +856,8 @@ export class IncrementalExecutor<
                 ),
               );
             } else {
-              sharedExecutionContext.asyncWorkTracker.addValues(
-                collectIteratorPromises(iterator as Iterator<unknown>),
+              sharedExecutionContext.asyncWorkTracker.collectIteratorPromises(
+                iterator as Iterator<unknown>,
               );
             }
           }
