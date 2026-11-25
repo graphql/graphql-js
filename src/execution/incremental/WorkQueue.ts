@@ -575,32 +575,6 @@ export function createWorkQueue<
     return [...groupEvents, ...startNewWork(newGroups, newStreams)];
   }
 
-  function maybeFinishGroup(
-    group: G,
-    groupNode: GroupNode<T, I, G, S>,
-    groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>>,
-    newGroups: Array<G>,
-    newStreams: Array<S>,
-  ): void {
-    if (!rootGroups.has(group)) {
-      return;
-    }
-    if (groupNode.pending === 0) {
-      const {
-        groupValuesEvent,
-        groupSuccessEvent,
-        newGroups: childNewGroups,
-        newStreams: childNewStreams,
-      } = finishGroupSuccess(group, groupNode);
-      if (groupValuesEvent) {
-        groupEvents.push(groupValuesEvent);
-      }
-      groupEvents.push(groupSuccessEvent);
-      newGroups.push(...childNewGroups);
-      newStreams.push(...childNewStreams);
-    }
-  }
-
   function taskFailure(
     graphEvent: TaskFailureGraphEvent<T, I, G, S>,
   ): ReadonlyArray<GroupFailureEvent<G>> {
@@ -658,15 +632,16 @@ export function createWorkQueue<
     return [streamValuesEvent];
   }
 
-  function finishGroupSuccess(
+  function maybeFinishGroup(
     group: G,
     groupNode: GroupNode<T, I, G, S>,
-  ): {
-    groupValuesEvent: GroupValuesEvent<T, G> | undefined;
-    groupSuccessEvent: GroupSuccessEvent<G, S>;
-    newGroups: ReadonlyArray<G>;
-    newStreams: ReadonlyArray<S>;
-  } {
+    groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>>,
+    groupsToStart: Array<G>,
+    streamsToStart: Array<S>,
+  ): void {
+    if (groupNode.pending !== 0 || !rootGroups.has(group)) {
+      return;
+    }
     groupNodes.delete(group);
     const values: Array<T> = [];
     const newStreams: Array<S> = [];
@@ -685,19 +660,12 @@ export function createWorkQueue<
     }
     const newGroups = pruneEmptyGroups(groupNode.childGroups);
     rootGroups.delete(group);
-    return {
-      groupValuesEvent: values.length
-        ? { kind: 'GROUP_VALUES', group, values }
-        : undefined,
-      groupSuccessEvent: {
-        kind: 'GROUP_SUCCESS',
-        group,
-        newGroups,
-        newStreams,
-      },
-      newGroups,
-      newStreams,
-    };
+    if (values.length > 0) {
+      groupEvents.push({ kind: 'GROUP_VALUES', group, values });
+    }
+    groupEvents.push({ kind: 'GROUP_SUCCESS', group, newGroups, newStreams });
+    groupsToStart.push(...newGroups);
+    streamsToStart.push(...newStreams);
   }
 
   function finishGroupFailure(
