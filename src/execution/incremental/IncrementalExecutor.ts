@@ -868,7 +868,9 @@ export class IncrementalExecutor<
           stopRequested = true;
           currentItem?.abort(reason);
           for (const executor of activeItems) {
-            executor.abort(reason);
+            if (!executor.aborted) {
+              executor.abort(reason);
+            }
           }
           if (!sourceExhausted) {
             if (iterator.isAsync) {
@@ -952,7 +954,12 @@ export class IncrementalExecutor<
             if (stopRequested) {
               return;
             }
-            const pushResult = push(streamItemResult);
+            // An unfinished item can still produce nested work before delivery.
+            const itemExecutor =
+              !executor.aborted || executor.incrementalWork
+                ? executor
+                : undefined;
+            const pushResult = push(streamItemResult, itemExecutor);
             if (isPromise(pushResult)) {
               // eslint-disable-next-line no-await-in-loop
               await pushResult;

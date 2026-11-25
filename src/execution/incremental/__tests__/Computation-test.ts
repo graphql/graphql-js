@@ -123,14 +123,15 @@ describe('Computation', () => {
     expect(onAbortSpy.callCount).to.equal(0);
   });
 
-  it('cannot be aborted after running synchronously', () => {
+  it('runs cleanup once and keeps a completed result', () => {
     const onAbortSpy = spyOn(() => undefined);
     const computation = new Computation(() => ({ value: 123 }), onAbortSpy);
 
     computation.prime();
     abortIgnoringCleanup(computation);
+    abortIgnoringCleanup(computation);
     expect(computation.result()).to.deep.equal({ value: 123 });
-    expect(onAbortSpy.callCount).to.equal(0);
+    expect(onAbortSpy.callCount).to.equal(1);
   });
 
   it('cannot be aborted after erroring synchronously', () => {

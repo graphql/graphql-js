@@ -52,12 +52,17 @@ export class Computation<T> {
   }
   abort(reason?: unknown): PromiseOrValue<void> {
     const status = this._maybePromise?.status;
-    if (status === 'fulfilled' || status === 'rejected') {
+    if (status === 'rejected') {
       return;
     }
-    this._maybePromise = { status: 'rejected', reason };
+    // Discarding a fulfilled result runs cleanup and preserves its value.
+    if (status !== 'fulfilled') {
+      this._maybePromise = { status: 'rejected', reason };
+    }
     if (this._started) {
-      return this._onAbort?.(reason);
+      const onAbort = this._onAbort;
+      this._onAbort = undefined;
+      return onAbort?.(reason);
     }
   }
   private _setResult(result: MaybePromise<T>): MaybePromise<T> {
