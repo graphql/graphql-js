@@ -515,6 +515,35 @@ describe('Execute: Hooks', () => {
     await asyncWorkObserved;
   });
 
+  it('waits for a running deferred resolver after the consumer closes delivery', async () => {
+    const items = promiseWithResolvers<ReadonlyArray<string>>();
+    const started = promiseWithResolvers<undefined>();
+    const finished = promiseWithResolvers<undefined>();
+    const hook = spyOn(() => finished.resolve(undefined));
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { id ... @defer { items } } }'),
+      enableEarlyExecution: true,
+      rootValue: {
+        todo: {
+          id: '1',
+          items() {
+            started.resolve(undefined);
+            return items.promise;
+          },
+        },
+      },
+      hooks: { asyncWorkFinished: hook },
+    });
+    assert('initialResult' in result);
+    await started.promise;
+    await result.subsequentResults.return();
+    expect(hook.callCount).to.equal(0);
+    items.resolve(['late']);
+    await finished.promise;
+    expect(hook.callCount).to.equal(1);
+  });
+
   it('fires asyncWorkFinished after all incremental payloads are delivered', async () => {
     const { promise: deferredItems, resolve: resolveDeferredItems } =
       promiseWithResolvers<ReadonlyArray<string>>();

@@ -678,7 +678,7 @@ export class IncrementalExecutor<
     }
 
     if (isPromise(result)) {
-      return result.then(
+      const groupResult = result.then(
         (resolved) =>
           this.buildExecutionGroupResult(deliveryGroups, path, resolved),
         (error: unknown) => {
@@ -686,6 +686,8 @@ export class IncrementalExecutor<
           throw error;
         },
       );
+      this.sharedExecutionContext.asyncWorkTracker.add(groupResult);
+      return groupResult;
     }
 
     return this.buildExecutionGroupResult(deliveryGroups, path, result);
