@@ -25,22 +25,16 @@ export class Computation<T> {
     try {
       const result = this._fn();
       if (isPromiseLike(result)) {
-        this._maybePromise = { status: 'pending', promise: result };
         result.then(
-          (value) => {
-            this._maybePromise = { status: 'fulfilled', value };
-          },
-          (reason: unknown) => {
-            this._maybePromise = { status: 'rejected', reason };
-          },
+          (value) => this._setResult({ status: 'fulfilled', value }),
+          (reason: unknown) => this._setResult({ status: 'rejected', reason }),
         );
-      } else {
-        this._maybePromise = { status: 'fulfilled', value: result };
+        return this._setResult({ status: 'pending', promise: result });
       }
+      return this._setResult({ status: 'fulfilled', value: result });
     } catch (reason: unknown) {
-      this._maybePromise = { status: 'rejected', reason };
+      return this._setResult({ status: 'rejected', reason });
     }
-    return this._maybePromise;
   }
   result(): PromiseOrValue<T> {
     const maybePromise = this.prime();
@@ -73,5 +67,13 @@ export class Computation<T> {
         return this._onAbort(reason);
       }
     }
+  }
+  private _setResult(result: MaybePromise<T>): MaybePromise<T> {
+    // The resolver can abort the computation before returning or settling.
+    if (this._maybePromise?.status === 'rejected') {
+      return this._maybePromise;
+    }
+    this._maybePromise = result;
+    return result;
   }
 }
