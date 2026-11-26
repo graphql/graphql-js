@@ -32,6 +32,16 @@ export class AsyncWorkTracker {
     }
   }
 
+  // A callback can cancel execution before it finishes registering its promises.
+  run<T>(fn: () => T): T {
+    ++this.pendingAsyncWorkCount;
+    try {
+      return fn();
+    } finally {
+      this.release();
+    }
+  }
+
   wait(): Promise<void> | void {
     // wait can complete synchronously when there is no tracked async work,
     // which allows synchronous execution paths to remain synchronous.
