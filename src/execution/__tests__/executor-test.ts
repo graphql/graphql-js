@@ -5,6 +5,7 @@ import { assert, expect } from 'chai';
 import { expectEqualPromisesOrValues } from '../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
+import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { inspect } from '../../jsutils/inspect.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -1581,16 +1582,20 @@ describe('Execute: Handles basic execution tasks', () => {
     expect(third).to.not.equal(first);
   });
 
-  it('returns no stream usage for a field with only @include', () => {
+  it('memoizes the absence of @stream on a field with other directives', () => {
     const args = validateExecutionArgs({
       schema: buildSchema('type Query { items: [Int] }'),
       document: parse('{ items @include(if: true) }'),
     });
     assert('schema' in args);
     const node = args.operation.selectionSet.selections[0];
-    assert(node.kind === Kind.FIELD);
+    assert(node.kind === Kind.FIELD && node.directives);
+    const lookup = spyOnMethod(node.directives, 'find');
+    const fields = [{ node }];
 
-    expect(getStreamUsage(args, [{ node }])).to.equal(undefined);
+    expect(getStreamUsage(args, fields)).to.equal(undefined);
+    expect(getStreamUsage(args, fields)).to.equal(undefined);
+    expect(lookup.callCount).to.equal(1);
   });
 
   it('observes each promised item once when execution ignores @stream', async () => {
