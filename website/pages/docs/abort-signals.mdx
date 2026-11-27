@@ -225,9 +225,9 @@ This helps avoid expensive resolver work after the client is already gone.
 
 ## Handling aborted execution
 
-GraphQL.js rejects with `AbortedGraphQLExecutionError` when execution is
-aborted after it has started. The error exposes the best partial result
-GraphQL.js can still produce.
+When a running operation is aborted, `execute()` throws
+`AbortedGraphQLExecutionError` if execution is synchronous or rejects with
+that error if execution is asynchronous. The error exposes the partial result.
 
 ```js
 import { AbortedGraphQLExecutionError, execute } from 'graphql';

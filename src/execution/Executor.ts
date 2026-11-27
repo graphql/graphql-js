@@ -491,10 +491,11 @@ export class Executor<
     return promiseReduce(
       groupedFieldSet,
       (results, [responseName, fieldDetailsList]) => {
-        if (this.aborted) {
-          throw new Error('Aborted!');
-        }
         const fieldPath = addPath(path, responseName, parentType.name);
+        if (this.aborted) {
+          this.skipField(parentType, fieldDetailsList, fieldPath, results);
+          return results;
+        }
         const result = this.executeField(
           parentType,
           sourceValue,
