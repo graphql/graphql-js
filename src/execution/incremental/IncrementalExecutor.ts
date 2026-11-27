@@ -876,9 +876,16 @@ export class IncrementalExecutor<
             if (iterator.isAsync) {
               asyncWorkTracker.closeIterator(iterator.handle);
             } else {
-              asyncWorkTracker.collectIteratorPromises(
-                iterator.handle,
-                itemType,
+              // The pull that triggered cancellation can still report completion.
+              asyncWorkTracker.add(
+                Promise.resolve().then(() => {
+                  if (!sourceExhausted) {
+                    asyncWorkTracker.collectIteratorPromises(
+                      iterator.handle,
+                      itemType,
+                    );
+                  }
+                }),
               );
             }
           }
@@ -911,15 +918,13 @@ export class IncrementalExecutor<
               );
             }
 
-            if (stopRequested) {
-              if (!iteration.done) {
-                asyncWorkTracker.collectListValue(iteration.value, itemType);
-              }
-              return;
-            }
             if (iteration.done) {
               sourceExhausted = true;
               stopIfDone();
+              return;
+            }
+            if (stopRequested) {
+              asyncWorkTracker.collectListValue(iteration.value, itemType);
               return;
             }
 

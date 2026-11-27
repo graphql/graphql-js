@@ -1,11 +1,15 @@
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
+import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 
 import { mapAsyncIterable } from '../mapAsyncIterable.ts';
 import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 
 /** @internal */
 export function createSubsequentResults<T, U extends { hasNext: boolean }>(
-  workQueue: { events: AsyncIterable<T> },
+  workQueue: {
+    events: AsyncIterable<T>;
+    abort: (reason: unknown) => PromiseOrValue<void>;
+  },
   handleBatch: (batch: T) => U,
   onFinished: () => void,
   abortSignal: AbortSignal | undefined,
@@ -30,7 +34,8 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
   return results;
 
   function abort(): void {
-    ignoreRejection(results.throw(abortSignal?.reason));
+    ignoreRejection(workQueue.abort(abortSignal?.reason));
+    finish();
   }
 
   function finish(): void {

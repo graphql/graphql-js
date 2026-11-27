@@ -133,6 +133,34 @@ async function expectPendingListCleanup(
   expect(returned.callCount).to.equal(1);
 }
 
+type ExecuteIncrementally =
+  | typeof experimentalExecuteIncrementally
+  | typeof legacyExecuteIncrementally;
+
+function* abortOnFinalPull(controller: AbortController) {
+  yield 'item';
+  controller.abort();
+}
+
+async function expectNoReturnAfterFinalStreamPull(
+  executeIncrementally: ExecuteIncrementally,
+) {
+  const controller = new AbortController();
+  const items = abortOnFinalPull(controller);
+  const returned = spyOnMethod(items, 'return');
+  const result = await executeIncrementally({
+    schema,
+    document: parse('{ todo { items @stream(initialCount: 1) } }'),
+    rootValue: { todo: { items } },
+    abortSignal: controller.signal,
+  });
+  assert('initialResult' in result);
+  await expectPromise(result.subsequentResults.next()).toRejectWith(
+    'This operation was aborted',
+  );
+  expect(returned.callCount).to.equal(0);
+}
+
 async function expectUnpublishedWorkClosed(source: string) {
   const schemaWithRows = buildSchema(`
     type Query { row: Row rows: [Row] }
@@ -1779,6 +1807,14 @@ describe('Execute: Cancellation', () => {
     });
     await expectPromise(result).toRejectWith('This operation was aborted');
     expect(id.callCount).to.equal(0);
+  });
+
+  describe('when a sync stream aborts on its final pull', () => {
+    it('does not close the stream during incremental execution', () =>
+      expectNoReturnAfterFinalStreamPull(experimentalExecuteIncrementally));
+
+    it('does not close the stream during legacy incremental execution', () =>
+      expectNoReturnAfterFinalStreamPull(legacyExecuteIncrementally));
   });
 
   describe('tracking lists after null propagation', () => {

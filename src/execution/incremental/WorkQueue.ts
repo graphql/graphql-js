@@ -54,6 +54,7 @@ export interface WorkQueue<
   initialGroups: ReadonlyArray<G>;
   initialStreams: ReadonlyArray<S>;
   events: AsyncGenerator<ReadonlyArray<WorkQueueEvent<T, I, G, S>>, void, void>;
+  abort: (reason: unknown) => PromiseOrValue<void>;
 }
 
 /** @internal */
@@ -231,6 +232,7 @@ export function createWorkQueue<
     initialGroups: nonEmptyInitialRootGroups,
     initialStreams: initialRootStreams,
     events: queue.subscribe(handleGraphEvents),
+    abort: (reason) => queue.abort(reason),
   };
 
   function cancel(reason?: unknown): PromiseOrValue<void> {
@@ -241,9 +243,12 @@ export function createWorkQueue<
     for (const group of rootGroups) {
       cancelGroup(group);
     }
+    // A first pull after abort still runs the startup loops over these roots.
+    rootGroups.clear();
     for (const stream of rootStreams) {
       collect(stream.queue.abort(reason));
     }
+    rootStreams.clear();
     if (cancelPromises.length > 0) {
       return Promise.allSettled(cancelPromises).then(() => undefined);
     }

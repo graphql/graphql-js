@@ -576,6 +576,21 @@ describe('WorkQueue', () => {
     await queue.events.return();
   });
 
+  it('keeps a stream lazy when the consumer pulls after abort', async () => {
+    const started = spyOn(() => undefined);
+    const stream: TestStream = {
+      queue: new Queue(({ started: firstPull }) => firstPull.then(started)),
+    };
+    const work: TestWork = { streams: [stream] };
+    const workQueue = createWorkQueue(work);
+    await workQueue.abort(new Error('delivery cancelled'));
+
+    await expectPromise(workQueue.events.next()).toRejectWith(
+      'delivery cancelled',
+    );
+    expect(started.callCount).to.equal(0);
+  });
+
   it('closes a buffered child stream when its last group fails', async () => {
     const group: TestGroup = {};
     const failed = promiseWithResolvers<never>();
