@@ -1118,6 +1118,8 @@ function executeSubscription(
     // Implements the "ResolveFieldEventStream" algorithm from GraphQL specification.
     // It differs from "ResolveFieldValue" due to providing a different `resolveFn`.
 
+    externalAbortSignal?.throwIfAborted();
+
     // Build a JS object of arguments from the field.arguments AST, using the
     // variables scope to fulfill any variable references.
     const args = getArgumentValues(
