@@ -953,17 +953,16 @@ export class Executor<
         if (closed) {
           return;
         }
-        if (
-          this.completeMaybePromisedListItemValue(
-            iteration.value,
-            completedResults,
-            itemType,
-            fieldDetailsList,
-            info,
-            addPath(path, index, undefined),
-            positionContext,
-          )
-        ) {
+        const pending = this.completeMaybePromisedListItemValue(
+          iteration.value,
+          completedResults,
+          itemType,
+          fieldDetailsList,
+          info,
+          addPath(path, index, undefined),
+          positionContext,
+        );
+        if (pending) {
           containsPromise = true;
         }
         index++;
@@ -1152,6 +1151,7 @@ export class Executor<
       : completedResults;
   }
 
+  // Append the item and return its promise when completion is asynchronous.
   completeMaybePromisedListItemValue(
     item: unknown,
     completedResults: Array<unknown>,
@@ -1160,19 +1160,18 @@ export class Executor<
     info: GraphQLResolveInfo,
     itemPath: Path,
     positionContext: TPositionContext | undefined,
-  ): boolean {
+  ): PromiseLike<unknown> | undefined {
     if (isPromiseLike(item)) {
-      completedResults.push(
-        this.completePromisedValue(
-          itemType,
-          fieldDetailsList,
-          info,
-          itemPath,
-          item,
-          positionContext,
-        ),
+      const pending = this.completePromisedValue(
+        itemType,
+        fieldDetailsList,
+        info,
+        itemPath,
+        item,
+        positionContext,
       );
-      return true;
+      completedResults.push(pending);
+      return pending;
     }
 
     try {
@@ -1186,15 +1185,14 @@ export class Executor<
       );
 
       if (isPromiseLike(completedItem)) {
-        completedResults.push(
-          this.handleCompletionRejection(
-            completedItem,
-            itemType,
-            fieldDetailsList,
-            itemPath,
-          ),
+        const pending = this.handleCompletionRejection(
+          completedItem,
+          itemType,
+          fieldDetailsList,
+          itemPath,
         );
-        return true;
+        completedResults.push(pending);
+        return pending;
       }
 
       completedResults.push(completedItem);
@@ -1202,7 +1200,6 @@ export class Executor<
       this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
       completedResults.push(null);
     }
-    return false;
   }
 
   handleCompletionRejection(
