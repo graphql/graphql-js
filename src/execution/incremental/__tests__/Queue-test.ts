@@ -576,6 +576,22 @@ describe('Queue', () => {
     expect(results).to.deep.equal([1, 2]);
   });
 
+  it('continues forEachBatch when the reducer closes a batch after one item', async () => {
+    const queue = new Queue<number>(async ({ push, stop }) => {
+      await push(1);
+      await push(2);
+      stop();
+    });
+    const values: Array<number> = [];
+    await queue.forEachBatch((batch) => {
+      const first = batch.next();
+      invariant(!first.done);
+      values.push(first.value);
+      batch.return();
+    });
+    expect(values).to.deep.equal([1, 2]);
+  });
+
   it('forEachBatch rejects when the reducer throws', async () => {
     const queue = new Queue<number>(({ push }) => {
       push(1);
