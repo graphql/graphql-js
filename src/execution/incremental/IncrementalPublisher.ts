@@ -52,21 +52,24 @@ export class IncrementalPublisher {
     abortSignal: AbortSignal | undefined,
     onFinished: () => void,
   ): ExperimentalIncrementalExecutionResults {
-    const { initialGroups, initialStreams, events } = createWorkQueue<
+    const workQueue = createWorkQueue<
       ExecutionGroupValue,
       StreamItemValue,
       DeliveryGroup,
       ItemStream
     >(work);
 
-    const pending = this._toPendingResults(initialGroups, initialStreams);
+    const pending = this._toPendingResults(
+      workQueue.initialGroups,
+      workQueue.initialStreams,
+    );
 
     const initialResult: InitialIncrementalExecutionResult = errors.length
       ? { errors, data, pending, hasNext: true }
       : { data, pending, hasNext: true };
 
     const subsequentResults = createSubsequentResults(
-      events,
+      workQueue,
       (batch) => this._handleBatch(batch),
       onFinished,
       abortSignal,

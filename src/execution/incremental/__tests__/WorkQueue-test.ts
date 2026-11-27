@@ -63,7 +63,8 @@ async function collectWorkRun(work: TestWork): Promise<{
     events.push(...batch);
   }
   return {
-    ...workQueue,
+    initialGroups: workQueue.initialGroups,
+    initialStreams: workQueue.initialStreams,
     events,
   };
 }

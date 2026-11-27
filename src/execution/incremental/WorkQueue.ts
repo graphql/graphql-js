@@ -208,7 +208,7 @@ export function createWorkQueue<
     rootStreams.add(stream);
   }
 
-  const events = new Queue<GraphEvent<T, I, G, S>>(
+  const queue = new Queue<GraphEvent<T, I, G, S>>(
     ({ push: _push, stop: _stop, onStop, started }) => {
       pushGraphEvent = _push;
       stopGraphEvents = _stop;
@@ -225,12 +225,12 @@ export function createWorkQueue<
       onStop((reason) => cancel(reason));
     },
     1,
-  ).subscribe((graphEvents) => handleGraphEvents(graphEvents));
+  );
 
   return {
     initialGroups: nonEmptyInitialRootGroups,
     initialStreams: initialRootStreams,
-    events,
+    events: queue.subscribe(handleGraphEvents),
   };
 
   function cancel(reason?: unknown): PromiseOrValue<void> {
