@@ -258,6 +258,63 @@ async function expectDeferredResolverStopped(source: string) {
   expect(name.callCount).to.equal(0);
 }
 
+async function expectNulledRowsClosed(selection: string) {
+  const schemaWithRows = buildSchema(`
+    type Query { rows: [Row] blocker: String }
+    type Row { items: [String] required: String! }
+  `);
+  const first = makeRow();
+  const second = makeRow();
+  const later = promiseWithResolvers<unknown>();
+  const blocker = promiseWithResolvers<string>();
+  const result = experimentalExecuteIncrementally({
+    schema: schemaWithRows,
+    document: parse(`{ rows { required ${selection} } blocker }`),
+    rootValue: {
+      rows: [first.value, later.promise],
+      blocker: blocker.promise,
+    },
+    enableEarlyExecution: true,
+  });
+
+  const firstCount = await first.fail();
+  later.resolve(second.value);
+  const secondCount = await second.fail();
+  blocker.resolve('ok');
+  expectJSON(await result).toDeepEqual({
+    data: { rows: [null, null], blocker: 'ok' },
+    errors: [0, 1].map((index) => ({
+      message: 'Cannot return null for non-nullable field Row.required.',
+      locations: [{ line: 1, column: 10 }],
+      path: ['rows', index, 'required'],
+    })),
+  });
+  expect([firstCount, secondCount]).to.deep.equal([1, 1]);
+
+  function makeRow() {
+    const required = promiseWithResolvers<string | null>();
+    const started = promiseWithResolvers<undefined>();
+    const pull = promiseWithResolvers<IteratorResult<string>>();
+    const items = asyncList(
+      () => {
+        started.resolve(undefined);
+        return pull.promise;
+      },
+      () => pull.resolve({ done: true, value: undefined }),
+    );
+    const closed = spyOnMethod(items, 'return');
+    return {
+      value: { required: required.promise, items },
+      async fail() {
+        await started.promise;
+        required.resolve(null);
+        await setImmediate();
+        return closed.callCount;
+      },
+    };
+  }
+}
+
 function executeAbortingMutation(foo: string | Promise<string>, reason: Error) {
   const controller = new AbortController();
   return execute({
@@ -1404,6 +1461,14 @@ describe('Execute: Cancellation', () => {
       ],
     });
     expect(calls).to.deep.equal(['isTypeOf']);
+  });
+
+  describe('null propagation before the initial response', () => {
+    it('closes eager streams as their rows are nulled', () =>
+      expectNulledRowsClosed('items @stream'));
+
+    it('closes eager deferred lists as their rows are nulled', () =>
+      expectNulledRowsClosed('... @defer { items }'));
   });
 
   it('closes active lists below nulled parents and leaves sibling lists open', async () => {

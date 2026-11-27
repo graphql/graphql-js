@@ -40,6 +40,7 @@ import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import { Executor } from '../Executor.ts';
 import type { StreamUsage } from '../getStreamUsage.ts';
 import type { ListIterator } from '../ListIterator.ts';
+import { PendingWork } from '../PendingWork.ts';
 
 import type { DeferUsageSet, ExecutionPlan } from './buildExecutionPlan.ts';
 import { buildExecutionPlan } from './buildExecutionPlan.ts';
@@ -408,6 +409,7 @@ export class IncrementalExecutor<
 > extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
   deferUsageSet?: DeferUsageSet | undefined;
   incrementalWork?: CollectedIncrementalWork;
+  pendingTasksAndStreams?: PendingWork<ExecutionGroup | ItemStream>;
 
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
@@ -648,6 +650,7 @@ export class IncrementalExecutor<
       };
 
       this.getOrCreateIncrementalWork().tasks.push(executionGroup);
+      this.pendingTasksAndStreams?.add(path, executionGroup);
 
       const parentDeferUsages = this.deferUsageSet;
 
@@ -723,10 +726,6 @@ export class IncrementalExecutor<
     }
     const { groups, tasks, streams } = work;
 
-    const cancellationReason = new Error(
-      'Cancelled secondary to null within original result',
-    );
-
     return {
       groups,
       tasks: tasks.filter(isVisible),
@@ -734,15 +733,7 @@ export class IncrementalExecutor<
     };
 
     function isVisible(taskOrStream: ExecutionGroup | ItemStream): boolean {
-      if (!collectedErrors.hasNulledPosition(taskOrStream.path)) {
-        return true;
-      }
-      const aborted =
-        'queue' in taskOrStream
-          ? taskOrStream.queue.abort(cancellationReason)
-          : taskOrStream.computation.abort(cancellationReason);
-      invariant(!isPromiseLike(aborted));
-      return false;
+      return !collectedErrors.hasNulledPosition(taskOrStream.path);
     }
   }
 
@@ -851,6 +842,7 @@ export class IncrementalExecutor<
     };
 
     this.getOrCreateIncrementalWork().streams.push(itemStream);
+    this.pendingTasksAndStreams?.add(path, itemStream);
   }
 
   buildStreamItemQueue(
@@ -1043,6 +1035,32 @@ export class IncrementalExecutor<
         ? { value: { item, errors }, work }
         : { value: { item }, work },
     );
+  }
+
+  override cancelWorkAt(path: Path | undefined, error: GraphQLError): void {
+    super.cancelWorkAt(path, error);
+    const work = this.incrementalWork;
+    if (!work) {
+      return;
+    }
+    let pending = this.pendingTasksAndStreams;
+    if (!pending) {
+      pending = this.pendingTasksAndStreams = new PendingWork();
+      for (const task of work.tasks) {
+        pending.add(task.path, task);
+      }
+      for (const stream of work.streams) {
+        pending.add(stream.path, stream);
+      }
+    }
+    pending.forEachAt(path, (taskOrStream) => {
+      pending.delete(taskOrStream.path, taskOrStream);
+      const aborted =
+        'queue' in taskOrStream
+          ? taskOrStream.queue.abort(error)
+          : taskOrStream.computation.abort(error);
+      invariant(!isPromiseLike(aborted));
+    });
   }
 }
 
