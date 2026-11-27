@@ -1581,6 +1581,18 @@ describe('Execute: Handles basic execution tasks', () => {
     expect(third).to.not.equal(first);
   });
 
+  it('returns no stream usage for a field with only @include', () => {
+    const args = validateExecutionArgs({
+      schema: buildSchema('type Query { items: [Int] }'),
+      document: parse('{ items @include(if: true) }'),
+    });
+    assert('schema' in args);
+    const node = args.operation.selectionSet.selections[0];
+    assert(node.kind === Kind.FIELD);
+
+    expect(getStreamUsage(args, [{ node }])).to.equal(undefined);
+  });
+
   it('observes each promised item once when execution ignores @stream', async () => {
     let observations = 0;
     const promise = Promise.resolve(1);
