@@ -894,7 +894,7 @@ export class Executor<
   ): Promise<unknown> {
     try {
       const resolved = await result;
-      if (this.aborted) {
+      if (this.isPathAborted(path)) {
         this.sharedExecutionContext.asyncWorkTracker.collectListValue(
           resolved,
           returnType,
@@ -1278,7 +1278,7 @@ export class Executor<
 
     if (isPromiseLike(runtimeType)) {
       return runtimeType.then((resolvedRuntimeType) => {
-        if (this.aborted) {
+        if (this.isPathAborted(path)) {
           throw new Error('Aborted!');
         }
         return this.completeObjectValue(
@@ -1390,7 +1390,7 @@ export class Executor<
 
       if (isPromiseLike(isTypeOf)) {
         return isTypeOf.then((resolvedIsTypeOf) => {
-          if (this.aborted) {
+          if (this.isPathAborted(path)) {
             throw new Error('Aborted!');
           }
           if (!resolvedIsTypeOf) {
@@ -1474,6 +1474,10 @@ export class Executor<
       originalGroupedFieldSet,
       undefined,
     );
+  }
+
+  private isPathAborted(path: Path): boolean {
+    return this.aborted || this.collectedErrors.hasNulledPosition(path);
   }
 
   private closePendingLists(): void {
