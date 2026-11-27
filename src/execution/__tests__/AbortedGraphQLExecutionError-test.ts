@@ -48,6 +48,16 @@ describe('AbortedGraphQLExecutionError', () => {
     });
   });
 
+  it('preserves the cause and partial result when the reason cannot be stringified', () => {
+    const reason = Object.create(null);
+    const result = { data: null };
+    const error = new AbortedGraphQLExecutionError(reason, result);
+
+    expect(error.message).to.equal('This operation was aborted');
+    expect(error.cause).to.equal(reason);
+    expect(error.abortedResult).to.equal(result);
+  });
+
   it('stringifies null reasons', () => {
     const error = new AbortedGraphQLExecutionError(null, { data: null });
 
