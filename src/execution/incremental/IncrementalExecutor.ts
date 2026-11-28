@@ -269,7 +269,7 @@ export interface IncrementalStreamResult<
  * @typeParam TExtensions - Shape of formatted extensions payloads.
  */
 export interface FormattedIncrementalStreamResult<
-  TStreamItem = Array<unknown>,
+  TStreamItem = unknown,
   TExtensions = ObjMap<unknown>,
 > {
   /** Formatted errors raised while producing streamed items. */
