@@ -49,8 +49,8 @@ interface QueueExecutorOptions<T> {
  * for handling any promise it tried to push.
  * Because `push`, `stop`, and `onStop` are plain functions, executors can
  * hoist them into outside scopes or pass them to helpers. If the executor
- * throws or its returned promise rejects, the queue treats it as `stop(error)`
- * and propagates the failure.
+ * throws or its returned promise rejects, the queue propagates the failure
+ * to the consumer.
  *
  * The `initialCapacity` argument (default `1`) governs backpressure. Capacity
  * is the maximum number of buffered items allowed before a push must wait.
@@ -114,15 +114,16 @@ export class Queue<T> {
     try {
       const result = executor({
         push: this._push.bind(this),
-        stop: this._stop.bind(this),
+        stop: (reason) =>
+          this._stop(reason === undefined ? undefined : { reason }),
         onStop: this._onStop.bind(this),
         started,
       });
       if (isPromiseLike(result)) {
-        result.then(undefined, this._stop.bind(this));
+        result.then(undefined, (reason: unknown) => this._stop({ reason }));
       }
-    } catch (error) {
-      ignoreRejection(this._stop(error));
+    } catch (reason) {
+      ignoreRejection(this._stop({ reason }));
     }
   }
 
@@ -346,12 +347,12 @@ export class Queue<T> {
     return this._runStopCleanup(reason, afterCleanup);
   }
 
-  private _stop(reason?: unknown): PromiseOrValue<void> {
+  private _stop(failure?: { reason: unknown }): PromiseOrValue<void> {
     if (this._stopRequested) {
       return this._stopCompletion;
     }
-    const stopCompletion = this._runStopCleanup(reason, () => {
-      if (reason === undefined) {
+    const stopCompletion = this._runStopCleanup(failure?.reason, () => {
+      if (failure === undefined) {
         if (this._entries.length === 0) {
           this._isStopped = true;
           this._deliverBatchIfReady();
@@ -365,7 +366,7 @@ export class Queue<T> {
 
       this._entries.push({
         kind: 'item',
-        settled: { status: 'rejected', reason },
+        settled: { status: 'rejected', reason: failure.reason },
       });
       this._entries.push({ kind: 'stop' });
       this._deliverBatchIfReady();
