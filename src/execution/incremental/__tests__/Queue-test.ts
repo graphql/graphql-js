@@ -610,15 +610,38 @@ describe('Queue', () => {
   });
 
   it('forEachBatch rejects when the reducer throws', async () => {
-    const queue = new Queue<number>(({ push }) => {
+    const error = new Error('Oops');
+    const reasons: Array<unknown> = [];
+    const queue = new Queue<number>(({ push, onStop }) => {
+      onStop((reason) => {
+        reasons.push(reason);
+      });
       push(1);
     });
 
     await expectPromise(
       queue.forEachBatch(() => {
-        throw new Error('Oops');
+        throw error;
       }),
-    ).toRejectWith('Oops');
+    ).toRejectWith(error.message);
+    expect(reasons).to.deep.equal([error]);
+    expect(queue.isStopped()).to.equal(true);
+  });
+
+  it('next() rejects when the reducer throws after the producer calls stop()', async () => {
+    let released = false;
+    const queue = new Queue<number>(async ({ push, stop }) => {
+      const buffered = push(1);
+      stop();
+      await buffered;
+      released = true;
+    });
+    const sub = queue.subscribe(() => {
+      throw new Error('cannot process batch');
+    });
+
+    await expectPromise(sub.next()).toRejectWith('cannot process batch');
+    expect(released).to.equal(true);
   });
 
   it('should condense pushes reduced into the same batch', async () => {

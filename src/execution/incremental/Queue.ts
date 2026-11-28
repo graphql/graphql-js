@@ -282,17 +282,24 @@ export class Queue<T> {
   ): AsyncGenerator<U, void, void> {
     this._resolveStarted();
     let nextBatch: Generator<T> | undefined;
-    // eslint-disable-next-line no-await-in-loop
-    while ((nextBatch = await this._waitForNextBatch())) {
-      let reduced = reducer(nextBatch);
-      if (isPromiseLike(reduced)) {
-        // eslint-disable-next-line no-await-in-loop
-        reduced = await reduced;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      while ((nextBatch = await this._waitForNextBatch())) {
+        let reduced = reducer(nextBatch);
+        if (isPromiseLike(reduced)) {
+          // eslint-disable-next-line no-await-in-loop
+          reduced = await reduced;
+        }
+        if (reduced === undefined) {
+          continue;
+        }
+        yield reduced;
       }
-      if (reduced === undefined) {
-        continue;
+    } catch (error) {
+      if (!this._isStopped) {
+        await this._fail(error);
       }
-      yield reduced;
+      throw error;
     }
   }
 
