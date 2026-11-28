@@ -159,8 +159,7 @@ export class Queue<T> {
     return this._terminate(reason, () => {
       this._isStopped = true;
       if (this._batchRequests.size) {
-        this._batchRequests.forEach((request) => request.reject(reason));
-        this._batchRequests.clear();
+        this._rejectBatchRequests(reason);
         return;
       }
       // save rejection for later batch requests
@@ -338,13 +337,14 @@ export class Queue<T> {
     reason: unknown,
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
-    for (const entry of this._entries) {
-      if (entry.kind === 'item') {
-        this._release();
-      }
-    }
-    this._entries.length = 0;
+    this._discardEntries();
     return this._runStopCleanup(reason, afterCleanup);
+  }
+
+  private _discardEntries(): void {
+    this._entries.length = 0;
+    this._backlog = 0;
+    this._flush();
   }
 
   private _stop(failure?: { reason: unknown }): PromiseOrValue<void> {
@@ -352,6 +352,10 @@ export class Queue<T> {
       return this._stopCompletion;
     }
     const stopCompletion = this._runStopCleanup(failure?.reason, () => {
+      // A queued item may have already failed during cleanup.
+      if (this._isStopped) {
+        return;
+      }
       if (failure === undefined) {
         if (this._entries.length === 0) {
           this._isStopped = true;
@@ -390,16 +394,26 @@ export class Queue<T> {
           requests.forEach((request) => request.resolve(this._drainBatch()));
           return;
         }
-        this._entries.shift();
-        this._release();
-        this._isStopped = true;
-        this._batchRequests = new Set();
-        requests.forEach((request) => request.reject(settled.reason));
+        ignoreRejection(this._fail(settled.reason));
       }
     } else if (this._isStopped) {
       this._batchRequests = new Set();
       requests.forEach((request) => request.resolve(undefined));
     }
+  }
+
+  private _fail(reason: unknown): PromiseOrValue<void> {
+    if (!this._stopRequested) {
+      return this.abort(reason);
+    }
+    this._discardEntries();
+    this._isStopped = true;
+    this._rejectBatchRequests(reason);
+  }
+
+  private _rejectBatchRequests(reason: unknown): void {
+    this._batchRequests.forEach((request) => request.reject(reason));
+    this._batchRequests.clear();
   }
 
   private *_drainBatch(): Generator<T> {
