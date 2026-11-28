@@ -11,7 +11,7 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
     abort: (reason: unknown) => PromiseOrValue<void>;
   },
   handleBatch: (batch: T) => U,
-  onFinished: () => void,
+  onFinished: (reason?: unknown) => void,
   abortSignal: AbortSignal | undefined,
 ): AsyncGenerator<U, void, void> {
   let finished = false;
@@ -34,16 +34,17 @@ export function createSubsequentResults<T, U extends { hasNext: boolean }>(
   return results;
 
   function abort(): void {
-    ignoreRejection(workQueue.abort(abortSignal?.reason));
-    finish();
+    const reason = abortSignal?.reason;
+    ignoreRejection(workQueue.abort(reason));
+    finish(reason);
   }
 
-  function finish(): void {
+  function finish(reason?: unknown): void {
     if (finished) {
       return;
     }
     finished = true;
     abortSignal?.removeEventListener('abort', abort);
-    onFinished();
+    onFinished(reason);
   }
 }

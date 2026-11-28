@@ -42,7 +42,7 @@ export class BranchingIncrementalPublisher {
     errors: ReadonlyArray<GraphQLError>,
     work: IncrementalWork,
     abortSignal: AbortSignal | undefined,
-    onFinished: () => void,
+    onFinished: (reason?: unknown) => void,
   ): LegacyExperimentalIncrementalExecutionResults {
     const workQueue = createWorkQueue<
       ExecutionGroupValue,

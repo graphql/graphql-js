@@ -403,18 +403,18 @@ export class Executor<
     return new AbortedGraphQLExecutionError(this.abortReason, result);
   }
 
-  getFinishSharedExecution(): () => void {
+  getFinishSharedExecution(): (reason?: unknown) => void {
     const resolverAbortController = this.resolverAbortController;
     const asyncWorkFinishedHook =
       this.validatedExecutionArgs.hooks?.asyncWorkFinished;
     if (asyncWorkFinishedHook === undefined) {
-      return () => resolverAbortController?.abort();
+      return (reason) => resolverAbortController?.abort(reason);
     }
 
     const validatedExecutionArgs = this.validatedExecutionArgs;
     const sharedExecutionContext = this.sharedExecutionContext;
-    return () => {
-      resolverAbortController?.abort();
+    return (reason) => {
+      resolverAbortController?.abort(reason);
       runAsyncWorkFinishedHook(
         validatedExecutionArgs,
         sharedExecutionContext,

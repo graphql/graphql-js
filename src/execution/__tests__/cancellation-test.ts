@@ -161,6 +161,36 @@ async function expectNoReturnAfterFinalStreamPull(
   expect(returned.callCount).to.equal(0);
 }
 
+async function expectResolverAbortReason(
+  executeIncrementally: ExecuteIncrementally,
+  source: 'signal' | 'throw',
+) {
+  const reason = new Error('caller stopped');
+  const controller = new AbortController();
+  let signal: AbortSignal | undefined;
+  const result = await executeIncrementally({
+    schema,
+    document: parse('{ aborter ... @defer { blocker } }'),
+    abortSignal: controller.signal,
+    hooks:
+      source === 'throw' ? { asyncWorkFinished: () => undefined } : undefined,
+    fieldResolver(_source, _args, _context, info) {
+      signal = info.getAbortSignal();
+      return 'ready';
+    },
+  });
+  assert('initialResult' in result && signal);
+  expect(signal.aborted).to.equal(false);
+  if (source === 'signal') {
+    controller.abort(reason);
+  } else {
+    await expectPromise(result.subsequentResults.throw(reason)).toRejectWith(
+      reason.message,
+    );
+  }
+  expect(signal.reason).to.equal(reason);
+}
+
 async function expectUnpublishedWorkClosed(source: string) {
   const schemaWithRows = buildSchema(`
     type Query { row: Row rows: [Row] }
@@ -850,6 +880,20 @@ describe('Execute: Cancellation', () => {
     );
 
     expect(caughtError).not.to.be.an.instanceOf(AbortedGraphQLExecutionError);
+  });
+
+  describe('resolver signals after the initial incremental result', () => {
+    it('forwards an external abort reason', () =>
+      expectResolverAbortReason(experimentalExecuteIncrementally, 'signal'));
+
+    it('forwards the reason thrown by the consumer', () =>
+      expectResolverAbortReason(experimentalExecuteIncrementally, 'throw'));
+
+    it('forwards an external abort reason during legacy execution', () =>
+      expectResolverAbortReason(legacyExecuteIncrementally, 'signal'));
+
+    it('forwards the reason thrown by the consumer during legacy execution', () =>
+      expectResolverAbortReason(legacyExecuteIncrementally, 'throw'));
   });
 
   it('should stop the execution when aborted during nested object field completion', async () => {
