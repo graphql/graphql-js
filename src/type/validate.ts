@@ -269,6 +269,7 @@ function validateDefaultValue(
   const defaultInput = inputValue.default;
 
   if (!defaultInput) {
+    validateLegacyDefaultValue(context, inputValue);
     return;
   }
 
@@ -311,6 +312,61 @@ function validateDefaultValue(
   }
 
   // Otherwise report the original set of errors.
+  for (const [error, path] of errors) {
+    context.reportError(
+      `${inputValue} has invalid default value${printPathArray(path)}: ${
+        error.message
+      }`,
+      error.nodes ?? inputValue.astNode?.defaultValue,
+    );
+  }
+}
+
+// Validates a deprecated legacy `defaultValue`, which unlike a new-style
+// `{ value }` default may hold an already-coerced ("internal") value (for
+// example the internal value of an enum member). Such a default is valid
+// when it validates either as an external value or, after uncoercing, as
+// an internal value. Only report an error when both interpretations fail.
+function validateLegacyDefaultValue(
+  context: SchemaValidationContext,
+  inputValue: GraphQLArgument | GraphQLInputField,
+): void {
+  const legacyDefaultValue = inputValue.defaultValue;
+
+  if (legacyDefaultValue === undefined) {
+    return;
+  }
+
+  const errors: Array<[GraphQLError, ReadonlyArray<string | number>]> = [];
+  validateInputValue(legacyDefaultValue, inputValue.type, (error, path) => {
+    errors.push([error, path]);
+  });
+
+  if (errors.length === 0) {
+    return;
+  }
+
+  try {
+    const uncoercedValue = uncoerceDefaultValue(
+      legacyDefaultValue,
+      inputValue.type,
+    );
+
+    const uncoercedErrors: Array<
+      [GraphQLError, ReadonlyArray<string | number>]
+    > = [];
+    validateInputValue(uncoercedValue, inputValue.type, (error, path) => {
+      uncoercedErrors.push([error, path]);
+    });
+
+    if (uncoercedErrors.length === 0) {
+      // Valid internal representation of the default value.
+      return;
+    }
+  } catch (_error) {
+    // ignore
+  }
+
   for (const [error, path] of errors) {
     context.reportError(
       `${inputValue} has invalid default value${printPathArray(path)}: ${
