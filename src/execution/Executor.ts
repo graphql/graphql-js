@@ -931,8 +931,7 @@ export class Executor<
       }
       let index = 0;
       while (!closed) {
-        if (
-          streamUsage?.initialCount === index &&
+        if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
             path,
@@ -940,8 +939,7 @@ export class Executor<
             streamUsage,
             info,
             itemType,
-          )
-        ) {
+          );
           break;
         }
         // eslint-disable-next-line no-await-in-loop
@@ -988,17 +986,14 @@ export class Executor<
     }
   }
 
-  /* node:coverage ignore next 12 */
-  handleStream(
-    _index: number,
-    _path: Path,
-    _iterator: ListIterator,
-    _streamUsage: StreamUsage,
-    _info: GraphQLResolveInfo,
-    _itemType: GraphQLOutputType,
-  ): boolean {
-    return false;
-  }
+  handleStream?(
+    index: number,
+    path: Path,
+    iterator: ListIterator,
+    streamUsage: StreamUsage,
+    info: GraphQLResolveInfo,
+    itemType: GraphQLOutputType,
+  ): void;
 
   /**
    * Complete a list value by completing each item in the list with the
@@ -1093,8 +1088,7 @@ export class Executor<
     let reading = false;
     try {
       while (true) {
-        if (
-          streamUsage?.initialCount === index &&
+        if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
             path,
@@ -1102,8 +1096,7 @@ export class Executor<
             streamUsage,
             info,
             itemType,
-          )
-        ) {
+          );
           break;
         }
         reading = true;
