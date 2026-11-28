@@ -216,7 +216,7 @@ function coerceVariableValues(
             onError(
               new GraphQLError(
                 `Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`,
-                { nodes: varDefNode },
+                { nodes: varDefNode, originalError: error },
               ),
             );
           },
@@ -462,7 +462,7 @@ function coerceArgument(
   ): never => {
     throw new GraphQLError(
       `${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${printPathArray(path)}: ${error.message}`,
-      { nodes: node },
+      { nodes: node, originalError: error },
     );
   };
 
