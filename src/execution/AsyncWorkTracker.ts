@@ -1,24 +1,20 @@
 import { isPromiseLike } from '../jsutils/isPromise.ts';
+import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
+import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 
 /** @internal */
 export class AsyncWorkTracker {
   pendingAsyncWork: Set<PromiseLike<void>>;
+  idle: PromiseWithResolvers<undefined> | undefined;
 
   constructor() {
     this.pendingAsyncWork = new Set();
   }
 
   add(promiseLike: PromiseLike<unknown>): void {
-    const pendingAsyncWork = this.pendingAsyncWork;
-    const promiseToSettle = promiseLike.then(
-      () => {
-        pendingAsyncWork.delete(promiseToSettle);
-      },
-      () => {
-        pendingAsyncWork.delete(promiseToSettle);
-      },
-    );
-    pendingAsyncWork.add(promiseToSettle);
+    const release = (): void => this.release(promiseToSettle);
+    const promiseToSettle = promiseLike.then(release, release);
+    this.pendingAsyncWork.add(promiseToSettle);
   }
 
   addValues(values: ReadonlyArray<unknown>): void {
@@ -48,10 +44,18 @@ export class AsyncWorkTracker {
     return promise;
   }
 
+  private release(promise: PromiseLike<void>): void {
+    this.pendingAsyncWork.delete(promise);
+    if (this.pendingAsyncWork.size === 0 && this.idle) {
+      this.idle.resolve(undefined);
+      this.idle = undefined;
+    }
+  }
+
   private async waitForPendingAsyncWork(): Promise<void> {
     while (this.pendingAsyncWork.size > 0) {
       // eslint-disable-next-line no-await-in-loop
-      await Promise.allSettled(Array.from(this.pendingAsyncWork));
+      await (this.idle ??= promiseWithResolvers<undefined>()).promise;
     }
   }
 }
