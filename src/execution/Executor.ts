@@ -489,6 +489,7 @@ export class Executor<
     groupedFieldSet: GroupedFieldSet,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
+    const createResultMap = this.validatedExecutionArgs.createResultMap;
     let tracingChannel = shouldTrace(resolveChannel)
       ? resolveChannel
       : undefined;
@@ -524,7 +525,7 @@ export class Executor<
         results[responseName] = result;
         return results;
       },
-      Object.create(null),
+      createResultMap ? createResultMap() : Object.create(null),
     );
   }
 
@@ -541,7 +542,8 @@ export class Executor<
     groupedFieldSet: GroupedFieldSet,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
-    const results = Object.create(null);
+    const createResultMap = this.validatedExecutionArgs.createResultMap;
+    const results = createResultMap ? createResultMap() : Object.create(null);
     let promiseKeys: Array<string> | undefined;
     let promises: Array<PromiseLike<unknown>> | undefined;
     const tracingChannel = shouldTrace(resolveChannel)

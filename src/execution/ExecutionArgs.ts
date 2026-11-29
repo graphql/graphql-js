@@ -47,6 +47,15 @@ export interface ExecutionArgs {
   enableEarlyExecution?: Maybe<boolean>;
   /** Execution hooks invoked during this operation. */
   hooks?: Maybe<ExecutionHooks>;
+  /**
+   * Creates each object in the response data, including nested objects and
+   * mutation results. Defaults to `Object.create(null)`.
+   *
+   * Must return a fresh, empty, mutable object. A null prototype is recommended
+   * so aliases such as `__proto__` cannot invoke inherited setters. Allocation
+   * strategies should be measured in the target runtime.
+   */
+  createResultMap?: (() => ObjMap<unknown>) | undefined;
   /** Additional execution options. */
   options?: {
     /**
@@ -100,6 +109,8 @@ export interface ValidatedExecutionArgs {
   externalAbortSignal: AbortSignal | undefined;
   /** Whether incremental execution may begin eligible work early. */
   enableEarlyExecution: boolean;
+  /** Optional factory for response data objects. */
+  createResultMap?: (() => ObjMap<unknown>) | undefined;
   /** Execution hooks supplied by the caller. */
   hooks: ExecutionHooks | undefined;
 }
