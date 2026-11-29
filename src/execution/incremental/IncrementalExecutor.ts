@@ -620,6 +620,9 @@ export class IncrementalExecutor<
     const createSubExecutor = this.getCreateSubExecutor();
     const { asyncWorkTracker } = this.sharedExecutionContext;
     for (const [deferUsageSet, groupedFieldSet] of newGroupedFieldSets) {
+      if (this.aborted) {
+        return;
+      }
       const deliveryGroups = getDeliveryGroups(deferUsageSet, deliveryGroupMap);
 
       const executor = createSubExecutor(deferUsageSet);
