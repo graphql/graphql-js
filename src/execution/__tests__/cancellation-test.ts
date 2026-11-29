@@ -133,6 +133,38 @@ async function expectPendingListCleanup(
   expect(returned.callCount).to.equal(1);
 }
 
+async function expectDeferredResolverStopped(source: string) {
+  const controller = new AbortController();
+  const blocker = promiseWithResolvers<string>();
+  const author = promiseWithResolvers<unknown>();
+  const finished = promiseWithResolvers<undefined>();
+  const user = { name: () => 'Luke' };
+  const name = spyOnMethod(user, 'name');
+  const result = experimentalExecuteIncrementally({
+    schema,
+    document: parse(source),
+    abortSignal: controller.signal,
+    enableEarlyExecution: true,
+    rootValue: {
+      blocker: blocker.promise,
+      todo: {
+        id: '1',
+        author() {
+          controller.abort();
+          return author.promise;
+        },
+      },
+    },
+    hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+  });
+
+  await expectPromise(result).toRejectWith('This operation was aborted');
+  author.resolve(user);
+  blocker.resolve('done');
+  await finished.promise;
+  expect(name.callCount).to.equal(0);
+}
+
 async function expectLateListTracked(source: 'field' | 'list item') {
   const late = promiseWithResolvers<unknown>();
   const item = promiseWithResolvers<string>();
@@ -167,6 +199,18 @@ async function expectLateListTracked(source: 'field' | 'list item') {
 }
 
 describe('Execute: Cancellation', () => {
+  describe('cancellation during deferred resolver startup', () => {
+    it('stops a resolver deferred inside an object', () =>
+      expectDeferredResolverStopped(
+        '{ blocker todo { ... @defer { author { name } } ... @defer { id } } }',
+      ));
+
+    it('stops a resolver deferred at the root', () =>
+      expectDeferredResolverStopped(
+        '{ blocker ... @defer { todo { author { name } } } ... @defer { todo { id } } }',
+      ));
+  });
+
   it('detaches the external abort listener while a resolver is still pending', async () => {
     const controller = new AbortController();
     const pending = promiseWithResolvers<string>();
