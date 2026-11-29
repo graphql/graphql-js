@@ -15,10 +15,10 @@ describe('AsyncWorkTracker', () => {
     const delayed = promiseWithResolvers<number>();
 
     tracker.add(delayed.promise);
-    expect(tracker.pendingAsyncWork.size).to.equal(1);
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
     delayed.resolve(1);
     await resolveOnNextTick();
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
 });
 
@@ -40,7 +40,7 @@ describe('promiseAllTrackOnReject', () => {
     const result = await tracker.promiseAllTrackOnReject([1, 2, 3]);
 
     expect(result).to.deep.equal([1, 2, 3]);
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
 
   it('does not add an extra microtask on fulfilled promiseAll results', async () => {
@@ -66,14 +66,14 @@ describe('promiseAllTrackOnReject', () => {
       Promise.reject(new Error('bad')),
       delayed.promise,
     ] as const);
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
 
     await result.catch(() => undefined);
-    expect(tracker.pendingAsyncWork.size).to.equal(1);
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
     delayed.resolve(undefined);
 
     await resolveOnNextTick();
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
 
   it('tracks promises until they settle and catches later rejections', async () => {
@@ -92,7 +92,7 @@ describe('promiseAllTrackOnReject', () => {
     ] as const);
 
     await result.catch(() => undefined);
-    expect(tracker.pendingAsyncWork.size).to.equal(1);
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
 
     delayed.reject(new Error('late bad'));
     await new Promise((resolve) => {
@@ -102,7 +102,7 @@ describe('promiseAllTrackOnReject', () => {
     // eslint-disable-next-line no-undef
     process.removeListener('unhandledRejection', unhandledRejectionListener);
 
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
     expect(unhandledRejection).to.equal(null);
   });
 });
@@ -176,13 +176,13 @@ describe('wait', () => {
     expect(maybeWait).to.equal(undefined);
 
     await resolveOnNextTick();
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
     await resolveOnNextTick();
-    expect(tracker.pendingAsyncWork.size).to.be.greaterThan(0);
+    expect(tracker.pendingAsyncWorkCount).to.be.greaterThan(0);
 
     delayed.resolve(undefined);
-    await Promise.allSettled(Array.from(tracker.pendingAsyncWork));
+    await tracker.wait();
     await resolveOnNextTick();
-    expect(tracker.pendingAsyncWork.size).to.equal(0);
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
 });
