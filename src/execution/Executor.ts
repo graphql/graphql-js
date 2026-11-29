@@ -1029,7 +1029,10 @@ export class Executor<
         positionContext,
         list,
       );
-      collecting.catch(list.reject);
+      // A pending pull can deliver more work after the list result has settled.
+      this.sharedExecutionContext.asyncWorkTracker.add(
+        collecting.catch(list.reject),
+      );
       return list.promise;
     }
 

@@ -877,7 +877,9 @@ export class IncrementalExecutor<
           }
         });
         await (enableEarlyExecution ? Promise.resolve() : started);
-        return produce();
+        const producer = produce();
+        asyncWorkTracker.add(producer);
+        return producer;
 
         async function produce() {
           let index = initialIndex;
