@@ -224,11 +224,28 @@ describe('Queue', () => {
   });
 
   it('should allow the executor to indicate completion prior to any push calls', async () => {
-    const sub = new Queue(({ push, stop }) => {
+    const sub = new Queue(({ stop }) => {
       stop();
-      push(1); // should be ignored
     }).subscribe();
 
+    expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
+  });
+
+  it('throws on a late push while buffered items can still be read', async () => {
+    const item = Promise.resolve(2);
+    const then = spyOnMethod(item, 'then');
+    let pushItem!: () => PromiseOrValue<void>;
+    const queue = new Queue<number>(({ push, stop }) => {
+      pushItem = () => push(item);
+      push(1);
+      stop();
+    });
+
+    expect(queue.isStopped()).to.equal(false);
+    expect(pushItem).to.throw('Cannot push after stop has been requested.');
+    expect(then.callCount).to.equal(0);
+    const sub = queue.subscribe();
+    expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
     expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
   });
 
