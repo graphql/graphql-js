@@ -405,6 +405,46 @@ describe('Execute: Handles basic execution tasks', () => {
     });
   });
 
+  it('exposes fragments and schema on resolve info', async () => {
+    let capturedInfo: GraphQLResolveInfo | undefined;
+    const testType = new GraphQLObjectType({
+      name: 'Test',
+      fields: {
+        test: {
+          type: GraphQLString,
+          resolve(_val, _args, _ctx, info) {
+            capturedInfo = info;
+            return 'ok';
+          },
+        },
+      },
+    });
+    const schema = new GraphQLSchema({ query: testType });
+
+    const document = parse(`
+      query {
+        ...testFragment
+      }
+      fragment testFragment on Test {
+        test
+      }
+    `);
+
+    await execute({ schema, document });
+
+    // `schema` should be the exact schema instance passed to execute.
+    expect(capturedInfo?.schema).to.equal(schema);
+
+    // `fragments` should be a map keyed by fragment name containing only the
+    // fragments defined in the document.
+    const fragments = capturedInfo?.fragments;
+    expect(fragments).to.have.all.keys('testFragment');
+
+    const testFragment = fragments?.testFragment;
+    expect(testFragment).to.include({ kind: Kind.FRAGMENT_DEFINITION });
+    expect(testFragment?.name.value).to.equal('testFragment');
+  });
+
   it('threads root value context correctly', () => {
     let resolvedRootValue;
     const schema = new GraphQLSchema({
