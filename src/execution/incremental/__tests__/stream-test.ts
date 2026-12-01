@@ -199,6 +199,32 @@ async function completeAsync(
   return Promise.all(promises);
 }
 
+async function cancelStreamDuringPull() {
+  const started = promiseWithResolvers<undefined>();
+  const pending = promiseWithResolvers<IteratorResult<unknown>>();
+  const result = await experimentalExecuteIncrementally({
+    schema,
+    document: parse('{ scalarList @stream }'),
+    rootValue: {
+      scalarList: {
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              started.resolve(undefined);
+              return pending.promise;
+            },
+          };
+        },
+      },
+    },
+    enableEarlyExecution: true,
+  });
+  assert('initialResult' in result);
+  await started.promise;
+  await result.subsequentResults.return();
+  return pending;
+}
+
 describe('Execute: stream directive', () => {
   it('Can stream a list field', async () => {
     const document = parse('{ scalarList @stream(initialCount: 1) }');
@@ -647,6 +673,15 @@ describe('Execute: stream directive', () => {
     });
     expect(returned.callCount).to.equal(1);
     pending.resolve({ done: true, value: undefined });
+  });
+
+  it('observes an item yielded after stream cancellation', async () => {
+    const pending = await cancelStreamDuringPull();
+    const item = Promise.resolve('late');
+    const observed = spyOnMethod(item, 'then');
+    pending.resolve({ done: false, value: item });
+    await resolveOnNextTick();
+    expect(observed.callCount).to.equal(1);
   });
 
   it('Does not execute early if not specified', async () => {
