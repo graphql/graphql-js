@@ -1,5 +1,7 @@
 import { SYMBOL_ITERATOR } from '../polyfills/symbols';
 
+export type ListIterator = Iterator<mixed> & { return?: () => mixed, ... };
+
 /**
  * Safer version of `Array.from` that return `null` if value isn't convertible to array.
  * Also protects against Array-like objects without items.
@@ -17,7 +19,7 @@ import { SYMBOL_ITERATOR } from '../polyfills/symbols';
 export default function safeArrayFrom<T>(
   collection: mixed,
   mapFn: (elem: mixed, index: number) => T = (item) => ((item: any): T),
-  onIteratorError: void | ((Iterator<mixed>) => void) = undefined,
+  onIteratorError: void | ((ListIterator) => void) = undefined,
 ): Array<T> | null {
   if (collection == null || typeof collection !== 'object') {
     return null;
