@@ -687,12 +687,12 @@ export class Executor<
       );
 
       if (isPromiseLike(completed)) {
-        // Note: we don't rely on a `catch` method, but we do expect "thenable"
-        // to take a second callback for the error case.
-        return completed.then(undefined, (rawError: unknown) => {
-          this.handleFieldError(rawError, returnType, fieldDetailsList, path);
-          return null;
-        });
+        return this.handleCompletionRejection(
+          completed,
+          returnType,
+          fieldDetailsList,
+          path,
+        );
       }
       return completed;
     } catch (rawError) {
@@ -1216,18 +1216,13 @@ export class Executor<
       );
 
       if (isPromiseLike(completedItem)) {
-        // Note: we don't rely on a `catch` method, but we do expect "thenable"
-        // to take a second callback for the error case.
         completedResults.push(
-          completedItem.then(undefined, (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return null;
-          }),
+          this.handleCompletionRejection(
+            completedItem,
+            itemType,
+            fieldDetailsList,
+            itemPath,
+          ),
         );
         return true;
       }
@@ -1238,6 +1233,19 @@ export class Executor<
       completedResults.push(null);
     }
     return false;
+  }
+
+  handleCompletionRejection(
+    completed: PromiseLike<unknown>,
+    returnType: GraphQLOutputType,
+    fieldDetailsList: FieldDetailsList,
+    path: Path,
+  ): PromiseLike<unknown> {
+    // A promise-like value can provide then without catch.
+    return completed.then(undefined, (rawError: unknown) => {
+      this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+      return null;
+    });
   }
 
   /**
