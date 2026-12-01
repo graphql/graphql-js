@@ -930,7 +930,6 @@ export class Executor<
         close(new Error('Aborted!'));
       }
       let index = 0;
-      // eslint-disable-next-line no-unmodified-loop-condition -- onEnd can run during a pull.
       while (!closed) {
         if (
           streamUsage?.initialCount === index &&
@@ -965,15 +964,15 @@ export class Executor<
           positionContext,
         );
         if (pending) {
+          // A non-null item can fail while the next pull is still pending.
+          tracker.add(pending.then(undefined, close));
           containsPromise = true;
         }
         index++;
       }
       if (listClosers.delete(close)) {
         list.resolve(
-          containsPromise
-            ? this.promiseAll(completedResults)
-            : completedResults,
+          containsPromise ? Promise.all(completedResults) : completedResults,
         );
       }
     } catch (error) {
@@ -985,9 +984,6 @@ export class Executor<
         closed = true;
         list.reject(error);
         tracker.closeIterator(asyncIterator);
-        if (containsPromise) {
-          tracker.addValues(completedResults);
-        }
       }
     }
   }

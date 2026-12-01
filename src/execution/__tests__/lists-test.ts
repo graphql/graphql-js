@@ -7,6 +7,7 @@ import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
+import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { parse } from '../../language/parser.ts';
 
@@ -356,6 +357,45 @@ describe('Execute: Accepts async iterables as list value', () => {
       document: parse('{ listField { index } }'),
     });
   }
+
+  it('closes the list when a non-null item fails during the next pull', async () => {
+    const pending = promiseWithResolvers<IteratorResult<unknown>>();
+    const secondPull = promiseWithResolvers<undefined>();
+    const item = promiseWithResolvers<string>();
+    let pulls = 0;
+    const listField = {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next() {
+        if (++pulls === 1) {
+          return Promise.resolve({ done: false, value: item.promise });
+        }
+        secondPull.resolve(undefined);
+        return pending.promise;
+      },
+      return() {
+        return Promise.resolve({ done: true, value: undefined });
+      },
+    };
+    const returned = spyOnMethod(listField, 'return');
+    const result = complete({ listField }, '[String!]');
+    await secondPull.promise;
+    item.reject(new Error('item failed'));
+    const response = await result;
+    expect(returned.callCount).to.equal(1);
+    pending.resolve({ done: true, value: undefined });
+    expectJSON(response).toDeepEqual({
+      data: { listField: null },
+      errors: [
+        {
+          message: 'item failed',
+          locations: [{ line: 1, column: 3 }],
+          path: ['listField', 0],
+        },
+      ],
+    });
+  });
 
   it('Accepts an AsyncGenerator function as a List value', async () => {
     async function* listField() {
