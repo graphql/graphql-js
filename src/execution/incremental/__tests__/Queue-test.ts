@@ -270,6 +270,37 @@ describe('Queue', () => {
     ).toRejectWith('Stop!');
   });
 
+  it('abort releases buffered items while producer cleanup is pending', async () => {
+    const item = promiseWithResolvers<number>();
+    let buffered!: PromiseOrValue<void>;
+    let stopped!: PromiseOrValue<void>;
+    const queue = new Queue<number>(({ push, stop, onStop }) => {
+      onStop(resolveOnNextTick);
+      buffered = push(item.promise);
+      stopped = stop();
+    });
+    const next = queue.subscribe().next();
+
+    expect(queue.abort(new Error('aborted'))).to.equal(stopped);
+    item.resolve(1);
+    await buffered;
+    expect(queue.isStopped()).to.equal(false);
+
+    expect(await next).to.deep.equal({ done: true, value: undefined });
+  });
+
+  it('cancel discards buffered items and preserves the producer error', async () => {
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1);
+      stop(new Error('producer failed'));
+    });
+
+    await queue.cancel();
+    await expectPromise(queue.subscribe().next()).toRejectWith(
+      'producer failed',
+    );
+  });
+
   it('onStop fires with queue.cancel()', async () => {
     const fixture = createQueueWithOnStopCallback();
     const { queue } = fixture;

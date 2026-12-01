@@ -138,9 +138,6 @@ export class Queue<T> {
   }
 
   cancel(): PromiseOrValue<void> {
-    if (this._stopRequested) {
-      return this._stopCompletion;
-    }
     return this._terminate(undefined, () => {
       this._isStopped = true;
       this._batchRequests.forEach((request) => request.resolve(undefined));
@@ -149,9 +146,6 @@ export class Queue<T> {
   }
 
   abort(reason?: unknown): PromiseOrValue<void> {
-    if (this._stopRequested) {
-      return this._stopCompletion;
-    }
     return this._terminate(reason, () => {
       this._isStopped = true;
       if (this._batchRequests.size) {
@@ -325,6 +319,13 @@ export class Queue<T> {
     reason: unknown,
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
+    if (this._stopRequested) {
+      if (this._entries.length > 0) {
+        this._discardEntries();
+        this._deliverBatchIfReady();
+      }
+      return this._stopCompletion;
+    }
     this._discardEntries();
     return this._runStopCleanup(reason, afterCleanup);
   }
