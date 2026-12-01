@@ -196,4 +196,31 @@ describe('getLocations', () => {
       { line: 1, column: 2 },
     ]);
   });
+
+  it('works when Array.prototype.toSorted is unavailable', () => {
+    const source = new Source('a\nb\nc');
+    const restoreToSorted = Object.getOwnPropertyDescriptor(
+      Array.prototype,
+      'toSorted',
+    );
+
+    try {
+      Reflect.deleteProperty(Array.prototype, 'toSorted');
+      expect(
+        getLocations([
+          { source, start: 4 },
+          { source, start: 0 },
+          { source, start: 2 },
+        ]),
+      ).to.deep.equal([
+        { line: 3, column: 1 },
+        { line: 1, column: 1 },
+        { line: 2, column: 1 },
+      ]);
+    } finally {
+      if (restoreToSorted) {
+        Reflect.defineProperty(Array.prototype, 'toSorted', restoreToSorted);
+      }
+    }
+  });
 });
