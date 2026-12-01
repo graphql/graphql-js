@@ -106,6 +106,14 @@ describe('validateInputValue', () => {
       ]);
     });
 
+    it('omits the error cause when coercion returns undefined', () => {
+      const causes: Array<unknown> = [];
+      validateInputValue({}, TestScalar, (error) => {
+        causes.push(error.cause);
+      });
+      expect(causes).to.deep.equal([undefined]);
+    });
+
     it('returns an error for undefined result', () => {
       const inputValue = { error: 'Some error message.' };
       test(inputValue, TestScalar, [
@@ -686,6 +694,14 @@ describe('validateInputLiteral', () => {
           path: [],
         },
       ]);
+    });
+
+    it('omits the error cause when coercion returns undefined', () => {
+      const causes: Array<unknown> = [];
+      validateInputLiteral(parseValue('{}'), TestScalar, (error) => {
+        causes.push(error.cause);
+      });
+      expect(causes).to.deep.equal([undefined]);
     });
 
     it('returns an error for undefined result', () => {
