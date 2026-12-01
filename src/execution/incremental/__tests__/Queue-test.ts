@@ -826,21 +826,30 @@ describe('Queue', () => {
 
   it('should abort on errored promise with a pending next', async () => {
     let reject!: (reason: unknown) => void;
-    const sub = new Queue(({ push }) => {
+    let released = false;
+    const queue = new Queue(async ({ push }) => {
       push(1);
       const { promise, reject: _reject } = promiseWithResolvers<number>();
       reject = _reject;
       push(promise);
-      push(3);
-    }).subscribe();
+      await push(3);
+      released = true;
+    });
+    const sub = queue.subscribe();
 
     expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
 
     const nextPromise = sub.next();
+    expect(released).to.equal(false);
 
     reject(new Error('Oops'));
 
     await expectPromise(nextPromise).toRejectWith('Oops');
+    expect(released).to.equal(true);
+    expect(await queue.subscribe().next()).to.deep.equal({
+      done: true,
+      value: undefined,
+    });
   });
 
   it('should abort on errored promise without pending next', async () => {
@@ -873,6 +882,25 @@ describe('Queue', () => {
     expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
 
     await expectPromise(sub.next()).toRejectWith('Oops');
+  });
+
+  it('should abort on errored promise while stop() cleanup is pending', async () => {
+    let released = false;
+    const queue = new Queue<number>(async ({ push, stop, onStop }) => {
+      onStop(resolveOnNextTick);
+      push(Promise.reject(new Error('item failed')));
+      const buffered = push(2);
+      stop(new Error('producer failed'));
+      await buffered;
+      released = true;
+    });
+
+    await expectPromise(queue.subscribe().next()).toRejectWith('item failed');
+    expect(released).to.equal(true);
+    expect(await queue.subscribe().next()).to.deep.equal({
+      done: true,
+      value: undefined,
+    });
   });
 
   it('should resolve push promise when an item is consumed', async () => {

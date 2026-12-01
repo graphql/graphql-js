@@ -513,6 +513,59 @@ describe('Execute: stream directive', () => {
       },
     ]);
   });
+  it('closes the producer after an early non-null item fails while the next pull is pending', async () => {
+    const pending = promiseWithResolvers<IteratorResult<unknown>>();
+    const secondPull = promiseWithResolvers<undefined>();
+    const item = promiseWithResolvers<unknown>();
+    let pulls = 0;
+    const source = {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next() {
+        if (++pulls === 1) {
+          return Promise.resolve({ done: false, value: item.promise });
+        }
+        secondPull.resolve(undefined);
+        return pending.promise;
+      },
+      return() {
+        return Promise.resolve({ done: true, value: undefined });
+      },
+    };
+    const returned = spyOnMethod(source, 'return');
+    const response = await experimentalExecuteIncrementally({
+      schema,
+      document: parse('{ nonNullFriendList @stream { name } }'),
+      rootValue: { nonNullFriendList: source },
+      enableEarlyExecution: true,
+    });
+    assert('initialResult' in response);
+    const patch = response.subsequentResults.next();
+    await secondPull.promise;
+    item.reject(new Error('item failed'));
+    expectJSON(await patch).toDeepEqual({
+      done: false,
+      value: {
+        completed: [
+          {
+            id: '0',
+            errors: [
+              {
+                message: 'item failed',
+                locations: [{ line: 1, column: 3 }],
+                path: ['nonNullFriendList', 0],
+              },
+            ],
+          },
+        ],
+        hasNext: false,
+      },
+    });
+    expect(returned.callCount).to.equal(1);
+    pending.resolve({ done: true, value: undefined });
+  });
+
   it('Does not execute early if not specified', async () => {
     const document = parse(`
       query {
