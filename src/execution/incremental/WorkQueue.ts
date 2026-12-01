@@ -238,28 +238,30 @@ export function createWorkQueue<
     startCallbacks.length = 0;
     const cancelPromises: Array<Promise<unknown>> = [];
     for (const group of rootGroups) {
-      cancelGroup(group, reason, cancelPromises);
+      cancelGroup(group);
     }
     for (const stream of rootStreams) {
-      cancelStream(stream, reason, cancelPromises);
+      collect(stream.queue.abort(reason));
     }
     if (cancelPromises.length > 0) {
       return Promise.allSettled(cancelPromises).then(() => undefined);
     }
-  }
 
-  function cancelGroup(
-    group: G,
-    reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
-  ): void {
-    const groupNode = groupNodes.get(group);
-    if (groupNode) {
-      for (const task of groupNode.tasks) {
-        cancelTask(task, reason, cancelPromises);
+    function collect(cleanup: PromiseOrValue<void>): void {
+      if (isPromiseLike(cleanup)) {
+        cancelPromises.push(cleanup);
       }
-      for (const childGroup of groupNode.childGroups) {
-        cancelGroup(childGroup, reason, cancelPromises);
+    }
+
+    function cancelGroup(group: G): void {
+      const groupNode = groupNodes.get(group);
+      if (groupNode) {
+        for (const task of groupNode.tasks) {
+          cancelTask(task, reason, collect);
+        }
+        for (const childGroup of groupNode.childGroups) {
+          cancelGroup(childGroup);
+        }
       }
     }
   }
@@ -267,28 +269,14 @@ export function createWorkQueue<
   function cancelTask(
     task: Task<T, I, G, S>,
     reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
+    onCleanup: (cleanup: PromiseOrValue<void>) => void,
   ): void {
-    const abortResult = task.computation.abort(reason);
-    if (isPromiseLike(abortResult)) {
-      cancelPromises.push(abortResult);
-    }
+    onCleanup(task.computation.abort(reason));
     const taskResult = taskResults.get(task);
     if (taskResult) {
       for (const childStream of taskResult.work?.streams ?? []) {
-        cancelStream(childStream, reason, cancelPromises);
+        onCleanup(childStream.queue.abort(reason));
       }
-    }
-  }
-
-  function cancelStream(
-    stream: S,
-    reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
-  ): void {
-    const abortResult = stream.queue.abort(reason);
-    if (isPromise(abortResult)) {
-      cancelPromises.push(abortResult);
     }
   }
 
