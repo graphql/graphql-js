@@ -23,7 +23,18 @@ export interface StreamUsage {
  *
  * @internal
  */
-export const getStreamUsage: typeof readStreamUsage = memoize2(readStreamUsage);
+export function getStreamUsage(
+  validatedExecutionArgs: ValidatedExecutionArgs,
+  fieldDetailsList: FieldDetailsList,
+): StreamUsage | undefined {
+  const directives = fieldDetailsList[0].node.directives;
+  if (directives === undefined || directives.length === 0) {
+    return;
+  }
+  return getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList);
+}
+
+const getCachedStreamUsage = memoize2(readStreamUsage);
 
 function readStreamUsage(
   validatedExecutionArgs: ValidatedExecutionArgs,
