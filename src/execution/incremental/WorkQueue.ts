@@ -271,12 +271,13 @@ export function createWorkQueue<
     reason: unknown,
     onCleanup: (cleanup: PromiseOrValue<void>) => void,
   ): void {
-    onCleanup(task.computation.abort(reason));
     const taskResult = taskResults.get(task);
     if (taskResult) {
       for (const childStream of taskResult.work?.streams ?? []) {
         onCleanup(childStream.queue.abort(reason));
       }
+    } else {
+      onCleanup(task.computation.abort(reason));
     }
   }
 
