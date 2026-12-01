@@ -470,6 +470,51 @@ describe('Execute: Cancellation', () => {
     );
   });
 
+  it('finishes a discarded stream after the pending initial result of executeSync settles', async () => {
+    const initial = promiseWithResolvers<string>();
+    const finished = promiseWithResolvers<undefined>();
+    expect(() =>
+      executeSync({
+        schema,
+        document: parse('{ todo { items @stream } blocker }'),
+        rootValue: { todo: { items: ['item'] }, blocker: initial.promise },
+        hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+      }),
+    ).to.throw('GraphQL execution failed to complete synchronously.');
+    initial.resolve('done');
+    await finished.promise;
+  });
+
+  it('preserves a caller abort and its partial incremental result in executeSync', async () => {
+    const controller = new AbortController();
+    const reason = new Error('caller stopped');
+    let caught: unknown;
+    try {
+      executeSync({
+        schema,
+        document: parse('{ todo { items @stream } aborter }'),
+        rootValue: {
+          todo: { items: ['item'] },
+          aborter() {
+            controller.abort(reason);
+            return 'done';
+          },
+        },
+        abortSignal: controller.signal,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    assert(caught instanceof AbortedGraphQLExecutionError);
+    expect(caught.cause).to.equal(reason);
+    expectJSON(caught.abortedResult.initialResult).toDeepEqual({
+      data: { todo: { items: [] }, aborter: 'done' },
+      pending: [{ id: '0', path: ['todo', 'items'] }],
+      hasNext: true,
+    });
+    await caught.abortedResult.subsequentResults.return();
+  });
+
   it('does not wrap aborts after the initial result', async () => {
     const abortController = new AbortController();
     const { promise: deferredItems } =

@@ -16,8 +16,10 @@ import { validateSchema } from './type/validate.ts';
 import type { ValidationOptions } from './validation/validate.ts';
 import type { ValidationRule } from './validation/ValidationContext.ts';
 
+import { execute, executeSyncImpl } from './execution/execute.ts';
 import type { ExecutionArgs } from './execution/ExecutionArgs.ts';
 import type { ExecutionResult } from './execution/Executor.ts';
+import { SYNC_EXECUTION_ERROR } from './execution/SynchronousExecutor.ts';
 
 import type { GraphQLHarness } from './harness.ts';
 import { defaultHarness } from './harness.ts';
@@ -251,13 +253,16 @@ export function graphqlSync(args: GraphQLArgs): ExecutionResult {
     return { errors };
   }
 
-  return requireSynchronous(harness.execute({ ...args, document }));
+  const executionArgs = { ...args, document };
+  return harness.execute === execute
+    ? executeSyncImpl(executionArgs, true)
+    : requireSynchronous(harness.execute(executionArgs));
 }
 
 function requireSynchronous<T>(value: PromiseOrValue<T>): T {
   if (isPromiseLike(value)) {
     ignoreRejection(value);
-    throw new Error('GraphQL execution failed to complete synchronously.');
+    throw new Error(SYNC_EXECUTION_ERROR);
   }
   return value;
 }
