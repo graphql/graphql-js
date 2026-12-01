@@ -133,6 +133,42 @@ async function expectPendingListCleanup(
   expect(returned.callCount).to.equal(1);
 }
 
+async function expectUnpublishedWorkClosed(source: string) {
+  const schemaWithRows = buildSchema(`
+    type Query { row: Row rows: [Row] }
+    type Row { items: [String] author: Author }
+    type Author { name: String }
+  `);
+  const pending = promiseWithResolvers<IteratorResult<string>>();
+  const author = promiseWithResolvers<unknown>();
+  const finished = promiseWithResolvers<undefined>();
+  const items = asyncList(
+    () => pending.promise,
+    () => pending.resolve({ done: true, value: undefined }),
+  );
+  const next = spyOnMethod(items, 'next');
+  const closed = spyOnMethod(items, 'return');
+  const row = { items, author: author.promise };
+  const result = await experimentalExecuteIncrementally({
+    schema: schemaWithRows,
+    document: parse(source),
+    rootValue: { row, rows: [row] },
+    enableEarlyExecution: true,
+    hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+  });
+  assert('initialResult' in result);
+  // Let the eager parent finish while the nested stream is waiting.
+  await setImmediate();
+  expect(next.callCount).to.equal(1);
+  await result.subsequentResults.return();
+  const user = { name: () => 'Luke' };
+  const name = spyOnMethod(user, 'name');
+  author.resolve(user);
+  expect(closed.callCount).to.equal(1);
+  await finished.promise;
+  expect(name.callCount).to.equal(0);
+}
+
 async function expectDeferredResolverStopped(source: string) {
   const controller = new AbortController();
   const blocker = promiseWithResolvers<string>();
@@ -199,6 +235,127 @@ async function expectLateListTracked(source: 'field' | 'list item') {
 }
 
 describe('Execute: Cancellation', () => {
+  describe('cancelling unpublished nested work', () => {
+    it('closes nested work in a buffered stream item', () =>
+      expectUnpublishedWorkClosed(
+        '{ rows @stream { items @stream ... @defer { author { name } } } }',
+      ));
+
+    it('closes nested work in a deferred fragment', () =>
+      expectUnpublishedWorkClosed(
+        '{ ... @defer { row { items @stream ... @defer { author { name } } } } }',
+      ));
+  });
+
+  it('keeps a published nested stream running when the outer stream fails', async () => {
+    const failRows = promiseWithResolvers<never>();
+    const item = promiseWithResolvers<string>();
+    const result = await experimentalExecuteIncrementally({
+      schema: buildSchema(
+        'type Query { rows: [Row] } type Row { items: [String] }',
+      ),
+      document: parse('{ rows @stream { items @stream } }'),
+      rootValue: { rows: rows() },
+      enableEarlyExecution: true,
+    });
+    assert('subsequentResults' in result);
+    const { subsequentResults } = result;
+
+    await subsequentResults.next(); // Publish the row and its nested stream.
+    failRows.reject(new Error('outer stream failed'));
+    await subsequentResults.next(); // Deliver the outer stream error.
+    item.resolve('item');
+
+    expectJSON(await subsequentResults.next()).toDeepEqual({
+      done: false,
+      value: {
+        hasNext: false,
+        incremental: [{ id: '1', items: ['item'] }],
+        completed: [{ id: '1' }],
+      },
+    });
+
+    async function* rows() {
+      yield { items: [item.promise] };
+      await failRows.promise;
+    }
+  });
+
+  it('closes the nested stream of a buffered row when an earlier row fails', async () => {
+    const firstItem = promiseWithResolvers<string>();
+    const secondRow = promiseWithResolvers<never>();
+    const started = promiseWithResolvers<undefined>();
+    const pending = promiseWithResolvers<IteratorResult<string>>();
+    const items = asyncList(
+      () => {
+        started.resolve(undefined);
+        return pending.promise;
+      },
+      () => pending.resolve({ done: true, value: undefined }),
+    );
+    const closed = spyOnMethod(items, 'return');
+    const result = await experimentalExecuteIncrementally({
+      schema: buildSchema(
+        'type Query { rows: [Row!] } type Row { items: [String] }',
+      ),
+      document: parse('{ rows @stream { items @stream } }'),
+      rootValue: {
+        rows: [{ items: [firstItem.promise] }, secondRow.promise, { items }],
+      },
+      enableEarlyExecution: true,
+    });
+    assert('subsequentResults' in result);
+    const { subsequentResults } = result;
+    await started.promise;
+    await subsequentResults.next(); // Only the first row can be delivered.
+
+    secondRow.reject(new Error('second row failed'));
+    await subsequentResults.next();
+    expect(closed.callCount).to.equal(1);
+
+    firstItem.resolve('item');
+    expectJSON(await subsequentResults.next()).toDeepEqual({
+      done: false,
+      value: {
+        hasNext: false,
+        incremental: [{ id: '1', items: ['item'] }],
+        completed: [{ id: '1' }],
+      },
+    });
+  });
+
+  it('stops a pending stream item when its source iterator throws', async () => {
+    const row = promiseWithResolvers<unknown>();
+    const result = await experimentalExecuteIncrementally({
+      schema: buildSchema(
+        'type Query { rows: [Row] } type Row { name: String }',
+      ),
+      document: parse('{ rows @stream { name } }'),
+      rootValue: { rows: rows() },
+      enableEarlyExecution: true,
+    });
+    assert('subsequentResults' in result);
+    // Let the producer fail while the first item is still pending.
+    await setImmediate();
+    const user = { name: () => 'Luke' };
+    const name = spyOnMethod(user, 'name');
+    row.resolve(user);
+
+    expectJSON(await result.subsequentResults.next()).toDeepEqual({
+      done: false,
+      value: {
+        hasNext: false,
+        completed: [{ id: '0', errors: [{ message: 'source failed' }] }],
+      },
+    });
+    expect(name.callCount).to.equal(0);
+
+    function* rows() {
+      yield row.promise;
+      throw new Error('source failed');
+    }
+  });
+
   describe('cancellation during deferred resolver startup', () => {
     it('stops a resolver deferred inside an object', () =>
       expectDeferredResolverStopped(

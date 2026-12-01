@@ -119,6 +119,22 @@ function streamFrom(
 }
 
 describe('WorkQueue', () => {
+  it('discards a completed task result once when two groups are cancelled', async () => {
+    const groups: Array<TestGroup> = [{}, {}];
+    const onAbort = spyOn(() => undefined);
+    const task = {
+      groups,
+      computation: new Computation(() => ({ value: 'done' }), onAbort),
+    };
+    const result = task.computation.result();
+    const queue = createWorkQueue({ groups, tasks: [task] });
+
+    await queue.events.return();
+
+    expect(onAbort.callCount).to.equal(1);
+    expect(task.computation.result()).to.equal(result);
+  });
+
   it('cancels the child after the queue accepts its parent result', async () => {
     const group: TestGroup = {};
     const started = promiseWithResolvers<undefined>();
