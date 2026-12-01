@@ -64,9 +64,8 @@ export type RootSelectionSetExecutor = (
 /**
  * Implements the "Executing requests" section of the GraphQL specification.
  *
- * Returns either a synchronous ExecutionResult (if all encountered resolvers
- * are synchronous), or a Promise of an ExecutionResult that will eventually be
- * resolved and never rejected.
+ * Returns an ExecutionResult for synchronous execution or a promise for one
+ * when execution is asynchronous.
  *
  * If the schema is invalid, an error will be thrown immediately. GraphQL
  * request errors, including missing operations and variable coercion errors,
@@ -77,6 +76,10 @@ export type RootSelectionSetExecutor = (
  * are omitted; sibling fields continue to execute. Errors from fields of
  * non-null type may propagate to the nearest nullable parent, which can be the
  * entire response data.
+ *
+ * If a running operation is aborted, synchronous execution throws an
+ * `AbortedGraphQLExecutionError` and asynchronous execution rejects with it.
+ * Its `abortedResult` holds the partial result or a promise for it.
  *
  * This function does not support incremental delivery (`@defer` and `@stream`).
  * Use `experimentalExecuteIncrementally` to execute operations with
@@ -1058,6 +1061,7 @@ function executeSubscription(
   try {
     // Implements the "ResolveFieldEventStream" algorithm from GraphQL specification.
     // It differs from "ResolveFieldValue" due to providing a different `resolveFn`.
+    externalAbortSignal?.throwIfAborted();
     // Build a JS object of arguments from the field.arguments AST, using the
     // variables scope to fulfill any variable references.
     const args = getArgumentValues(

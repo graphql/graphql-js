@@ -28,6 +28,7 @@ import type {
   GraphQLResolveInfoHelpers,
 } from '../type/definition.ts';
 import {
+  getNullableType,
   isAbstractType,
   isLeafType,
   isListType,
@@ -65,6 +66,7 @@ import type { StreamUsage } from './getStreamUsage.ts';
 import { getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
 import type { ListIterator } from './ListIterator.ts';
+import { PendingWork } from './PendingWork.ts';
 import { ResolverAbortController } from './ResolverAbortController.ts';
 import { getArgumentValues } from './values.ts';
 /* eslint-disable max-params */
@@ -124,6 +126,7 @@ export const collectSubfields: (
 export { getStreamUsage };
 class CollectedErrors {
   private _errorPositions?: Set<Path | undefined>;
+  private _lastLiveParent: Path | undefined;
   private _errors: Array<GraphQLError> = [];
   get errors(): ReadonlyArray<GraphQLError> {
     return this._errors;
@@ -144,13 +147,15 @@ class CollectedErrors {
       return false;
     }
     let path = startPath;
-    while (path !== undefined) {
-      if (this._errorPositions.has(path)) {
-        return true;
+    while (!this._errorPositions.has(path)) {
+      // Sibling fields and list items share the same ancestors.
+      if (path === this._lastLiveParent || path === undefined) {
+        this._lastLiveParent = startPath?.prev;
+        return false;
       }
       path = path.prev;
     }
-    return this._errorPositions.has(undefined);
+    return true;
   }
 }
 /**
@@ -203,7 +208,7 @@ export class Executor<
   promiseAll: <T>(
     values: ReadonlyArray<PromiseOrValue<T>>,
   ) => Promise<Array<T>>;
-  listClosers?: Set<(error: unknown) => void>;
+  listClosers?: PendingWork<(error: unknown) => void>;
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
     sharedExecutionContext?: SharedExecutionContext,
@@ -314,7 +319,7 @@ export class Executor<
           },
           (error: unknown) => {
             maybeRemoveExternalAbortListener();
-            this.collectedErrors.add(ensureGraphQLError(error), undefined);
+            this.addError(ensureGraphQLError(error), undefined);
             return this.buildResponse(null);
           },
         );
@@ -333,7 +338,7 @@ export class Executor<
       maybeRemoveExternalAbortListener();
     } catch (error) {
       maybeRemoveExternalAbortListener();
-      this.collectedErrors.add(ensureGraphQLError(error), undefined);
+      this.addError(ensureGraphQLError(error), undefined);
       return this.finish(this.buildResponse(null));
     }
     return this.finish(this.buildResponse(result));
@@ -451,10 +456,11 @@ export class Executor<
     return promiseReduce(
       groupedFieldSet,
       (results, [responseName, fieldDetailsList]) => {
-        if (this.aborted) {
-          throw new Error('Aborted!');
-        }
         const fieldPath = addPath(path, responseName, parentType.name);
+        if (this.aborted) {
+          this.skipField(parentType, fieldDetailsList, fieldPath, results);
+          return results;
+        }
         const result = this.executeField(
           parentType,
           sourceValue,
@@ -503,6 +509,10 @@ export class Executor<
     try {
       for (const [responseName, fieldDetailsList] of groupedFieldSet) {
         const fieldPath = addPath(path, responseName, parentType.name);
+        if (this.aborted) {
+          this.skipField(parentType, fieldDetailsList, fieldPath, results);
+          continue;
+        }
         const result = this.executeField(
           parentType,
           sourceValue,
@@ -545,6 +555,22 @@ export class Executor<
       }
       return results;
     });
+  }
+  skipField(
+    parentType: GraphQLObjectType,
+    fieldDetailsList: FieldDetailsList,
+    path: Path,
+    results: ObjMap<unknown>,
+  ): void {
+    const fieldDef = this.validatedExecutionArgs.schema.getField(
+      parentType,
+      fieldDetailsList[0].node.name.value,
+    );
+    if (fieldDef) {
+      const error = new Error('Aborted!');
+      this.handleFieldError(error, fieldDef.type, fieldDetailsList, path);
+      results[path.key] = null;
+    }
   }
   /**
    * Implements the "Executing fields" section of the spec
@@ -688,7 +714,7 @@ export class Executor<
     }
     // Otherwise, error protection is applied, logging the error and resolving
     // a null value for this field if one is encountered.
-    this.collectedErrors.add(error, path);
+    this.addError(error, path, returnType);
   }
   /**
    * Implements the instructions for completeValue as defined in the
@@ -803,7 +829,7 @@ export class Executor<
   ): Promise<unknown> {
     try {
       const resolved = await result;
-      if (this.aborted) {
+      if (this.isPathAborted(path)) {
         this.sharedExecutionContext.asyncWorkTracker.collectListValue(
           resolved,
           returnType,
@@ -849,8 +875,8 @@ export class Executor<
     const completedResults: Array<unknown> = [];
     let containsPromise = false;
     let closed = false;
-    const listClosers = (this.listClosers ??= new Set());
-    listClosers.add(close);
+    const listClosers = (this.listClosers ??= new PendingWork());
+    listClosers.add(path, close);
     try {
       if (this.aborted) {
         close(new Error('Aborted!'));
@@ -894,7 +920,7 @@ export class Executor<
         }
         index++;
       }
-      if (listClosers.delete(close)) {
+      if (listClosers.delete(path, close)) {
         list.resolve(
           containsPromise ? Promise.all(completedResults) : completedResults,
         );
@@ -903,7 +929,7 @@ export class Executor<
       close(error);
     }
     function close(error: unknown): void {
-      if (listClosers.delete(close)) {
+      if (listClosers.delete(path, close)) {
         closed = true;
         list.reject(error);
         tracker.closeIterator(asyncIterator);
@@ -1006,6 +1032,9 @@ export class Executor<
     let reading = false;
     try {
       while (true) {
+        if (this.aborted) {
+          throw new Error('Aborted!');
+        }
         if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
@@ -1024,6 +1053,13 @@ export class Executor<
         }
         const item = iteration.value;
         reading = false;
+        if (this.aborted) {
+          this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+            item,
+            itemType,
+          );
+          continue;
+        }
         // No need to modify the info object containing the path,
         // since from here on it is not ever accessed by resolver functions.
         const itemPath = addPath(path, index, undefined);
@@ -1154,7 +1190,7 @@ export class Executor<
     const runtimeType = resolveTypeFn(result, contextValue, info, returnType);
     if (isPromiseLike(runtimeType)) {
       return runtimeType.then((resolvedRuntimeType) => {
-        if (this.aborted) {
+        if (this.isPathAborted(path)) {
           throw new Error('Aborted!');
         }
         return this.completeObjectValue(
@@ -1255,7 +1291,7 @@ export class Executor<
       );
       if (isPromiseLike(isTypeOf)) {
         return isTypeOf.then((resolvedIsTypeOf) => {
-          if (this.aborted) {
+          if (this.isPathAborted(path)) {
             throw new Error('Aborted!');
           }
           if (!resolvedIsTypeOf) {
@@ -1334,12 +1370,26 @@ export class Executor<
       undefined,
     );
   }
-  private closePendingLists(): void {
-    if (this.listClosers) {
-      for (const close of this.listClosers) {
-        close(new Error('Aborted!'));
-      }
+  addError(
+    error: GraphQLError,
+    path: Path | undefined,
+    returnType?: GraphQLOutputType,
+  ): void {
+    this.collectedErrors.add(error, path);
+    if (!isLeafType(getNullableType(returnType))) {
+      this.cancelWorkAt(path, error);
     }
+  }
+  cancelWorkAt(path: Path | undefined, error: GraphQLError): void {
+    this.listClosers?.forEachAt(path, (close) => close(error));
+  }
+  private isPathAborted(path: Path): boolean {
+    return this.aborted || this.collectedErrors.hasNulledPosition(path);
+  }
+  private closePendingLists(): void {
+    this.listClosers?.forEachAt(undefined, (close) =>
+      close(new Error('Aborted!')),
+    );
   }
 }
 function toNodes(fieldDetailsList: FieldDetailsList): ReadonlyArray<FieldNode> {

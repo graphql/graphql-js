@@ -35,6 +35,7 @@ import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import { Executor } from '../Executor.ts';
 import type { StreamUsage } from '../getStreamUsage.ts';
 import type { ListIterator } from '../ListIterator.ts';
+import { PendingWork } from '../PendingWork.ts';
 import type { DeferUsageSet, ExecutionPlan } from './buildExecutionPlan.ts';
 import { buildExecutionPlan } from './buildExecutionPlan.ts';
 import { Computation } from './Computation.ts';
@@ -376,6 +377,7 @@ export class IncrementalExecutor<
 > extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
   deferUsageSet?: DeferUsageSet | undefined;
   incrementalWork?: CollectedIncrementalWork;
+  pendingTasksAndStreams?: PendingWork<ExecutionGroup | ItemStream>;
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
     sharedExecutionContext?: SharedExecutionContext,
@@ -596,6 +598,7 @@ export class IncrementalExecutor<
         ),
       };
       this.getOrCreateIncrementalWork().tasks.push(executionGroup);
+      this.pendingTasksAndStreams?.add(path, executionGroup);
       const parentDeferUsages = this.deferUsageSet;
       if (this.validatedExecutionArgs.enableEarlyExecution) {
         if (this.shouldDefer(parentDeferUsages, deferUsageSet)) {
@@ -663,32 +666,14 @@ export class IncrementalExecutor<
       return work;
     }
     const { groups, tasks, streams } = work;
-    const cancellationReason = new Error(
-      'Cancelled secondary to null within original result',
-    );
-    const filteredTasks: Array<ExecutionGroup> = [];
-    for (const task of tasks) {
-      if (collectedErrors.hasNulledPosition(task.path)) {
-        const aborted = task.computation.abort(cancellationReason);
-        if (!!isPromiseLike(aborted)) invariant(false);
-      } else {
-        filteredTasks.push(task);
-      }
-    }
-    const filteredStreams: Array<ItemStream> = [];
-    for (const stream of streams) {
-      if (collectedErrors.hasNulledPosition(stream.path)) {
-        const aborted = stream.queue.abort(cancellationReason);
-        if (!!isPromiseLike(aborted)) invariant(false);
-      } else {
-        filteredStreams.push(stream);
-      }
-    }
     return {
       groups,
-      tasks: filteredTasks,
-      streams: filteredStreams,
+      tasks: tasks.filter(isVisible),
+      streams: streams.filter(isVisible),
     };
+    function isVisible(taskOrStream: ExecutionGroup | ItemStream): boolean {
+      return !collectedErrors.hasNulledPosition(taskOrStream.path);
+    }
   }
   /**
    * Instantiates new DeliveryGroups for the given path, returning an
@@ -708,6 +693,9 @@ export class IncrementalExecutor<
     newDeliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>;
   } {
     const newDeliveryGroups: Array<DeliveryGroup> = [];
+    if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
+      return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
+    }
     const newDeliveryGroupMap = new Map(deliveryGroupMap);
     // For each new deferUsage object:
     for (const newDeferUsage of newDeferUsages) {
@@ -782,6 +770,7 @@ export class IncrementalExecutor<
       initialCount: index,
     };
     this.getOrCreateIncrementalWork().streams.push(itemStream);
+    this.pendingTasksAndStreams?.add(path, itemStream);
   }
   buildStreamItemQueue(
     initialIndex: number,
@@ -962,6 +951,31 @@ export class IncrementalExecutor<
         ? { value: { item, errors }, work }
         : { value: { item }, work },
     );
+  }
+  override cancelWorkAt(path: Path | undefined, error: GraphQLError): void {
+    super.cancelWorkAt(path, error);
+    const work = this.incrementalWork;
+    if (!work) {
+      return;
+    }
+    let pending = this.pendingTasksAndStreams;
+    if (!pending) {
+      pending = this.pendingTasksAndStreams = new PendingWork();
+      for (const task of work.tasks) {
+        pending.add(task.path, task);
+      }
+      for (const stream of work.streams) {
+        pending.add(stream.path, stream);
+      }
+    }
+    pending.forEachAt(path, (taskOrStream) => {
+      pending.delete(taskOrStream.path, taskOrStream);
+      const aborted =
+        'queue' in taskOrStream
+          ? taskOrStream.queue.abort(error)
+          : taskOrStream.computation.abort(error);
+      if (!!isPromiseLike(aborted)) invariant(false);
+    });
   }
 }
 function toNodes(fieldDetailsList: FieldDetailsList): ReadonlyArray<FieldNode> {

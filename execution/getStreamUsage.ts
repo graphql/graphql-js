@@ -18,11 +18,24 @@ export interface StreamUsage {
  *
  * @internal
  */
-export const getStreamUsage: typeof readStreamUsage = memoize2(readStreamUsage);
-function readStreamUsage(
+export function getStreamUsage(
   validatedExecutionArgs: ValidatedExecutionArgs,
   fieldDetailsList: FieldDetailsList,
 ): StreamUsage | undefined {
+  const directives = fieldDetailsList[0].node.directives;
+  if (directives === undefined || directives.length === 0) {
+    return;
+  }
+  return (
+    getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList) ?? undefined
+  );
+}
+// memoize2 uses undefined for a cache miss.
+const getCachedStreamUsage = memoize2(readStreamUsage);
+function readStreamUsage(
+  validatedExecutionArgs: ValidatedExecutionArgs,
+  fieldDetailsList: FieldDetailsList,
+): StreamUsage | null {
   const { operation, variableValues } = validatedExecutionArgs;
   // validation only allows equivalent streams on multiple fields, so it is
   // safe to only check the first fieldNode for the stream directive
@@ -32,11 +45,8 @@ function readStreamUsage(
     variableValues,
     fieldDetailsList[0].fragmentVariableValues,
   );
-  if (!stream) {
-    return;
-  }
-  if (stream.if === false) {
-    return;
+  if (!stream || stream.if === false) {
+    return null;
   }
   if (!(typeof stream.initialCount === 'number'))
     invariant(false, 'initialCount must be a number');

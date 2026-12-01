@@ -225,6 +225,7 @@ function validateInputValueImpl(
     assertLeafType(type);
     let result;
     let caughtError: unknown;
+    let originalError: GraphQLError | undefined;
     try {
       result = type.coerceInputValue(inputValue, hideSuggestions);
     } catch (error) {
@@ -233,6 +234,7 @@ function validateInputValueImpl(
         return;
       }
       caughtError = error;
+      originalError = ensureGraphQLError(error);
     }
     if (result === undefined) {
       reportInvalidValue(
@@ -243,7 +245,7 @@ function validateInputValueImpl(
             : ', found'
         }: ${inspect(inputValue)}.`,
         path,
-        ensureGraphQLError(caughtError),
+        originalError,
       );
     }
   }
@@ -549,6 +551,7 @@ function validateInputLiteralImpl(
     assertLeafType(type);
     let result;
     let caughtError: unknown;
+    let originalError: GraphQLError | undefined;
     try {
       result = type.coerceInputLiteral
         ? type.coerceInputLiteral(
@@ -566,6 +569,7 @@ function validateInputLiteralImpl(
         return;
       }
       caughtError = error;
+      originalError = ensureGraphQLError(error);
     }
     if (result === undefined) {
       reportInvalidLiteral(
@@ -577,7 +581,7 @@ function validateInputLiteralImpl(
         }: ${print(valueNode)}.`,
         valueNode,
         path,
-        ensureGraphQLError(caughtError),
+        originalError,
       );
     }
   }
