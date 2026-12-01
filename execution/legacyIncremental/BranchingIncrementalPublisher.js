@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchingIncrementalPublisher = void 0;
+const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const Path_ts_1 = require("../../jsutils/Path.js");
 const ensureGraphQLError_ts_1 = require("../../error/ensureGraphQLError.js");
 const WorkQueue_ts_1 = require("../incremental/WorkQueue.js");
@@ -16,8 +17,7 @@ class BranchingIncrementalPublisher {
             this._indices.set(stream, stream.initialCount);
         }
         function abort() {
-            subsequentResults.throw(abortSignal?.reason).catch(() => {
-            });
+            (0, ignoreRejection_ts_1.ignoreRejection)(subsequentResults.throw(abortSignal?.reason));
         }
         if (abortSignal) {
             abortSignal.addEventListener('abort', abort);

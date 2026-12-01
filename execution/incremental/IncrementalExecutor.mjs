@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { invariant } from "../../jsutils/invariant.mjs";
 import { isPromise, isPromiseLike } from "../../jsutils/isPromise.mjs";
 import { memoize1 } from "../../jsutils/memoize1.mjs";
@@ -260,10 +261,7 @@ export class IncrementalExecutor extends Executor {
                 }
                 if (iteration.done) {
                     finishedNormally = true;
-                    const stopped = stop();
-                    if (isPromise(stopped)) {
-                        stopped.catch(() => undefined);
-                    }
+                    ignoreRejection(stop());
                     return;
                 }
                 const itemPath = addPath(streamPath, index, undefined);

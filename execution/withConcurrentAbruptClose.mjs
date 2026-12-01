@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../jsutils/ignoreRejection.mjs";
 import { isPromiseLike } from "../jsutils/isPromise.mjs";
 const asyncDispose = Symbol.asyncDispose ?? Symbol.for('Symbol.asyncDispose');
 export function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow = beforeReturn) {
@@ -16,13 +17,11 @@ export function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow =
         },
         next() {
             const result = generator.next();
-            result
-                .then((iteration) => {
+            ignoreRejection(result.then((iteration) => {
                 if (iteration.done) {
                     completed = true;
                 }
-            })
-                .catch(() => undefined);
+            }));
             return result;
         },
         async return() {

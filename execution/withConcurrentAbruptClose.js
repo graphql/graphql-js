@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.withConcurrentAbruptClose = withConcurrentAbruptClose;
+const ignoreRejection_ts_1 = require("../jsutils/ignoreRejection.js");
 const isPromise_ts_1 = require("../jsutils/isPromise.js");
 const asyncDispose = Symbol.asyncDispose ?? Symbol.for('Symbol.asyncDispose');
 function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow = beforeReturn) {
@@ -19,13 +20,11 @@ function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow = before
         },
         next() {
             const result = generator.next();
-            result
-                .then((iteration) => {
+            (0, ignoreRejection_ts_1.ignoreRejection)(result.then((iteration) => {
                 if (iteration.done) {
                     completed = true;
                 }
-            })
-                .catch(() => undefined);
+            }));
             return result;
         },
         async return() {

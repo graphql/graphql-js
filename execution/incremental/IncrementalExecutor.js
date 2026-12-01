@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IncrementalExecutor = void 0;
+const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const invariant_ts_1 = require("../../jsutils/invariant.js");
 const isPromise_ts_1 = require("../../jsutils/isPromise.js");
 const memoize1_ts_1 = require("../../jsutils/memoize1.js");
@@ -263,10 +264,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
                 }
                 if (iteration.done) {
                     finishedNormally = true;
-                    const stopped = stop();
-                    if ((0, isPromise_ts_1.isPromise)(stopped)) {
-                        stopped.catch(() => undefined);
-                    }
+                    (0, ignoreRejection_ts_1.ignoreRejection)(stop());
                     return;
                 }
                 const itemPath = (0, Path_ts_1.addPath)(streamPath, index, undefined);

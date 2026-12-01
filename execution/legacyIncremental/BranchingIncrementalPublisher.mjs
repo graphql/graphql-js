@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { addPath, pathToArray } from "../../jsutils/Path.mjs";
 import { ensureGraphQLError } from "../../error/ensureGraphQLError.mjs";
 import { createWorkQueue } from "../incremental/WorkQueue.mjs";
@@ -13,8 +14,7 @@ export class BranchingIncrementalPublisher {
             this._indices.set(stream, stream.initialCount);
         }
         function abort() {
-            subsequentResults.throw(abortSignal?.reason).catch(() => {
-            });
+            ignoreRejection(subsequentResults.throw(abortSignal?.reason));
         }
         if (abortSignal) {
             abortSignal.addEventListener('abort', abort);

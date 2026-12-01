@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IncrementalPublisher = void 0;
+const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const memoize1_ts_1 = require("../../jsutils/memoize1.js");
 const Path_ts_1 = require("../../jsutils/Path.js");
 const ensureGraphQLError_ts_1 = require("../../error/ensureGraphQLError.js");
@@ -16,8 +17,7 @@ class IncrementalPublisher {
     buildResponse(data, errors, work, abortSignal, onFinished) {
         const { initialGroups, initialStreams, events } = (0, WorkQueue_ts_1.createWorkQueue)(work);
         function abort() {
-            subsequentResults.throw(abortSignal?.reason).catch(() => {
-            });
+            (0, ignoreRejection_ts_1.ignoreRejection)(subsequentResults.throw(abortSignal?.reason));
         }
         if (abortSignal) {
             abortSignal.addEventListener('abort', abort);

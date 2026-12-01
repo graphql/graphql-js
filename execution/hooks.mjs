@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../jsutils/ignoreRejection.mjs";
 function runHookSafely(hook, info) {
     try {
         hook?.(info);
@@ -11,10 +12,8 @@ export function runAsyncWorkFinishedHook(validatedExecutionArgs, sharedExecution
         runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
         return;
     }
-    maybeWaitForAsyncWork
-        .then(() => {
+    ignoreRejection(maybeWaitForAsyncWork.then(() => {
         runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
-    })
-        .catch(() => undefined);
+    }));
 }
 //# sourceMappingURL=hooks.mjs.map

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.runAsyncWorkFinishedHook = runAsyncWorkFinishedHook;
+const ignoreRejection_ts_1 = require("../jsutils/ignoreRejection.js");
 function runHookSafely(hook, info) {
     try {
         hook?.(info);
@@ -14,10 +15,8 @@ function runAsyncWorkFinishedHook(validatedExecutionArgs, sharedExecutionContext
         runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
         return;
     }
-    maybeWaitForAsyncWork
-        .then(() => {
+    (0, ignoreRejection_ts_1.ignoreRejection)(maybeWaitForAsyncWork.then(() => {
         runHookSafely(asyncWorkFinishedHook, { validatedExecutionArgs });
-    })
-        .catch(() => undefined);
+    }));
 }
 //# sourceMappingURL=hooks.js.map

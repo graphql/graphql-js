@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { invariant } from "../../jsutils/invariant.mjs";
 import { isPromise, isPromiseLike } from "../../jsutils/isPromise.mjs";
 import { promiseWithResolvers } from "../../jsutils/promiseWithResolvers.mjs";
@@ -26,10 +27,7 @@ export class Queue {
             }
         }
         catch (error) {
-            const stopped = this._stop(error);
-            if (isPromise(stopped)) {
-                stopped.catch(() => undefined);
-            }
+            ignoreRejection(this._stop(error));
         }
     }
     subscribe(reducer = (generator) => Array.from(generator)) {
@@ -212,9 +210,7 @@ export class Queue {
             this._entries.push({ kind: 'stop' });
             this._deliverBatchIfReady();
         });
-        if (isPromise(stopCompletion)) {
-            stopCompletion.catch(() => undefined);
-        }
+        ignoreRejection(stopCompletion);
         return stopCompletion;
     }
     _deliverBatchIfReady() {

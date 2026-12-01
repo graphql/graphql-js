@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { memoize1 } from "../../jsutils/memoize1.mjs";
 import { pathToArray } from "../../jsutils/Path.mjs";
 import { ensureGraphQLError } from "../../error/ensureGraphQLError.mjs";
@@ -13,8 +14,7 @@ export class IncrementalPublisher {
     buildResponse(data, errors, work, abortSignal, onFinished) {
         const { initialGroups, initialStreams, events } = createWorkQueue(work);
         function abort() {
-            subsequentResults.throw(abortSignal?.reason).catch(() => {
-            });
+            ignoreRejection(subsequentResults.throw(abortSignal?.reason));
         }
         if (abortSignal) {
             abortSignal.addEventListener('abort', abort);

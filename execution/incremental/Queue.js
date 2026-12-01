@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Queue = void 0;
+const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const invariant_ts_1 = require("../../jsutils/invariant.js");
 const isPromise_ts_1 = require("../../jsutils/isPromise.js");
 const promiseWithResolvers_ts_1 = require("../../jsutils/promiseWithResolvers.js");
@@ -29,10 +30,7 @@ class Queue {
             }
         }
         catch (error) {
-            const stopped = this._stop(error);
-            if ((0, isPromise_ts_1.isPromise)(stopped)) {
-                stopped.catch(() => undefined);
-            }
+            (0, ignoreRejection_ts_1.ignoreRejection)(this._stop(error));
         }
     }
     subscribe(reducer = (generator) => Array.from(generator)) {
@@ -215,9 +213,7 @@ class Queue {
             this._entries.push({ kind: 'stop' });
             this._deliverBatchIfReady();
         });
-        if ((0, isPromise_ts_1.isPromise)(stopCompletion)) {
-            stopCompletion.catch(() => undefined);
-        }
+        (0, ignoreRejection_ts_1.ignoreRejection)(stopCompletion);
         return stopCompletion;
     }
     _deliverBatchIfReady() {
