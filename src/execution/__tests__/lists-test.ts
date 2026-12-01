@@ -66,6 +66,113 @@ describe('Execute: Accepts any iterable as list value', () => {
   });
 });
 
+describe('Execute: Discarded list items', () => {
+  function complete(listField: unknown, as: string = '[Int!]') {
+    return executeSync({
+      schema: buildSchema(`type Query { listField: ${as} }`),
+      document: parse('{ listField }'),
+      rootValue: { listField },
+    });
+  }
+
+  function observedNumber(onObserve: () => void) {
+    return {
+      then(
+        onFulfilled?: (value: number) => unknown,
+        onRejected?: (error: Error) => unknown,
+      ) {
+        if (typeof onRejected === 'function') {
+          onObserve();
+        }
+        return Promise.resolve(2).then(onFulfilled, onRejected);
+      },
+    };
+  }
+
+  function expectListItemError(listField: unknown, index: number, as?: string) {
+    expectJSON(complete(listField, as)).toDeepEqual({
+      data: { listField: null },
+      errors: [
+        {
+          message: 'Cannot return null for non-nullable field Query.listField.',
+          locations: [{ line: 1, column: 3 }],
+          path: ['listField', index],
+        },
+      ],
+    });
+  }
+
+  function checkDiscardedItems(makeList: (items: Array<unknown>) => unknown) {
+    let observed = false;
+    const tail = observedNumber(() => {
+      observed = true;
+    });
+    const list = makeList([Promise.resolve(1), null, tail]);
+    expectListItemError(list, 1);
+    expect(observed).to.equal(true);
+  }
+
+  it('Preserves the item error when reading the remaining iterator throws', () => {
+    const items = [null].values();
+    const list = {
+      [Symbol.iterator]: () => ({
+        next() {
+          const step = items.next();
+          if (step.done) {
+            throw new Error('Cannot read');
+          }
+          return step;
+        },
+      }),
+    };
+    expectListItemError(list, 0);
+  });
+
+  it('Observes a pending item when the next pull throws', () => {
+    function* items() {
+      yield Promise.reject(new Error('Item failed'));
+      throw new Error('Cannot read');
+    }
+
+    const result = complete(items());
+    expect(result.errors?.map((error) => error.message)).to.deep.equal([
+      'Cannot read',
+    ]);
+  });
+
+  it('Observes remaining array items after a non-null item fails', () => {
+    checkDiscardedItems((items) => items);
+  });
+
+  it('Observes unread promises in an iterator without return()', () => {
+    checkDiscardedItems((items) => items.values());
+  });
+
+  it('Observes unread promises yielded by a generator', () => {
+    checkDiscardedItems(function* values(items) {
+      yield* items;
+    });
+  });
+
+  it('Observes remaining Set items after a non-null item fails', () => {
+    checkDiscardedItems((items) => new Set(items));
+  });
+
+  it('Drains a generator after a non-null item fails', () => {
+    const calls: Array<string> = [];
+    function* values() {
+      try {
+        yield null;
+        calls.push('next');
+      } finally {
+        calls.push('finally');
+      }
+    }
+    expectListItemError(values(), 0);
+    expect(calls).to.deep.equal(['next', 'finally']);
+  });
+});
+
 describe('Execute: Handles list nullability', () => {
   async function complete(args: { listField: unknown; as: string }) {
     const { listField, as } = args;

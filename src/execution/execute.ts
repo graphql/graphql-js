@@ -1,6 +1,7 @@
 /** @category Execution */
 
 import { devAssert } from '../jsutils/devAssert';
+import { ignoreRejection } from '../jsutils/ignoreRejection';
 import { inspect } from '../jsutils/inspect';
 import { invariant } from '../jsutils/invariant';
 import { isIterableObject } from '../jsutils/isIterableObject';
@@ -990,8 +991,28 @@ function completeListValue(
   const itemType = returnType.ofType;
   let containsPromise = false;
   const completedResults: Array<unknown> = [];
-  for (const item of result) {
-    completedResults.push(completeListItem(item, completedResults.length));
+  const iterator = result[Symbol.iterator]();
+  let reading = true;
+  try {
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const step = iterator.next();
+      if (step.done) {
+        break;
+      }
+      const item = step.value;
+      reading = false;
+      completedResults.push(completeListItem(item, completedResults.length));
+      reading = true;
+    }
+  } catch (error) {
+    if (containsPromise) {
+      completedResults.forEach(ignoreRejection);
+    }
+    if (!reading) {
+      collectIteratorPromises(iterator);
+    }
+    throw error;
   }
   return containsPromise ? Promise.all(completedResults) : completedResults;
 
@@ -1041,6 +1062,21 @@ function completeListValue(
       const error = locatedError(rawError, fieldNodes, pathToArray(itemPath));
       return handleFieldError(error, itemType, itemPath, exeContext);
     }
+  }
+}
+
+function collectIteratorPromises(iterator: Iterator<unknown>): void {
+  try {
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const step = iterator.next();
+      if (step.done) {
+        return;
+      }
+      ignoreRejection(step.value);
+    }
+  } catch (_error) {
+    // Preserve the error that stopped list completion.
   }
 }
 
