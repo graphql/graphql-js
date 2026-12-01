@@ -320,13 +320,17 @@ export function createWorkQueue<
       return;
     }
     const parent = group.parent;
-    if (parent !== undefined) {
+    if (parent === undefined) {
+      newRootGroups.push(group);
+    } else {
       addGroup(parent, remainingGroups, newRootGroups);
 
       // Discard newly discovered children of removed parents.
-      if (!groupNodes.has(parent)) {
+      const parentNode = groupNodes.get(parent);
+      if (!parentNode) {
         return;
       }
+      parentNode.childGroups.push(group);
     }
 
     const groupNode: GroupNode<T, I, G, S> = {
@@ -335,12 +339,6 @@ export function createWorkQueue<
       pending: 0,
     };
     groupNodes.set(group, groupNode);
-
-    if (!parent) {
-      newRootGroups.push(group);
-    } else {
-      groupNodes.get(parent)?.childGroups.push(group);
-    }
   }
 
   function addTask(task: Task<T, I, G, S>): void {
@@ -459,8 +457,7 @@ export function createWorkQueue<
           break;
         case 'STREAM_SUCCESS':
           // check whether already deleted within streamItems()
-          if (rootStreams.has(graphEvent.stream)) {
-            rootStreams.delete(graphEvent.stream);
+          if (rootStreams.delete(graphEvent.stream)) {
             workQueueEvents.push(graphEvent);
           }
           break;
