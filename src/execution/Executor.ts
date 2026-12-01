@@ -347,7 +347,7 @@ export class Executor<
           },
           (error: unknown) => {
             maybeRemoveExternalAbortListener();
-            this.collectedErrors.add(ensureGraphQLError(error), undefined);
+            this.addError(ensureGraphQLError(error), undefined);
             return this.buildResponse(null);
           },
         );
@@ -366,7 +366,7 @@ export class Executor<
       maybeRemoveExternalAbortListener();
     } catch (error) {
       maybeRemoveExternalAbortListener();
-      this.collectedErrors.add(ensureGraphQLError(error), undefined);
+      this.addError(ensureGraphQLError(error), undefined);
       return this.finish(this.buildResponse(null));
     }
     return this.finish(this.buildResponse(result));
@@ -771,7 +771,7 @@ export class Executor<
 
     // Otherwise, error protection is applied, logging the error and resolving
     // a null value for this field if one is encountered.
-    this.collectedErrors.add(error, path);
+    this.addError(error, path);
   }
 
   /**
@@ -1474,6 +1474,10 @@ export class Executor<
       originalGroupedFieldSet,
       undefined,
     );
+  }
+
+  addError(error: GraphQLError, path: Path | undefined): void {
+    this.collectedErrors.add(error, path);
   }
 
   private isPathAborted(path: Path): boolean {
