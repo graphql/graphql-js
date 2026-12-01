@@ -378,6 +378,9 @@ describe('Execute: Handles inputs', () => {
             },
           ],
         });
+        expect(TestFaultyScalarGraphQLError.message).to.equal(
+          'FaultyScalarErrorMessage',
+        );
       });
     });
 
@@ -631,7 +634,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value at .e: Argument "TestType.fieldWithObjectInput(input:)" has invalid value at .e: FaultyScalarErrorMessage',
+                'Variable "$input" has invalid value at .e: FaultyScalarErrorMessage',
               locations: [{ line: 2, column: 16 }],
               extensions: { code: 'FaultyScalarErrorExtensionCode' },
             },

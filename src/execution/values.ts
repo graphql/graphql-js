@@ -525,11 +525,17 @@ function coerceArgument(
       valueNode,
       argType,
       (error, path) => {
-        // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
-        error.message = `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(
-          path,
-        )}: ${error.message}`;
-        throw error;
+        throw new GraphQLError(
+          // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
+          `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(path)}: ${error.message}`,
+          {
+            nodes: error.nodes,
+            source: error.source,
+            positions: error.positions,
+            path: error.path,
+            originalError: error,
+          },
+        );
       },
       variableValues,
       fragmentVariableValues,
