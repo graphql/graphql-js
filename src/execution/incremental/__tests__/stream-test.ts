@@ -513,6 +513,28 @@ describe('Execute: stream directive', () => {
       },
     ]);
   });
+  it('finishes incremental execution once when the consumer returns after the final payload', async () => {
+    let finishes = 0;
+    const result = await experimentalExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream }'),
+      rootValue: { scalarList: ['item'] },
+      hooks: {
+        asyncWorkFinished() {
+          ++finishes;
+        },
+      },
+    });
+    assert('initialResult' in result);
+    for await (const patch of result.subsequentResults) {
+      if (!patch.hasNext) {
+        break;
+      }
+    }
+    await resolveOnNextTick();
+    expect(finishes).to.equal(1);
+  });
+
   it('closes the producer after an early non-null item fails while the next pull is pending', async () => {
     const pending = promiseWithResolvers<IteratorResult<unknown>>();
     const secondPull = promiseWithResolvers<undefined>();

@@ -463,6 +463,28 @@ describe('Execute: stream directive (legacy)', () => {
       },
     ]);
   });
+  it('finishes incremental execution once when the consumer returns after the final payload', async () => {
+    let finishes = 0;
+    const result = await legacyExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream }'),
+      rootValue: { scalarList: ['item'] },
+      hooks: {
+        asyncWorkFinished() {
+          ++finishes;
+        },
+      },
+    });
+    assert('initialResult' in result);
+    for await (const patch of result.subsequentResults) {
+      if (!patch.hasNext) {
+        break;
+      }
+    }
+    await resolveOnNextTick();
+    expect(finishes).to.equal(1);
+  });
+
   it('Does not execute early if not specified', async () => {
     const document = parse(`
       query {
