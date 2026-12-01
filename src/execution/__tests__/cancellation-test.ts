@@ -7,6 +7,7 @@ import { assert, expect } from 'chai';
 import { expectEqualPromisesOrValues } from '../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 import { expectPromise } from '../../__testUtils__/expectPromise.ts';
+import { expectToThrow } from '../../__testUtils__/expectToThrow.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
@@ -255,6 +256,37 @@ async function expectDeferredResolverStopped(source: string) {
   blocker.resolve('done');
   await finished.promise;
   expect(name.callCount).to.equal(0);
+}
+
+function executeAbortingMutation(foo: string | Promise<string>, reason: Error) {
+  const controller = new AbortController();
+  return execute({
+    schema,
+    document: parse('mutation { foo bar skipped: foo }'),
+    rootValue: {
+      foo,
+      bar() {
+        controller.abort(reason);
+        return 'done';
+      },
+    },
+    abortSignal: controller.signal,
+  });
+}
+
+async function expectCompletedMutationFields(error: unknown, reason: Error) {
+  assert(error instanceof AbortedGraphQLExecutionError);
+  expect(error.cause).to.equal(reason);
+  expectJSON(await error.abortedResult).toDeepEqual({
+    data: { foo: 'saved', bar: 'done', skipped: null },
+    errors: [
+      {
+        message: 'Aborted!',
+        locations: [{ line: 1, column: 20 }],
+        path: ['skipped'],
+      },
+    ],
+  });
 }
 
 async function expectLateListTracked(source: 'field' | 'list item') {
@@ -1400,6 +1432,24 @@ describe('Execute: Cancellation', () => {
     await expectPromise(resultPromise).toRejectWith(
       'This operation was aborted',
     );
+  });
+
+  describe('completed mutation fields on the abort error', () => {
+    it('preserves a synchronous field', async () => {
+      const reason = new Error('cancelled');
+      const error = expectToThrow(() =>
+        executeAbortingMutation('saved', reason),
+      );
+      await expectCompletedMutationFields(error, reason);
+    });
+
+    it('preserves an asynchronous field', async () => {
+      const reason = new Error('cancelled');
+      const error = await expectPromise(
+        executeAbortingMutation(Promise.resolve('saved'), reason),
+      ).toRejectWith(reason.message);
+      await expectCompletedMutationFields(error, reason);
+    });
   });
 
   it('should stop the execution when aborted pre-execute', () => {
