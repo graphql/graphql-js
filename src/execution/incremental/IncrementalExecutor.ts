@@ -825,7 +825,7 @@ export class IncrementalExecutor<
     streamUsage: StreamUsage,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
-  ): boolean {
+  ): void {
     const queue = this.buildStreamItemQueue(
       index,
       path,
@@ -843,7 +843,6 @@ export class IncrementalExecutor<
     };
 
     this.getOrCreateIncrementalWork().streams.push(itemStream);
-    return true;
   }
 
   buildStreamItemQueue(
