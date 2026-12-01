@@ -34,12 +34,18 @@ export class AsyncWorkTracker {
 
   // A callback can cancel execution before it finishes registering its promises.
   run<T>(fn: () => T): T {
-    ++this.pendingAsyncWorkCount;
+    const release = this.retain();
     try {
       return fn();
     } finally {
-      this.release();
+      release();
     }
+  }
+
+  // Keep the tracker pending until the returned callback is called once.
+  retain(): () => void {
+    ++this.pendingAsyncWorkCount;
+    return this.release;
   }
 
   wait(): Promise<void> | void {

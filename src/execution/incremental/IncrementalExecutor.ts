@@ -876,6 +876,9 @@ export class IncrementalExecutor<
             }
           }
         });
+        // Stopping a stream before its first pull can still start async cleanup.
+        const release = asyncWorkTracker.retain();
+        onStop(release);
         await (enableEarlyExecution ? Promise.resolve() : started);
         const producer = produce();
         asyncWorkTracker.add(producer);
