@@ -772,6 +772,9 @@ export class IncrementalExecutor<
     newDeliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>;
   } {
     const newDeliveryGroups: Array<DeliveryGroup> = [];
+    if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
+      return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
+    }
     const newDeliveryGroupMap = new Map(deliveryGroupMap);
 
     // For each new deferUsage object:
