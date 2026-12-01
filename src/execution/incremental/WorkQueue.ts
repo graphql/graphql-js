@@ -1,5 +1,4 @@
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
-import { invariant } from '../../jsutils/invariant.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 
@@ -381,39 +380,6 @@ export function createWorkQueue<
     return nonEmptyNewGroups;
   }
 
-  function startNewWork(
-    newGroups: ReadonlyArray<G>,
-    newStreams: ReadonlyArray<S>,
-  ): ReadonlyArray<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> {
-    const groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> =
-      [];
-    // Completing a released group can append more groups and streams to start.
-    const groupsToStart = [...newGroups];
-    const streamsToStart = [...newStreams];
-    for (const group of groupsToStart) {
-      rootGroups.add(group);
-      startCallbacks.push(() => startGroup(group));
-      const groupNode = groupNodes.get(group);
-      if (groupNode) {
-        maybeFinishGroup(
-          group,
-          groupNode,
-          groupEvents,
-          groupsToStart,
-          streamsToStart,
-        );
-      }
-    }
-    for (const stream of streamsToStart) {
-      rootStreams.add(stream);
-      startCallbacks.push(() => {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        startStream(stream);
-      });
-    }
-    return groupEvents;
-  }
-
   function startGroup(group: G): void {
     const groupNode = groupNodes.get(group);
     if (groupNode) {
@@ -541,7 +507,31 @@ export function createWorkQueue<
       }
     }
 
-    return [...groupEvents, ...startNewWork(newGroups, newStreams)];
+    // A released group can already be complete and release more work.
+    for (const group of newGroups) {
+      registerGroup(group);
+      const groupNode = groupNodes.get(group);
+      if (groupNode) {
+        maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams);
+      }
+    }
+    for (const stream of newStreams) {
+      registerStream(stream);
+    }
+    return groupEvents;
+  }
+
+  function registerGroup(group: G): void {
+    rootGroups.add(group);
+    startCallbacks.push(() => startGroup(group));
+  }
+
+  function registerStream(stream: S): void {
+    rootStreams.add(stream);
+    startCallbacks.push(() => {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      startStream(stream);
+    });
   }
 
   function taskFailure(
@@ -575,14 +565,14 @@ export function createWorkQueue<
       if (!work) {
         continue;
       }
-      const nonEmptyNewGroups = pruneEmptyGroups(addGroupsAndTasks(work));
-      const itemNewStreams = work.streams ?? [];
-      const groupEvents = startNewWork(nonEmptyNewGroups, itemNewStreams);
-      // These groups are newly introduced, so their task outcomes have not yet
-      // been processed. Even synchronous task results are queued as graph events.
-      invariant(groupEvents.length === 0);
-      newGroups.push(...nonEmptyNewGroups);
-      newStreams.push(...itemNewStreams);
+      for (const group of pruneEmptyGroups(addGroupsAndTasks(work))) {
+        registerGroup(group);
+        newGroups.push(group);
+      }
+      for (const childStream of work.streams ?? []) {
+        registerStream(childStream);
+        newStreams.push(childStream);
+      }
     }
     const streamValuesEvent: StreamValuesEvent<I, G, S> = {
       kind: 'STREAM_VALUES',
