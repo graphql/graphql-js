@@ -1,4 +1,5 @@
 import { invariant } from '../jsutils/invariant.ts';
+import { memoize2 } from '../jsutils/memoize2.ts';
 
 import { OperationTypeNode } from '../language/ast.ts';
 
@@ -22,7 +23,9 @@ export interface StreamUsage {
  *
  * @internal
  */
-export function getStreamUsage(
+export const getStreamUsage: typeof readStreamUsage = memoize2(readStreamUsage);
+
+function readStreamUsage(
   validatedExecutionArgs: ValidatedExecutionArgs,
   fieldDetailsList: FieldDetailsList,
 ): StreamUsage | undefined {
