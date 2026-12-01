@@ -451,6 +451,40 @@ describe('Execute: Cancellation', () => {
     expect(id.callCount).to.equal(0);
   });
 
+  it('skips remaining sibling resolvers after a field cancels execution', () => {
+    const controller = new AbortController();
+    const root = {
+      aborter() {
+        controller.abort();
+        return 'done';
+      },
+      blocker: () => 'unexpected',
+    };
+    let caught: unknown;
+    try {
+      execute({
+        schema,
+        document: parse('{ aborter blocker unknownField }'),
+        rootValue: root,
+        abortSignal: controller.signal,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    assert(caught instanceof AbortedGraphQLExecutionError);
+    expectJSON(caught.abortedResult).toDeepEqual({
+      data: { aborter: 'done', blocker: null },
+      errors: [
+        {
+          message: 'Aborted!',
+          locations: [{ line: 1, column: 11 }],
+          path: ['blocker'],
+        },
+      ],
+    });
+  });
+
   it('detaches the external abort listener while a resolver is still pending', async () => {
     const controller = new AbortController();
     const pending = promiseWithResolvers<string>();
@@ -1435,6 +1469,30 @@ describe('Execute: Cancellation', () => {
     expect(await result[Symbol.asyncIterator]().next()).to.deep.equal({
       value: undefined,
       done: true,
+    });
+  });
+
+  it('skips the subscription source resolver when setup starts after abort', () => {
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled before setup'));
+    const result = subscribe({
+      schema,
+      document: parse('subscription { foo }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        foo() {
+          throw new Error('unexpected resolver call');
+        },
+      },
+    });
+    expectJSON(result).toDeepEqual({
+      errors: [
+        {
+          message: 'cancelled before setup',
+          locations: [{ line: 1, column: 16 }],
+          path: ['foo'],
+        },
+      ],
     });
   });
 

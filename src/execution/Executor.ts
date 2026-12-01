@@ -545,6 +545,10 @@ export class Executor<
     try {
       for (const [responseName, fieldDetailsList] of groupedFieldSet) {
         const fieldPath = addPath(path, responseName, parentType.name);
+        if (this.aborted) {
+          this.skipField(parentType, fieldDetailsList, fieldPath, results);
+          continue;
+        }
         const result = this.executeField(
           parentType,
           sourceValue,
@@ -590,6 +594,23 @@ export class Executor<
       }
       return results;
     });
+  }
+
+  skipField(
+    parentType: GraphQLObjectType,
+    fieldDetailsList: FieldDetailsList,
+    path: Path,
+    results: ObjMap<unknown>,
+  ): void {
+    const fieldDef = this.validatedExecutionArgs.schema.getField(
+      parentType,
+      fieldDetailsList[0].node.name.value,
+    );
+    if (fieldDef) {
+      const error = new Error('Aborted!');
+      this.handleFieldError(error, fieldDef.type, fieldDetailsList, path);
+      results[path.key] = null;
+    }
   }
 
   /**
