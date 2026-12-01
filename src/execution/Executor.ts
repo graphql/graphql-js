@@ -69,6 +69,7 @@ import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { StreamUsage } from './getStreamUsage.ts';
 import { getStreamUsage as _getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
+import type { ListIterator } from './ListIterator.ts';
 import { ResolverAbortController } from './ResolverAbortController.ts';
 import { getArgumentValues } from './values.ts';
 
@@ -991,9 +992,7 @@ export class Executor<
   handleStream(
     _index: number,
     _path: Path,
-    _iterator:
-      | { handle: Iterator<unknown>; isAsync?: never }
-      | { handle: AsyncIterator<unknown>; isAsync: true },
+    _iterator: ListIterator,
     _streamUsage: StreamUsage,
     _info: GraphQLResolveInfo,
     _itemType: GraphQLOutputType,

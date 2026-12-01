@@ -38,6 +38,7 @@ import type { ValidatedExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import { Executor } from '../Executor.ts';
 import type { StreamUsage } from '../getStreamUsage.ts';
+import type { ListIterator } from '../ListIterator.ts';
 
 import type { DeferUsageSet, ExecutionPlan } from './buildExecutionPlan.ts';
 import { buildExecutionPlan } from './buildExecutionPlan.ts';
@@ -795,22 +796,18 @@ export class IncrementalExecutor<
   override handleStream(
     index: number,
     path: Path,
-    iterator:
-      | { handle: Iterator<unknown>; isAsync?: never }
-      | { handle: AsyncIterator<unknown>; isAsync: true },
+    iterator: ListIterator,
     streamUsage: StreamUsage,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
   ): boolean {
-    const { handle, isAsync } = iterator;
     const queue = this.buildStreamItemQueue(
       index,
       path,
-      handle,
+      iterator,
       streamUsage.fieldDetailsList,
       info,
       itemType,
-      isAsync,
     );
 
     const itemStream: ItemStream = {
@@ -827,11 +824,10 @@ export class IncrementalExecutor<
   buildStreamItemQueue(
     initialIndex: number,
     streamPath: Path,
-    iterator: Iterator<unknown> | AsyncIterator<unknown>,
+    iterator: ListIterator,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
-    isAsync: boolean | undefined,
   ): Queue<StreamItemResult> {
     const createSubExecutor = this.getCreateSubExecutor();
     const { enableEarlyExecution } = this.validatedExecutionArgs;
@@ -848,11 +844,13 @@ export class IncrementalExecutor<
             for (const abortStreamItem of abortStreamItems) {
               abortStreamItem(reason);
             }
-            if (isAsync) {
-              sharedExecutionContext.asyncWorkTracker.closeIterator(iterator);
+            if (iterator.isAsync) {
+              sharedExecutionContext.asyncWorkTracker.closeIterator(
+                iterator.handle,
+              );
             } else {
               sharedExecutionContext.asyncWorkTracker.collectIteratorPromises(
-                iterator as Iterator<unknown>,
+                iterator.handle,
               );
             }
           }
@@ -865,14 +863,14 @@ export class IncrementalExecutor<
         while (true) {
           let iteration;
           try {
-            if (isAsync) {
+            if (iterator.isAsync) {
               // eslint-disable-next-line no-await-in-loop
-              iteration = await iterator.next();
+              iteration = await iterator.handle.next();
               if (stopRequested) {
                 return;
               }
             } else {
-              iteration = (iterator as Iterator<unknown>).next();
+              iteration = iterator.handle.next();
             }
           } catch (rawError) {
             throw locatedError(
