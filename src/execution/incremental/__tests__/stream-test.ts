@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { assert, expect } from 'chai';
 
@@ -300,6 +301,46 @@ describe('Execute: stream directive', () => {
       },
     });
   });
+  it('preserves the stream directive error if acquiring the unused iterator throws', async () => {
+    const document = parse('{ scalarList @stream(initialCount: -1) }');
+    const result = await complete(document, {
+      scalarList: {
+        [Symbol.iterator]() {
+          throw new Error('cannot open iterator');
+        },
+      },
+    });
+    expectJSON(result).toDeepEqual({
+      data: { scalarList: null },
+      errors: [
+        {
+          message: 'initialCount must be a positive integer',
+          locations: [{ line: 1, column: 3 }],
+          path: ['scalarList'],
+        },
+      ],
+    });
+  });
+
+  it('observes stored items when stream setup fails', async () => {
+    const item = Promise.reject(new Error('discarded item'));
+    const result = await complete(
+      parse('{ scalarList @stream(initialCount: -1) }'),
+      { scalarList: [item] },
+    );
+    expectJSON(result).toDeepEqual({
+      data: { scalarList: null },
+      errors: [
+        {
+          message: 'initialCount must be a positive integer',
+          locations: [{ line: 1, column: 3 }],
+          path: ['scalarList'],
+        },
+      ],
+    });
+    await setImmediate();
+  });
+
   it('Returns label from stream directive', async () => {
     const document = parse(
       '{ scalarList @stream(initialCount: 1, label: "scalar-stream") }',
@@ -1024,6 +1065,21 @@ describe('Execute: stream directive', () => {
         friendList: null,
       },
     });
+  });
+
+  it('closes an unused async source when stream setup fails', async () => {
+    const source = values();
+    const next = spyOnMethod(source, 'next');
+    const returned = spyOnMethod(source, 'return');
+    await complete(parse('{ friendList @stream(initialCount: -1) { name } }'), {
+      friendList: source,
+    });
+    expect(next.callCount).to.equal(0);
+    expect(returned.callCount).to.equal(1);
+
+    async function* values() {
+      yield await Promise.resolve(friends[0]);
+    }
   });
   it('Does not execute early if not specified, when streaming from an async iterable', async () => {
     const document = parse(`
