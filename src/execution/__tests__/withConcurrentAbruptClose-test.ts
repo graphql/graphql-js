@@ -3,8 +3,11 @@ import { describe, it } from 'node:test';
 import { expect } from 'chai';
 
 import { expectPromise } from '../../__testUtils__/expectPromise.ts';
+import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 import { withAsyncUsing } from '../../__testUtils__/withAsyncUsing.ts';
+
+import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 
@@ -192,6 +195,48 @@ describe('withConcurrentAbruptClose', () => {
 
     expect(cleanupSpy.callCount).to.equal(1);
     expect(returnSpy.callCount).to.equal(1);
+  });
+
+  it('waits for the same cleanup on overlapping close requests', async () => {
+    const cleanup = promiseWithResolvers<undefined>();
+    const iterator = source();
+    const returned = spyOnMethod(iterator, 'return');
+    const wrapper = withConcurrentAbruptClose(iterator, () => cleanup.promise);
+    const first = wrapper.return();
+    const second = wrapper.return();
+
+    // Give both return calls a chance to reach the source.
+    await resolveOnNextTick();
+    expect(returned.callCount).to.equal(0);
+    cleanup.resolve(undefined);
+    await Promise.all([first, second]);
+    expect(returned.callCount).to.equal(2);
+
+    async function* source() {
+      yield 1;
+    }
+  });
+
+  it('forwards the original return before a throw triggered by cleanup', async () => {
+    const reason = new Error('consumer disconnected');
+    let secondClose: Promise<unknown> | undefined;
+    const iterator = withConcurrentAbruptClose(source(), () => {
+      secondClose = iterator.throw(reason);
+    });
+    expect(await iterator.next()).to.deep.equal({ done: false, value: 1 });
+
+    const firstClose = iterator.return();
+    const thrown = expectPromise(secondClose).toRejectWith(reason.message);
+    expect(await firstClose).to.deep.equal({ done: true, value: undefined });
+    await thrown;
+
+    async function* source() {
+      try {
+        yield 1;
+      } catch {
+        yield 2;
+      }
+    }
   });
 
   it('calls the abrupt-close function at most once before completion is observed', async () => {

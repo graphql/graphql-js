@@ -1,6 +1,7 @@
 import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
+import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 
 /* node:coverage ignore next 2 */
 const asyncDispose: typeof Symbol.asyncDispose =
@@ -25,14 +26,18 @@ export function withConcurrentAbruptClose<T>(
   beforeThrow: (error?: unknown) => PromiseOrValue<void> = beforeReturn,
 ): AsyncGenerator<T, void, void> {
   let completed = false;
-  let abruptCloseRequested = false;
+  let cleanup: Promise<void> | undefined;
 
   const runAbruptCloseFn = (fn: () => PromiseOrValue<void>) => {
-    if (completed || abruptCloseRequested) {
-      return;
+    if (completed || cleanup) {
+      return cleanup;
     }
-    abruptCloseRequested = true;
-    return ignoreErrors(fn);
+    const { promise, resolve } = promiseWithResolvers<unknown>();
+    // The first caller awaits promise. A reentrant close waits one reaction
+    // longer so it reaches the generator second.
+    cleanup = promise.then(() => undefined);
+    resolve(ignoreErrors(fn));
+    return promise;
   };
 
   return {
