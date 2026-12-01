@@ -31,15 +31,18 @@ export function getStreamUsage(
   if (directives === undefined || directives.length === 0) {
     return;
   }
-  return getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList);
+  return (
+    getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList) ?? undefined
+  );
 }
 
+// memoize2 uses undefined for a cache miss.
 const getCachedStreamUsage = memoize2(readStreamUsage);
 
 function readStreamUsage(
   validatedExecutionArgs: ValidatedExecutionArgs,
   fieldDetailsList: FieldDetailsList,
-): StreamUsage | undefined {
+): StreamUsage | null {
   const { operation, variableValues } = validatedExecutionArgs;
   // validation only allows equivalent streams on multiple fields, so it is
   // safe to only check the first fieldNode for the stream directive
@@ -50,12 +53,8 @@ function readStreamUsage(
     fieldDetailsList[0].fragmentVariableValues,
   );
 
-  if (!stream) {
-    return;
-  }
-
-  if (stream.if === false) {
-    return;
+  if (!stream || stream.if === false) {
+    return null;
   }
 
   invariant(
