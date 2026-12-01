@@ -615,6 +615,18 @@ describe('Queue', () => {
     });
   });
 
+  it('finishes when a reducer takes the last item without reading past it', async () => {
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1);
+      push(2);
+      stop();
+    });
+    const sub = queue.subscribe((batch) => batch.next().value);
+    expect(await sub.next()).to.deep.equal({ done: false, value: 1 });
+    expect(await sub.next()).to.deep.equal({ done: false, value: 2 });
+    expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
+  });
+
   it('exposes capacity controllers for fine-grained backpressure', async () => {
     let push!: (item: number) => PromiseOrValue<void>;
     const queue = new Queue<number>(({ push: savedPush }) => {

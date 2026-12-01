@@ -1,5 +1,4 @@
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
-import { invariant } from '../../jsutils/invariant.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
@@ -377,12 +376,9 @@ export class Queue<T> {
     if (!this._batchRequests.size) {
       return;
     }
-    const headEntry = this._entries[0];
+    const headEntry = this._peekItem();
     const requests = this._batchRequests;
     if (headEntry !== undefined) {
-      // stop sentinel always follows other work
-      invariant(headEntry.kind !== 'stop');
-
       const settled = headEntry.settled;
       if (settled !== undefined) {
         if (settled.status === 'fulfilled') {
@@ -404,22 +400,23 @@ export class Queue<T> {
 
   private *_drainBatch(): Generator<T> {
     while (true) {
-      const entry = this._entries[0];
-      if (entry === undefined) {
-        return;
-      }
-      if (entry.kind === 'stop') {
-        this._isStopped = true;
-        this._entries.shift();
-        return;
-      }
-      const settled = entry.settled;
-      if (settled === undefined || settled.status === 'rejected') {
+      const settled = this._peekItem()?.settled;
+      if (settled?.status !== 'fulfilled') {
         return;
       }
       this._entries.shift();
       this._release();
       yield settled.value;
     }
+  }
+
+  private _peekItem(): ItemEntry<T> | undefined {
+    const entry = this._entries[0];
+    if (entry?.kind === 'stop') {
+      this._entries.shift();
+      this._isStopped = true;
+      return;
+    }
+    return entry;
   }
 }
