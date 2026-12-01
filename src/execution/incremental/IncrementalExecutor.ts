@@ -861,13 +861,13 @@ export class IncrementalExecutor<
       async ({ push, stop, onStop, started }) => {
         const activeItems = new Set<IncrementalExecutor<TExperimental>>();
         let currentItem: IncrementalExecutor<TExperimental> | undefined;
-        let finishedNormally = false;
+        let sourceExhausted = false;
         let stopRequested = false;
 
         onStop((reason) => {
           stopRequested = true;
           currentItem?.abort(reason);
-          if (!finishedNormally) {
+          if (!sourceExhausted) {
             for (const executor of activeItems) {
               executor.abort(reason);
             }
@@ -916,7 +916,7 @@ export class IncrementalExecutor<
               return;
             }
             if (iteration.done) {
-              finishedNormally = true;
+              sourceExhausted = true;
               ignoreRejection(stop());
               return;
             }
