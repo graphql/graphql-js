@@ -211,6 +211,33 @@ describe('Execute: Cancellation', () => {
       ));
   });
 
+  it('skips remaining deferred groups after a resolver cancels execution', async () => {
+    const controller = new AbortController();
+    const blocker = promiseWithResolvers<string>();
+    const todo = {
+      author() {
+        controller.abort();
+        return null;
+      },
+      id: () => '1',
+    };
+    const id = spyOnMethod(todo, 'id');
+    const result = experimentalExecuteIncrementally({
+      schema,
+      document: parse(`{
+        blocker
+        ... @defer { todo { author { name } } }
+        ... @defer { todo { id } }
+      }`),
+      rootValue: { todo, blocker: blocker.promise },
+      enableEarlyExecution: true,
+      abortSignal: controller.signal,
+    });
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    blocker.resolve('done');
+    expect(id.callCount).to.equal(0);
+  });
+
   it('detaches the external abort listener while a resolver is still pending', async () => {
     const controller = new AbortController();
     const pending = promiseWithResolvers<string>();
