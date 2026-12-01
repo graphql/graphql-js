@@ -1,3 +1,4 @@
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { invariant } from '../../jsutils/invariant.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -630,22 +631,27 @@ export function createWorkQueue<
     groupNode: GroupNode<T, I, G, S>,
     error: unknown,
   ): GroupFailureEvent<G> {
-    removeGroup(group, groupNode);
+    removeGroup(group, groupNode, error);
     return { kind: 'GROUP_FAILURE', group, error };
   }
 
-  function removeGroup(group: G, groupNode: GroupNode<T, I, G, S>): void {
+  function removeGroup(
+    group: G,
+    groupNode: GroupNode<T, I, G, S>,
+    reason: unknown,
+  ): void {
     rootGroups.delete(group);
     groupNodes.delete(group);
     for (const task of groupNode.tasks) {
       if (task.groups.every((taskGroup) => !groupNodes.has(taskGroup))) {
+        cancelTask(task, reason, ignoreRejection);
         removeTask(task);
       }
     }
     for (const childGroup of groupNode.childGroups) {
       const childGroupState = groupNodes.get(childGroup);
       if (childGroupState) {
-        removeGroup(childGroup, childGroupState);
+        removeGroup(childGroup, childGroupState, reason);
       }
     }
   }
