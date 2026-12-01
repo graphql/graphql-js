@@ -3,6 +3,8 @@ import { isPromiseLike } from '../jsutils/isPromise.ts';
 import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 
+import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
+
 /** @internal */
 export class AsyncWorkTracker {
   pendingAsyncWorkCount = 0;
@@ -65,6 +67,10 @@ export class AsyncWorkTracker {
     } catch {
       // Previously yielded promises are already tracked.
     }
+  }
+
+  closeIterator(iterator: Iterator<unknown> | AsyncIterator<unknown>): void {
+    this.add(returnIteratorCatchingErrors(iterator));
   }
 
   release = (): void => {
