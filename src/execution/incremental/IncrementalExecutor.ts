@@ -457,12 +457,18 @@ export class IncrementalExecutor<
       return super.buildResponse(data);
     }
 
-    const errors = this.collectedErrors.errors;
     invariant(data !== null);
+    return this.buildIncrementalResponse(data, work);
+  }
+
+  buildIncrementalResponse(
+    data: ObjMap<unknown>,
+    work: IncrementalWork,
+  ): TExperimental {
     const incrementalPublisher = new IncrementalPublisher();
     return incrementalPublisher.buildResponse(
       data,
-      errors,
+      this.collectedErrors.errors,
       work,
       this.validatedExecutionArgs.externalAbortSignal,
       this.getFinishSharedExecution(),

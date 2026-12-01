@@ -1,7 +1,6 @@
 /** @category Legacy Incremental Execution */
 
 import { AccumulatorMap } from '../../jsutils/AccumulatorMap.ts';
-import { invariant } from '../../jsutils/invariant.ts';
 import { isSameSet } from '../../jsutils/isSameSet.ts';
 import { memoize1 } from '../../jsutils/memoize1.ts';
 import { memoize2 } from '../../jsutils/memoize2.ts';
@@ -23,6 +22,7 @@ import type {
   DeferUsageSet,
   ExecutionPlan,
 } from '../incremental/buildExecutionPlan.ts';
+import type { IncrementalWork } from '../incremental/IncrementalExecutor.ts';
 import { IncrementalExecutor } from '../incremental/IncrementalExecutor.ts';
 
 import { BranchingIncrementalPublisher } from './BranchingIncrementalPublisher.ts';
@@ -299,21 +299,14 @@ export class BranchingIncrementalExecutor extends IncrementalExecutor<LegacyExpe
       );
   }
 
-  override buildResponse(
-    data: ObjMap<unknown> | null,
-  ): ExecutionResult | LegacyExperimentalIncrementalExecutionResults {
-    const work = this.getIncrementalWork();
-    const { tasks, streams } = work;
-    if (tasks?.length === 0 && streams?.length === 0) {
-      return super.buildResponse(data);
-    }
-
-    const errors = this.collectedErrors.errors;
-    invariant(data !== null);
+  override buildIncrementalResponse(
+    data: ObjMap<unknown>,
+    work: IncrementalWork,
+  ): LegacyExperimentalIncrementalExecutionResults {
     const incrementalPublisher = new BranchingIncrementalPublisher();
     return incrementalPublisher.buildResponse(
       data,
-      errors,
+      this.collectedErrors.errors,
       work,
       this.validatedExecutionArgs.externalAbortSignal,
       this.getFinishSharedExecution(),
