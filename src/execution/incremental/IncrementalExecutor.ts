@@ -1,6 +1,7 @@
 /** @category Incremental Execution */
 
 /* eslint-disable max-params */
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { invariant } from '../../jsutils/invariant.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import { memoize1 } from '../../jsutils/memoize1.ts';
@@ -889,12 +890,7 @@ export class IncrementalExecutor<
 
           if (iteration.done) {
             finishedNormally = true;
-            const stopped = stop();
-            /* node:coverage disable */
-            if (isPromise(stopped)) {
-              stopped.catch(() => undefined);
-            }
-            /* node:coverage enable */
+            ignoreRejection(stop());
             return;
           }
 
