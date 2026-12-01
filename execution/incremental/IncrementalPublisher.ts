@@ -1,3 +1,4 @@
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { memoize1 } from '../../jsutils/memoize1.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import type { Path } from '../../jsutils/Path.ts';
@@ -54,9 +55,7 @@ export class IncrementalPublisher {
       ItemStream
     >(work);
     function abort(): void {
-      subsequentResults.throw(abortSignal?.reason).catch(() => {
-        // Ignore errors
-      });
+      ignoreRejection(subsequentResults.throw(abortSignal?.reason));
     }
     if (abortSignal) {
       abortSignal.addEventListener('abort', abort);

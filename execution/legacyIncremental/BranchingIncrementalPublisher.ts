@@ -1,3 +1,4 @@
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import { addPath, pathToArray } from '../../jsutils/Path.ts';
 import { ensureGraphQLError } from '../../error/ensureGraphQLError.ts';
@@ -48,9 +49,7 @@ export class BranchingIncrementalPublisher {
       this._indices.set(stream, stream.initialCount);
     }
     function abort(): void {
-      subsequentResults.throw(abortSignal?.reason).catch(() => {
-        // Ignore errors
-      });
+      ignoreRejection(subsequentResults.throw(abortSignal?.reason));
     }
     if (abortSignal) {
       abortSignal.addEventListener('abort', abort);

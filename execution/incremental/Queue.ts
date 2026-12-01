@@ -1,3 +1,4 @@
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { invariant } from '../../jsutils/invariant.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -113,11 +114,7 @@ export class Queue<T> {
         result.then(undefined, this._stop.bind(this));
       }
     } catch (error) {
-      const stopped = this._stop(error);
-      if (isPromise(stopped)) {
-        /* node:coverage ignore next */
-        stopped.catch(() => undefined);
-      }
+      ignoreRejection(this._stop(error));
     }
   }
   subscribe<U>(
@@ -339,10 +336,7 @@ export class Queue<T> {
       this._entries.push({ kind: 'stop' });
       this._deliverBatchIfReady();
     });
-    if (isPromise(stopCompletion)) {
-      /* node:coverage ignore next */
-      stopCompletion.catch(() => undefined);
-    }
+    ignoreRejection(stopCompletion);
     return stopCompletion;
   }
   private _deliverBatchIfReady(): void {

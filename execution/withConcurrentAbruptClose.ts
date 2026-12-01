@@ -1,3 +1,4 @@
+import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 /* node:coverage ignore next 2 */
@@ -36,13 +37,13 @@ export function withConcurrentAbruptClose<T>(
     },
     next() {
       const result = generator.next();
-      result
-        .then((iteration) => {
+      ignoreRejection(
+        result.then((iteration) => {
           if (iteration.done) {
             completed = true;
           }
-        })
-        .catch(() => undefined);
+        }),
+      );
       return result;
     },
     async return() {
