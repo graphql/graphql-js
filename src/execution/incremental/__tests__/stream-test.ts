@@ -26,6 +26,7 @@ import { GraphQLSchema } from '../../../type/schema.ts';
 import { buildSchema } from '../../../utilities/buildASTSchema.ts';
 
 import { experimentalExecuteIncrementally } from '../../execute.ts';
+import type { ExecutionHooks } from '../../ExecutionArgs.ts';
 
 import type {
   InitialIncrementalExecutionResult,
@@ -199,7 +200,7 @@ async function completeAsync(
   return Promise.all(promises);
 }
 
-async function cancelStreamDuringPull() {
+async function cancelStreamDuringPull(hooks: ExecutionHooks = {}) {
   const started = promiseWithResolvers<undefined>();
   const pending = promiseWithResolvers<IteratorResult<unknown>>();
   const result = await experimentalExecuteIncrementally({
@@ -218,6 +219,7 @@ async function cancelStreamDuringPull() {
       },
     },
     enableEarlyExecution: true,
+    hooks,
   });
   assert('initialResult' in result);
   await started.promise;
@@ -673,6 +675,22 @@ describe('Execute: stream directive', () => {
     });
     expect(returned.callCount).to.equal(1);
     pending.resolve({ done: true, value: undefined });
+  });
+
+  it('waits for an outstanding stream pull and the item it yields after cancellation', async () => {
+    const finished = promiseWithResolvers<undefined>();
+    const onFinished = spyOnMethod(finished, 'resolve');
+    const pending = await cancelStreamDuringPull({
+      asyncWorkFinished: () => finished.resolve(undefined),
+    });
+    await setImmediate();
+    expect(onFinished.callCount).to.equal(0);
+    const item = promiseWithResolvers<string>();
+    pending.resolve({ done: false, value: item.promise });
+    await setImmediate();
+    expect(onFinished.callCount).to.equal(0);
+    item.resolve('late');
+    await finished.promise;
   });
 
   it('observes an item yielded after stream cancellation', async () => {

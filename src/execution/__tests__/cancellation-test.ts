@@ -1422,6 +1422,26 @@ describe('Execute: Cancellation', () => {
     );
   });
 
+  it('waits for an outstanding list pull after cancellation', async () => {
+    const controller = new AbortController();
+    const pending = promiseWithResolvers<IteratorResult<string>>();
+    const finished = promiseWithResolvers<undefined>();
+    const onFinished = spyOnMethod(finished, 'resolve');
+    const result = execute({
+      schema,
+      document: parse('{ todo { items } }'),
+      rootValue: { todo: { items: asyncList(() => pending.promise) } },
+      abortSignal: controller.signal,
+      hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+    });
+    controller.abort();
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    await setImmediate();
+    expect(onFinished.callCount).to.equal(0);
+    pending.resolve({ done: true, value: undefined });
+    await finished.promise;
+  });
+
   it('closes a pending async list and observes its late item after a sibling fails', () =>
     expectPendingListCleanup('sibling failure'));
 
