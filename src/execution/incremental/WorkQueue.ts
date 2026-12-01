@@ -38,7 +38,7 @@ export interface Work<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
   streams?: ReadonlyArray<S>;
 }
 
-interface NewWork<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
+interface NewWork<G, S> {
   newGroups: ReadonlyArray<G>;
   newStreams: ReadonlyArray<S>;
 }
@@ -110,22 +110,12 @@ interface StreamItemsEvent<
   items: Generator<StreamItem<T, I, G, S>>;
 }
 
-interface StreamSuccessEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+interface StreamSuccessEvent<S> {
   kind: 'STREAM_SUCCESS';
   stream: S;
 }
 
-interface StreamFailureEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+interface StreamFailureEvent<S> {
   kind: 'STREAM_FAILURE';
   stream: S;
   error: unknown;
@@ -135,42 +125,27 @@ type GraphEvent<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> =
   | TaskSuccessGraphEvent<T, I, G, S>
   | TaskFailureGraphEvent<T, I, G, S>
   | StreamItemsEvent<T, I, G, S>
-  | StreamSuccessEvent<T, I, G, S>
-  | StreamFailureEvent<T, I, G, S>;
+  | StreamSuccessEvent<S>
+  | StreamFailureEvent<S>;
 
-interface GroupValuesEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+interface GroupValuesEvent<T, G> {
   kind: 'GROUP_VALUES';
   group: G;
   values: ReadonlyArray<T>;
 }
 
-interface GroupSuccessEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> extends NewWork<T, I, G, S> {
+interface GroupSuccessEvent<G, S> extends NewWork<G, S> {
   kind: 'GROUP_SUCCESS';
   group: G;
 }
 
-interface GroupFailureEvent<G extends Group<G>> {
+interface GroupFailureEvent<G> {
   kind: 'GROUP_FAILURE';
   group: G;
   error: unknown;
 }
 
-interface StreamValuesEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> extends NewWork<T, I, G, S> {
+interface StreamValuesEvent<I, G, S> extends NewWork<G, S> {
   kind: 'STREAM_VALUES';
   stream: S;
   values: ReadonlyArray<I>;
@@ -187,12 +162,12 @@ export type WorkQueueEvent<
   G extends Group<G>,
   S extends Stream<T, I, G, S>,
 > =
-  | GroupValuesEvent<T, I, G, S>
-  | GroupSuccessEvent<T, I, G, S>
+  | GroupValuesEvent<T, G>
+  | GroupSuccessEvent<G, S>
   | GroupFailureEvent<G>
-  | StreamValuesEvent<T, I, G, S>
-  | StreamSuccessEvent<T, I, G, S>
-  | StreamFailureEvent<T, I, G, S>
+  | StreamValuesEvent<I, G, S>
+  | StreamSuccessEvent<S>
+  | StreamFailureEvent<S>
   | WorkQueueTerminationEvent;
 
 interface GroupNode<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
@@ -321,7 +296,7 @@ export function createWorkQueue<
   function maybeIntegrateWork(
     work: Work<T, I, G, S> | undefined,
     parentTask?: Task<T, I, G, S>,
-  ): NewWork<T, I, G, S> {
+  ): NewWork<G, S> {
     if (!work) {
       return { newGroups: [], newStreams: [] };
     }
@@ -435,12 +410,9 @@ export function createWorkQueue<
   function startNewWork(
     newGroups: ReadonlyArray<G>,
     newStreams: ReadonlyArray<S>,
-  ): ReadonlyArray<
-    GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-  > {
-    const groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    > = [];
+  ): ReadonlyArray<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> {
+    const groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> =
+      [];
     // Completing a released group can append more groups and streams to start.
     const groupsToStart = [...newGroups];
     const streamsToStart = [...newStreams];
@@ -578,9 +550,7 @@ export function createWorkQueue<
 
   function taskSuccess(
     graphEvent: TaskSuccessGraphEvent<T, I, G, S>,
-  ): ReadonlyArray<
-    GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-  > {
+  ): ReadonlyArray<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> {
     const { task, result } = graphEvent;
     const { value, work } = result;
     const taskNode = taskNodes.get(task);
@@ -590,9 +560,8 @@ export function createWorkQueue<
     taskNode.value = value;
     maybeIntegrateWork(work, task);
 
-    const groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    > = [];
+    const groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> =
+      [];
     const newGroups: Array<G> = [];
     const newStreams: Array<S> = [];
     for (const group of task.groups) {
@@ -609,9 +578,7 @@ export function createWorkQueue<
   function maybeFinishGroup(
     group: G,
     groupNode: GroupNode<T, I, G, S>,
-    groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    >,
+    groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>>,
     newGroups: Array<G>,
     newStreams: Array<S>,
   ): void {
@@ -654,8 +621,8 @@ export function createWorkQueue<
   function streamItems(
     graphEvent: StreamItemsEvent<T, I, G, S>,
   ):
-    | [StreamValuesEvent<T, I, G, S>]
-    | [StreamValuesEvent<T, I, G, S>, StreamSuccessEvent<T, I, G, S>] {
+    | [StreamValuesEvent<I, G, S>]
+    | [StreamValuesEvent<I, G, S>, StreamSuccessEvent<S>] {
     const { stream, items } = graphEvent;
     const values: Array<I> = [];
     const newGroups: Array<G> = [];
@@ -675,7 +642,7 @@ export function createWorkQueue<
       newGroups.push(...nonEmptyNewGroups);
       newStreams.push(...itemNewStreams);
     }
-    const streamValuesEvent: StreamValuesEvent<T, I, G, S> = {
+    const streamValuesEvent: StreamValuesEvent<I, G, S> = {
       kind: 'STREAM_VALUES',
       stream,
       values,
@@ -695,8 +662,8 @@ export function createWorkQueue<
     group: G,
     groupNode: GroupNode<T, I, G, S>,
   ): {
-    groupValuesEvent: GroupValuesEvent<T, I, G, S> | undefined;
-    groupSuccessEvent: GroupSuccessEvent<T, I, G, S>;
+    groupValuesEvent: GroupValuesEvent<T, G> | undefined;
+    groupSuccessEvent: GroupSuccessEvent<G, S>;
     newGroups: ReadonlyArray<G>;
     newStreams: ReadonlyArray<S>;
   } {
