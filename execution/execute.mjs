@@ -327,6 +327,7 @@ function executeSubscription(validatedExecutionArgs) {
     const path = addPath(undefined, responseName, rootType.name);
     const info = buildResolveInfo(validatedExecutionArgs, fieldDef, fieldNodes, rootType, path, sharedExecutionContext.getAbortSignal, sharedExecutionContext.getAsyncHelpers);
     try {
+        externalAbortSignal?.throwIfAborted();
         const args = getArgumentValues(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions);
         const resolveFn = fieldDef.subscribe ?? validatedExecutionArgs.subscribeFieldResolver;
         const result = resolveFn(rootValue, args, contextValue, info);

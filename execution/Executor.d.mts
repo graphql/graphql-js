@@ -16,6 +16,7 @@ import type { ValidatedExecutionArgs } from "./ExecutionArgs.mjs";
 import type { StreamUsage } from "./getStreamUsage.mjs";
 import { getStreamUsage } from "./getStreamUsage.mjs";
 import type { ListIterator } from "./ListIterator.mjs";
+import { PendingWork } from "./PendingWork.mjs";
 import { ResolverAbortController } from "./ResolverAbortController.mjs";
 /**
  * Terminology
@@ -50,6 +51,7 @@ export declare const collectSubfields: (validatedExecutionArgs: ValidatedExecuti
 export { getStreamUsage };
 declare class CollectedErrors {
     private _errorPositions?;
+    private _lastLiveParent;
     private _errors;
     get errors(): ReadonlyArray<GraphQLError>;
     add(error: GraphQLError, path: Path | undefined): void;
@@ -94,7 +96,7 @@ TAlternativeInitialResponse = ExecutionResult> {
     getAbortSignal: () => AbortSignal | undefined;
     getAsyncHelpers: () => GraphQLResolveInfoHelpers;
     promiseAll: <T>(values: ReadonlyArray<PromiseOrValue<T>>) => Promise<Array<T>>;
-    listClosers?: Set<(error: unknown) => void>;
+    listClosers?: PendingWork<(error: unknown) => void>;
     constructor(validatedExecutionArgs: ValidatedExecutionArgs, sharedExecutionContext?: SharedExecutionContext);
     executeRootSelectionSet(serially?: boolean): PromiseOrValue<ExecutionResult | TAlternativeInitialResponse>;
     /**
@@ -132,6 +134,7 @@ TAlternativeInitialResponse = ExecutionResult> {
      * @internal
      */
     executeFields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, groupedFieldSet: GroupedFieldSet, positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
+    skipField(parentType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, path: Path, results: ObjMap<unknown>): void;
     /**
      * Implements the "Executing fields" section of the spec
      * In particular, this function figures out the value that the field returns by
@@ -214,5 +217,8 @@ TAlternativeInitialResponse = ExecutionResult> {
     invalidReturnTypeError(returnType: GraphQLObjectType, result: unknown, fieldDetailsList: FieldDetailsList): GraphQLError;
     collectAndExecuteSubfields(returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
     executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, _newDeferUsages: ReadonlyArray<DeferUsage>, _positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
+    addError(error: GraphQLError, path: Path | undefined, returnType?: GraphQLOutputType): void;
+    cancelWorkAt(path: Path | undefined, error: GraphQLError): void;
+    private isPathAborted;
     private closePendingLists;
 }

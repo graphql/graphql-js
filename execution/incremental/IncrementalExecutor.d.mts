@@ -12,6 +12,7 @@ import type { ExecutionResult, FormattedExecutionResult } from "../Executor.mjs"
 import { Executor } from "../Executor.mjs";
 import type { StreamUsage } from "../getStreamUsage.mjs";
 import type { ListIterator } from "../ListIterator.mjs";
+import { PendingWork } from "../PendingWork.mjs";
 import type { DeferUsageSet, ExecutionPlan } from "./buildExecutionPlan.mjs";
 import { Computation } from "./Computation.mjs";
 import { Queue } from "./Queue.mjs";
@@ -256,6 +257,7 @@ export interface StreamItemResult {
 export declare class IncrementalExecutor<TExperimental = ExperimentalIncrementalExecutionResults> extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
     deferUsageSet?: DeferUsageSet | undefined;
     incrementalWork?: CollectedIncrementalWork;
+    pendingTasksAndStreams?: PendingWork<ExecutionGroup | ItemStream>;
     constructor(validatedExecutionArgs: ValidatedExecutionArgs, sharedExecutionContext?: SharedExecutionContext, deferUsageSet?: DeferUsageSet);
     getCreateSubExecutor(): (deferUsageSet?: DeferUsageSet) => IncrementalExecutor<TExperimental>;
     abort(reason?: unknown): void;
@@ -294,5 +296,6 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
     buildStreamItemQueue(initialIndex: number, streamPath: Path, iterator: ListIterator, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): Queue<StreamItemResult>;
     completeStreamItem(itemPath: Path, item: unknown, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): PromiseLike<StreamItemResult> | StreamItemResult;
     buildStreamItemResult(item: unknown): StreamItemResult;
+    cancelWorkAt(path: Path | undefined, error: GraphQLError): void;
 }
 export {};

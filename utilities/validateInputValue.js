@@ -90,6 +90,7 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
         (0, definition_ts_1.assertLeafType)(type);
         let result;
         let caughtError;
+        let originalError;
         try {
             result = type.coerceInputValue(inputValue, hideSuggestions);
         }
@@ -99,11 +100,12 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
                 return;
             }
             caughtError = error;
+            originalError = (0, ensureGraphQLError_ts_1.ensureGraphQLError)(error);
         }
         if (result === undefined) {
             reportInvalidValue(onError, `Expected value of type "${type}"${caughtError != null
                 ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${(0, inspect_ts_1.inspect)(inputValue)}.`, path, (0, ensureGraphQLError_ts_1.ensureGraphQLError)(caughtError));
+                : ', found'}: ${(0, inspect_ts_1.inspect)(inputValue)}.`, path, originalError);
         }
     }
 }
@@ -223,6 +225,7 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         (0, definition_ts_1.assertLeafType)(type);
         let result;
         let caughtError;
+        let originalError;
         try {
             result = type.coerceInputLiteral
                 ? type.coerceInputLiteral((0, replaceVariables_ts_1.replaceVariables)(valueNode, context.variables, context.fragmentVariableValues), hideSuggestions)
@@ -234,11 +237,12 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
                 return;
             }
             caughtError = error;
+            originalError = (0, ensureGraphQLError_ts_1.ensureGraphQLError)(error);
         }
         if (result === undefined) {
             reportInvalidLiteral(context.onError, `Expected value of type "${type}"${caughtError != null
                 ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${(0, printer_ts_1.printForError)(valueNode)}.`, valueNode, path, (0, ensureGraphQLError_ts_1.ensureGraphQLError)(caughtError));
+                : ', found'}: ${(0, printer_ts_1.printForError)(valueNode)}.`, valueNode, path, originalError);
         }
     }
 }

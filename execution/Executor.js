@@ -24,6 +24,7 @@ const createSharedExecutionContext_ts_1 = require("./createSharedExecutionContex
 const getStreamUsage_ts_1 = require("./getStreamUsage.js");
 Object.defineProperty(exports, "getStreamUsage", { enumerable: true, get: function () { return getStreamUsage_ts_1.getStreamUsage; } });
 const hooks_ts_1 = require("./hooks.js");
+const PendingWork_ts_1 = require("./PendingWork.js");
 const ResolverAbortController_ts_1 = require("./ResolverAbortController.js");
 const values_ts_1 = require("./values.js");
 exports.collectSubfields = (0, memoize3_ts_1.memoize3)((validatedExecutionArgs, returnType, fieldDetailsList) => {
@@ -49,13 +50,14 @@ class CollectedErrors {
             return false;
         }
         let path = startPath;
-        while (path !== undefined) {
-            if (this._errorPositions.has(path)) {
-                return true;
+        while (!this._errorPositions.has(path)) {
+            if (path === this._lastLiveParent || path === undefined) {
+                this._lastLiveParent = startPath?.prev;
+                return false;
             }
             path = path.prev;
         }
-        return this._errorPositions.has(undefined);
+        return true;
     }
 }
 const defaultAbortReason = new Error('This operation was aborted');
@@ -123,7 +125,7 @@ class Executor {
                     return this.buildResponse(data);
                 }, (error) => {
                     maybeRemoveExternalAbortListener();
-                    this.collectedErrors.add((0, ensureGraphQLError_ts_1.ensureGraphQLError)(error), undefined);
+                    this.addError((0, ensureGraphQLError_ts_1.ensureGraphQLError)(error), undefined);
                     return this.buildResponse(null);
                 });
                 this.sharedExecutionContext.asyncWorkTracker.add(promise);
@@ -141,7 +143,7 @@ class Executor {
         }
         catch (error) {
             maybeRemoveExternalAbortListener();
-            this.collectedErrors.add((0, ensureGraphQLError_ts_1.ensureGraphQLError)(error), undefined);
+            this.addError((0, ensureGraphQLError_ts_1.ensureGraphQLError)(error), undefined);
             return this.finish(this.buildResponse(null));
         }
         return this.finish(this.buildResponse(result));
@@ -200,10 +202,11 @@ class Executor {
             ? diagnostics_ts_1.resolveChannel
             : undefined;
         return (0, promiseReduce_ts_1.promiseReduce)(groupedFieldSet, (results, [responseName, fieldDetailsList]) => {
-            if (this.aborted) {
-                throw new Error('Aborted!');
-            }
             const fieldPath = (0, Path_ts_1.addPath)(path, responseName, parentType.name);
+            if (this.aborted) {
+                this.skipField(parentType, fieldDetailsList, fieldPath, results);
+                return results;
+            }
             const result = this.executeField(parentType, sourceValue, fieldDetailsList, fieldPath, positionContext, tracingChannel);
             if (result === undefined) {
                 return results;
@@ -231,6 +234,10 @@ class Executor {
         try {
             for (const [responseName, fieldDetailsList] of groupedFieldSet) {
                 const fieldPath = (0, Path_ts_1.addPath)(path, responseName, parentType.name);
+                if (this.aborted) {
+                    this.skipField(parentType, fieldDetailsList, fieldPath, results);
+                    continue;
+                }
                 const result = this.executeField(parentType, sourceValue, fieldDetailsList, fieldPath, positionContext, tracingChannel);
                 if (result !== undefined) {
                     results[responseName] = result;
@@ -262,6 +269,14 @@ class Executor {
             }
             return results;
         });
+    }
+    skipField(parentType, fieldDetailsList, path, results) {
+        const fieldDef = this.validatedExecutionArgs.schema.getField(parentType, fieldDetailsList[0].node.name.value);
+        if (fieldDef) {
+            const error = new Error('Aborted!');
+            this.handleFieldError(error, fieldDef.type, fieldDetailsList, path);
+            results[path.key] = null;
+        }
     }
     executeField(parentType, source, fieldDetailsList, path, positionContext, tracingChannel) {
         const validatedExecutionArgs = this.validatedExecutionArgs;
@@ -318,7 +333,7 @@ class Executor {
             (0, definition_ts_1.isNonNullType)(returnType)) {
             throw error;
         }
-        this.collectedErrors.add(error, path);
+        this.addError(error, path, returnType);
     }
     completeValue(returnType, fieldDetailsList, info, path, result, positionContext) {
         if (result instanceof Error) {
@@ -351,7 +366,7 @@ class Executor {
     async completePromisedValue(returnType, fieldDetailsList, info, path, result, positionContext) {
         try {
             const resolved = await result;
-            if (this.aborted) {
+            if (this.isPathAborted(path)) {
                 this.sharedExecutionContext.asyncWorkTracker.collectListValue(resolved, returnType);
                 throw new Error('Aborted!');
             }
@@ -374,8 +389,8 @@ class Executor {
         const completedResults = [];
         let containsPromise = false;
         let closed = false;
-        const listClosers = (this.listClosers ??= new Set());
-        listClosers.add(close);
+        const listClosers = (this.listClosers ??= new PendingWork_ts_1.PendingWork());
+        listClosers.add(path, close);
         try {
             if (this.aborted) {
                 close(new Error('Aborted!'));
@@ -402,7 +417,7 @@ class Executor {
                 }
                 index++;
             }
-            if (listClosers.delete(close)) {
+            if (listClosers.delete(path, close)) {
                 list.resolve(containsPromise ? Promise.all(completedResults) : completedResults);
             }
         }
@@ -410,7 +425,7 @@ class Executor {
             close(error);
         }
         function close(error) {
-            if (listClosers.delete(close)) {
+            if (listClosers.delete(path, close)) {
                 closed = true;
                 list.reject(error);
                 tracker.closeIterator(asyncIterator);
@@ -450,6 +465,9 @@ class Executor {
         let reading = false;
         try {
             while (true) {
+                if (this.aborted) {
+                    throw new Error('Aborted!');
+                }
                 if (streamUsage?.initialCount === index && this.handleStream) {
                     this.handleStream(index, path, { handle: iterator }, streamUsage, info, itemType);
                     break;
@@ -461,6 +479,10 @@ class Executor {
                 }
                 const item = iteration.value;
                 reading = false;
+                if (this.aborted) {
+                    this.sharedExecutionContext.asyncWorkTracker.collectListValue(item, itemType);
+                    continue;
+                }
                 const itemPath = (0, Path_ts_1.addPath)(path, index, undefined);
                 if (this.completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext)) {
                     containsPromise = true;
@@ -526,7 +548,7 @@ class Executor {
         const runtimeType = resolveTypeFn(result, contextValue, info, returnType);
         if ((0, isPromise_ts_1.isPromiseLike)(runtimeType)) {
             return runtimeType.then((resolvedRuntimeType) => {
-                if (this.aborted) {
+                if (this.isPathAborted(path)) {
                     throw new Error('Aborted!');
                 }
                 return this.completeObjectValue(this.ensureValidRuntimeType(resolvedRuntimeType, schema, returnType, fieldDetailsList, info, result), fieldDetailsList, info, path, result, positionContext);
@@ -559,7 +581,7 @@ class Executor {
             const isTypeOf = returnType.isTypeOf(result, this.validatedExecutionArgs.contextValue, info);
             if ((0, isPromise_ts_1.isPromiseLike)(isTypeOf)) {
                 return isTypeOf.then((resolvedIsTypeOf) => {
-                    if (this.aborted) {
+                    if (this.isPathAborted(path)) {
                         throw new Error('Aborted!');
                     }
                     if (!resolvedIsTypeOf) {
@@ -584,12 +606,20 @@ class Executor {
     executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, _newDeferUsages, _positionContext) {
         return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, undefined);
     }
-    closePendingLists() {
-        if (this.listClosers) {
-            for (const close of this.listClosers) {
-                close(new Error('Aborted!'));
-            }
+    addError(error, path, returnType) {
+        this.collectedErrors.add(error, path);
+        if (!(0, definition_ts_1.isLeafType)((0, definition_ts_1.getNullableType)(returnType))) {
+            this.cancelWorkAt(path, error);
         }
+    }
+    cancelWorkAt(path, error) {
+        this.listClosers?.forEachAt(path, (close) => close(error));
+    }
+    isPathAborted(path) {
+        return this.aborted || this.collectedErrors.hasNulledPosition(path);
+    }
+    closePendingLists() {
+        this.listClosers?.forEachAt(undefined, (close) => close(new Error('Aborted!')));
     }
 }
 exports.Executor = Executor;

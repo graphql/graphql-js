@@ -12,6 +12,7 @@ const ast_ts_1 = require("../../language/ast.js");
 const BufferedStreamItems_ts_1 = require("../BufferedStreamItems.js");
 const collectFields_ts_1 = require("../collectFields.js");
 const Executor_ts_1 = require("../Executor.js");
+const PendingWork_ts_1 = require("../PendingWork.js");
 const buildExecutionPlan_ts_1 = require("./buildExecutionPlan.js");
 const Computation_ts_1 = require("./Computation.js");
 const IncrementalPublisher_ts_1 = require("./IncrementalPublisher.js");
@@ -120,6 +121,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
                 computation: new Computation_ts_1.Computation(() => asyncWorkTracker.run(() => executor.executeExecutionGroup(deliveryGroups, parentType, sourceValue, path, groupedFieldSet, deliveryGroupMap)), (reason) => executor.abort(reason)),
             };
             this.getOrCreateIncrementalWork().tasks.push(executionGroup);
+            this.pendingTasksAndStreams?.add(path, executionGroup);
             const parentDeferUsages = this.deferUsageSet;
             if (this.validatedExecutionArgs.enableEarlyExecution) {
                 if (this.shouldDefer(parentDeferUsages, deferUsageSet)) {
@@ -167,37 +169,20 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
             return work;
         }
         const { groups, tasks, streams } = work;
-        const cancellationReason = new Error('Cancelled secondary to null within original result');
-        const filteredTasks = [];
-        for (const task of tasks) {
-            if (collectedErrors.hasNulledPosition(task.path)) {
-                const aborted = task.computation.abort(cancellationReason);
-                if (!(!(0, isPromise_ts_1.isPromiseLike)(aborted)))
-                    (0, invariant_ts_1.invariant)(false);
-            }
-            else {
-                filteredTasks.push(task);
-            }
-        }
-        const filteredStreams = [];
-        for (const stream of streams) {
-            if (collectedErrors.hasNulledPosition(stream.path)) {
-                const aborted = stream.queue.abort(cancellationReason);
-                if (!(!(0, isPromise_ts_1.isPromiseLike)(aborted)))
-                    (0, invariant_ts_1.invariant)(false);
-            }
-            else {
-                filteredStreams.push(stream);
-            }
-        }
         return {
             groups,
-            tasks: filteredTasks,
-            streams: filteredStreams,
+            tasks: tasks.filter(isVisible),
+            streams: streams.filter(isVisible),
         };
+        function isVisible(taskOrStream) {
+            return !collectedErrors.hasNulledPosition(taskOrStream.path);
+        }
     }
     getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path) {
         const newDeliveryGroups = [];
+        if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
+            return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
+        }
         const newDeliveryGroupMap = new Map(deliveryGroupMap);
         for (const newDeferUsage of newDeferUsages) {
             const parentDeferUsage = newDeferUsage.parentDeferUsage;
@@ -238,6 +223,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
             initialCount: index,
         };
         this.getOrCreateIncrementalWork().streams.push(itemStream);
+        this.pendingTasksAndStreams?.add(path, itemStream);
     }
     buildStreamItemQueue(initialIndex, streamPath, iterator, fieldDetailsList, info, itemType) {
         const createSubExecutor = this.getCreateSubExecutor();
@@ -369,6 +355,31 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
         return this.finish(errors.length > 0
             ? { value: { item, errors }, work }
             : { value: { item }, work });
+    }
+    cancelWorkAt(path, error) {
+        super.cancelWorkAt(path, error);
+        const work = this.incrementalWork;
+        if (!work) {
+            return;
+        }
+        let pending = this.pendingTasksAndStreams;
+        if (!pending) {
+            pending = this.pendingTasksAndStreams = new PendingWork_ts_1.PendingWork();
+            for (const task of work.tasks) {
+                pending.add(task.path, task);
+            }
+            for (const stream of work.streams) {
+                pending.add(stream.path, stream);
+            }
+        }
+        pending.forEachAt(path, (taskOrStream) => {
+            pending.delete(taskOrStream.path, taskOrStream);
+            const aborted = 'queue' in taskOrStream
+                ? taskOrStream.queue.abort(error)
+                : taskOrStream.computation.abort(error);
+            if (!(!(0, isPromise_ts_1.isPromiseLike)(aborted)))
+                (0, invariant_ts_1.invariant)(false);
+        });
     }
 }
 exports.IncrementalExecutor = IncrementalExecutor;

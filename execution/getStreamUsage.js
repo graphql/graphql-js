@@ -1,20 +1,24 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getStreamUsage = void 0;
+exports.getStreamUsage = getStreamUsage;
 const invariant_ts_1 = require("../jsutils/invariant.js");
 const memoize2_ts_1 = require("../jsutils/memoize2.js");
 const ast_ts_1 = require("../language/ast.js");
 const directives_ts_1 = require("../type/directives.js");
 const values_ts_1 = require("./values.js");
-exports.getStreamUsage = (0, memoize2_ts_1.memoize2)(readStreamUsage);
+function getStreamUsage(validatedExecutionArgs, fieldDetailsList) {
+    const directives = fieldDetailsList[0].node.directives;
+    if (directives === undefined || directives.length === 0) {
+        return;
+    }
+    return (getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList) ?? undefined);
+}
+const getCachedStreamUsage = (0, memoize2_ts_1.memoize2)(readStreamUsage);
 function readStreamUsage(validatedExecutionArgs, fieldDetailsList) {
     const { operation, variableValues } = validatedExecutionArgs;
     const stream = (0, values_ts_1.getDirectiveValues)(directives_ts_1.GraphQLStreamDirective, fieldDetailsList[0].node, variableValues, fieldDetailsList[0].fragmentVariableValues);
-    if (!stream) {
-        return;
-    }
-    if (stream.if === false) {
-        return;
+    if (!stream || stream.if === false) {
+        return null;
     }
     if (!(typeof stream.initialCount === 'number'))
         (0, invariant_ts_1.invariant)(false, 'initialCount must be a number');

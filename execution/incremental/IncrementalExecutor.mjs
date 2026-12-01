@@ -9,6 +9,7 @@ import { OperationTypeNode } from "../../language/ast.mjs";
 import { BufferedStreamItems } from "../BufferedStreamItems.mjs";
 import { collectSubfields as _collectSubfields } from "../collectFields.mjs";
 import { Executor } from "../Executor.mjs";
+import { PendingWork } from "../PendingWork.mjs";
 import { buildExecutionPlan } from "./buildExecutionPlan.mjs";
 import { Computation } from "./Computation.mjs";
 import { IncrementalPublisher } from "./IncrementalPublisher.mjs";
@@ -117,6 +118,7 @@ export class IncrementalExecutor extends Executor {
                 computation: new Computation(() => asyncWorkTracker.run(() => executor.executeExecutionGroup(deliveryGroups, parentType, sourceValue, path, groupedFieldSet, deliveryGroupMap)), (reason) => executor.abort(reason)),
             };
             this.getOrCreateIncrementalWork().tasks.push(executionGroup);
+            this.pendingTasksAndStreams?.add(path, executionGroup);
             const parentDeferUsages = this.deferUsageSet;
             if (this.validatedExecutionArgs.enableEarlyExecution) {
                 if (this.shouldDefer(parentDeferUsages, deferUsageSet)) {
@@ -164,37 +166,20 @@ export class IncrementalExecutor extends Executor {
             return work;
         }
         const { groups, tasks, streams } = work;
-        const cancellationReason = new Error('Cancelled secondary to null within original result');
-        const filteredTasks = [];
-        for (const task of tasks) {
-            if (collectedErrors.hasNulledPosition(task.path)) {
-                const aborted = task.computation.abort(cancellationReason);
-                if (!(!isPromiseLike(aborted)))
-                    invariant(false);
-            }
-            else {
-                filteredTasks.push(task);
-            }
-        }
-        const filteredStreams = [];
-        for (const stream of streams) {
-            if (collectedErrors.hasNulledPosition(stream.path)) {
-                const aborted = stream.queue.abort(cancellationReason);
-                if (!(!isPromiseLike(aborted)))
-                    invariant(false);
-            }
-            else {
-                filteredStreams.push(stream);
-            }
-        }
         return {
             groups,
-            tasks: filteredTasks,
-            streams: filteredStreams,
+            tasks: tasks.filter(isVisible),
+            streams: streams.filter(isVisible),
         };
+        function isVisible(taskOrStream) {
+            return !collectedErrors.hasNulledPosition(taskOrStream.path);
+        }
     }
     getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path) {
         const newDeliveryGroups = [];
+        if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
+            return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
+        }
         const newDeliveryGroupMap = new Map(deliveryGroupMap);
         for (const newDeferUsage of newDeferUsages) {
             const parentDeferUsage = newDeferUsage.parentDeferUsage;
@@ -235,6 +220,7 @@ export class IncrementalExecutor extends Executor {
             initialCount: index,
         };
         this.getOrCreateIncrementalWork().streams.push(itemStream);
+        this.pendingTasksAndStreams?.add(path, itemStream);
     }
     buildStreamItemQueue(initialIndex, streamPath, iterator, fieldDetailsList, info, itemType) {
         const createSubExecutor = this.getCreateSubExecutor();
@@ -366,6 +352,31 @@ export class IncrementalExecutor extends Executor {
         return this.finish(errors.length > 0
             ? { value: { item, errors }, work }
             : { value: { item }, work });
+    }
+    cancelWorkAt(path, error) {
+        super.cancelWorkAt(path, error);
+        const work = this.incrementalWork;
+        if (!work) {
+            return;
+        }
+        let pending = this.pendingTasksAndStreams;
+        if (!pending) {
+            pending = this.pendingTasksAndStreams = new PendingWork();
+            for (const task of work.tasks) {
+                pending.add(task.path, task);
+            }
+            for (const stream of work.streams) {
+                pending.add(stream.path, stream);
+            }
+        }
+        pending.forEachAt(path, (taskOrStream) => {
+            pending.delete(taskOrStream.path, taskOrStream);
+            const aborted = 'queue' in taskOrStream
+                ? taskOrStream.queue.abort(error)
+                : taskOrStream.computation.abort(error);
+            if (!(!isPromiseLike(aborted)))
+                invariant(false);
+        });
     }
 }
 function toNodes(fieldDetailsList) {

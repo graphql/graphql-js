@@ -48,7 +48,7 @@ function coerceVariableValues(schema, varDefNodes, inputs, onError, hideSuggesti
             sources[varName] = { signature: varSignature };
             if (varDefNode.defaultValue) {
                 maybeUseDefaultValue(coerced, varName, varSignature, (error, path) => {
-                    onError(new GraphQLError_ts_1.GraphQLError(`Variable "$${varName}" has invalid default value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, { nodes: varDefNode }));
+                    onError(new GraphQLError_ts_1.GraphQLError(`Variable "$${varName}" has invalid default value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
                 }, hideSuggestions);
                 continue;
             }
@@ -94,8 +94,7 @@ function maybeUseDefaultValue(coercedValues, name, inputValue, onError, hideSugg
     }
 }
 function getFragmentVariableValues(fragmentSpreadNode, fragmentSignatures, variableValues, fragmentVariableValues, hideSuggestions) {
-    const argumentNodes = fragmentSpreadNode.arguments ?? [];
-    const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+    const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
     const sources = Object.create(null);
     const coerced = Object.create(null);
     for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
@@ -124,18 +123,24 @@ function getArgumentValues(def, node, variableValues, fragmentVariableValues, hi
     if (def.args.length === 0) {
         return coercedValues;
     }
-    const argumentNodes = node.arguments ?? [];
-    const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+    const argNodeMap = getArgumentNodeMap(node.arguments ?? []);
     for (const argDef of def.args) {
         const name = argDef.name;
         coerceArgument(coercedValues, node, name, argDef, argNodeMap.get(argDef.name), variableValues, fragmentVariableValues, hideSuggestions);
     }
     return coercedValues;
 }
+function getArgumentNodeMap(argumentNodes) {
+    const map = new Map();
+    for (const node of argumentNodes) {
+        map.set(node.name.value, node);
+    }
+    return map;
+}
 function coerceArgument(coercedValues, node, argName, argDef, argumentNode, variableValues, fragmentVariableValues, hideSuggestions) {
     const argType = argDef.type;
     const onArgDefaultValueError = (error, path) => {
-        throw new GraphQLError_ts_1.GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, { nodes: node });
+        throw new GraphQLError_ts_1.GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, { nodes: node, originalError: error });
     };
     if (!argumentNode) {
         if ((0, definition_ts_1.isRequiredArgument)(argDef)) {
@@ -160,8 +165,13 @@ function coerceArgument(coercedValues, node, argName, argDef, argumentNode, vari
     const coercedValue = (0, coerceInputValue_ts_1.coerceInputLiteral)(valueNode, argType, variableValues, fragmentVariableValues);
     if (coercedValue === undefined) {
         (0, validateInputValue_ts_1.validateInputLiteral)(valueNode, argType, (error, path) => {
-            error.message = `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`;
-            throw error;
+            throw new GraphQLError_ts_1.GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, {
+                nodes: error.nodes,
+                source: error.source,
+                positions: error.positions,
+                path: error.path,
+                originalError: error,
+            });
         }, variableValues, fragmentVariableValues, hideSuggestions);
         (0, invariant_ts_1.invariant)(false, 'Invalid argument');
     }

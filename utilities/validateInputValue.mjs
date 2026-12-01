@@ -86,6 +86,7 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
         assertLeafType(type);
         let result;
         let caughtError;
+        let originalError;
         try {
             result = type.coerceInputValue(inputValue, hideSuggestions);
         }
@@ -95,11 +96,12 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
                 return;
             }
             caughtError = error;
+            originalError = ensureGraphQLError(error);
         }
         if (result === undefined) {
             reportInvalidValue(onError, `Expected value of type "${type}"${caughtError != null
                 ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${inspect(inputValue)}.`, path, ensureGraphQLError(caughtError));
+                : ', found'}: ${inspect(inputValue)}.`, path, originalError);
         }
     }
 }
@@ -219,6 +221,7 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         assertLeafType(type);
         let result;
         let caughtError;
+        let originalError;
         try {
             result = type.coerceInputLiteral
                 ? type.coerceInputLiteral(replaceVariables(valueNode, context.variables, context.fragmentVariableValues), hideSuggestions)
@@ -230,11 +233,12 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
                 return;
             }
             caughtError = error;
+            originalError = ensureGraphQLError(error);
         }
         if (result === undefined) {
             reportInvalidLiteral(context.onError, `Expected value of type "${type}"${caughtError != null
                 ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${print(valueNode)}.`, valueNode, path, ensureGraphQLError(caughtError));
+                : ', found'}: ${print(valueNode)}.`, valueNode, path, originalError);
         }
     }
 }

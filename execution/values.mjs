@@ -42,7 +42,7 @@ function coerceVariableValues(schema, varDefNodes, inputs, onError, hideSuggesti
             sources[varName] = { signature: varSignature };
             if (varDefNode.defaultValue) {
                 maybeUseDefaultValue(coerced, varName, varSignature, (error, path) => {
-                    onError(new GraphQLError(`Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode }));
+                    onError(new GraphQLError(`Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
                 }, hideSuggestions);
                 continue;
             }
@@ -88,8 +88,7 @@ function maybeUseDefaultValue(coercedValues, name, inputValue, onError, hideSugg
     }
 }
 export function getFragmentVariableValues(fragmentSpreadNode, fragmentSignatures, variableValues, fragmentVariableValues, hideSuggestions) {
-    const argumentNodes = fragmentSpreadNode.arguments ?? [];
-    const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+    const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
     const sources = Object.create(null);
     const coerced = Object.create(null);
     for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
@@ -118,18 +117,24 @@ export function getArgumentValues(def, node, variableValues, fragmentVariableVal
     if (def.args.length === 0) {
         return coercedValues;
     }
-    const argumentNodes = node.arguments ?? [];
-    const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+    const argNodeMap = getArgumentNodeMap(node.arguments ?? []);
     for (const argDef of def.args) {
         const name = argDef.name;
         coerceArgument(coercedValues, node, name, argDef, argNodeMap.get(argDef.name), variableValues, fragmentVariableValues, hideSuggestions);
     }
     return coercedValues;
 }
+function getArgumentNodeMap(argumentNodes) {
+    const map = new Map();
+    for (const node of argumentNodes) {
+        map.set(node.name.value, node);
+    }
+    return map;
+}
 function coerceArgument(coercedValues, node, argName, argDef, argumentNode, variableValues, fragmentVariableValues, hideSuggestions) {
     const argType = argDef.type;
     const onArgDefaultValueError = (error, path) => {
-        throw new GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: node });
+        throw new GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: node, originalError: error });
     };
     if (!argumentNode) {
         if (isRequiredArgument(argDef)) {
@@ -154,8 +159,13 @@ function coerceArgument(coercedValues, node, argName, argDef, argumentNode, vari
     const coercedValue = coerceInputLiteral(valueNode, argType, variableValues, fragmentVariableValues);
     if (coercedValue === undefined) {
         validateInputLiteral(valueNode, argType, (error, path) => {
-            error.message = `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(path)}: ${error.message}`;
-            throw error;
+            throw new GraphQLError(`${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(path)}: ${error.message}`, {
+                nodes: error.nodes,
+                source: error.source,
+                positions: error.positions,
+                path: error.path,
+                originalError: error,
+            });
         }, variableValues, fragmentVariableValues, hideSuggestions);
         invariant(false, 'Invalid argument');
     }

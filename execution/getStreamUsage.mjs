@@ -3,15 +3,19 @@ import { memoize2 } from "../jsutils/memoize2.mjs";
 import { OperationTypeNode } from "../language/ast.mjs";
 import { GraphQLStreamDirective } from "../type/directives.mjs";
 import { getDirectiveValues } from "./values.mjs";
-export const getStreamUsage = memoize2(readStreamUsage);
+export function getStreamUsage(validatedExecutionArgs, fieldDetailsList) {
+    const directives = fieldDetailsList[0].node.directives;
+    if (directives === undefined || directives.length === 0) {
+        return;
+    }
+    return (getCachedStreamUsage(validatedExecutionArgs, fieldDetailsList) ?? undefined);
+}
+const getCachedStreamUsage = memoize2(readStreamUsage);
 function readStreamUsage(validatedExecutionArgs, fieldDetailsList) {
     const { operation, variableValues } = validatedExecutionArgs;
     const stream = getDirectiveValues(GraphQLStreamDirective, fieldDetailsList[0].node, variableValues, fieldDetailsList[0].fragmentVariableValues);
-    if (!stream) {
-        return;
-    }
-    if (stream.if === false) {
-        return;
+    if (!stream || stream.if === false) {
+        return null;
     }
     if (!(typeof stream.initialCount === 'number'))
         invariant(false, 'initialCount must be a number');
