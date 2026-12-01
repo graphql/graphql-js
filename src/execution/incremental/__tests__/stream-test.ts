@@ -702,6 +702,40 @@ describe('Execute: stream directive', () => {
     expect(observed.callCount).to.equal(1);
   });
 
+  it('aborts a stream item when its own resolver cancels before returning', async () => {
+    const controller = new AbortController();
+    const initial = promiseWithResolvers<string>();
+    const child = { name: () => 'late' };
+    const name = spyOnMethod(child, 'name');
+    const finished = promiseWithResolvers<undefined>();
+    const result = experimentalExecuteIncrementally({
+      schema: buildSchema(`
+        type Query { items: [Item] blocker: String }
+        type Item { child: Child }
+        type Child { name: String }
+      `),
+      document: parse('{ items @stream { child { name } } blocker }'),
+      rootValue: {
+        items: [
+          {
+            child() {
+              controller.abort();
+              return Promise.resolve(child);
+            },
+          },
+        ],
+        blocker: initial.promise,
+      },
+      enableEarlyExecution: true,
+      abortSignal: controller.signal,
+      hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+    });
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    initial.resolve('done');
+    await finished.promise;
+    expect(name.callCount).to.equal(0);
+  });
+
   it('Does not execute early if not specified', async () => {
     const document = parse(`
       query {

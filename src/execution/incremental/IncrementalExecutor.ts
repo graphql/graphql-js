@@ -857,11 +857,13 @@ export class IncrementalExecutor<
     return new Queue<StreamItemResult>(
       async ({ push, stop, onStop, started }) => {
         const activeItems = new Set<IncrementalExecutor<TExperimental>>();
+        let currentItem: IncrementalExecutor<TExperimental> | undefined;
         let finishedNormally = false;
         let stopRequested = false;
 
         onStop((reason) => {
           stopRequested = true;
+          currentItem?.abort(reason);
           if (!finishedNormally) {
             for (const executor of activeItems) {
               executor.abort(reason);
@@ -919,6 +921,7 @@ export class IncrementalExecutor<
             const itemPath = addPath(streamPath, index, undefined);
 
             const executor = createSubExecutor();
+            currentItem = executor;
 
             let streamItemResult = executor.completeStreamItem(
               itemPath,
@@ -945,6 +948,7 @@ export class IncrementalExecutor<
                 streamItemResult = await streamItemResult;
               }
             }
+            currentItem = undefined;
             if (stopRequested) {
               ignoreRejection(streamItemResult);
               return;
