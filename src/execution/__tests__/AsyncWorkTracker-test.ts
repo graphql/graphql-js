@@ -242,6 +242,22 @@ describe('wait', () => {
 });
 
 describe('AsyncWorkTracker.collectIteratorPromises', () => {
+  it('observes later items when one cannot be tracked', async () => {
+    const tracker = new AsyncWorkTracker();
+    const later = observableThenable('later');
+    const items = [
+      {
+        then() {
+          throw new Error('cannot register handler');
+        },
+      },
+      later,
+    ];
+    tracker.collectIteratorPromises(items.values());
+    await tracker.wait();
+    expect(later.then.callCount).to.equal(1);
+  });
+
   it('collects promise values until completion', async () => {
     const first = observableThenable(1);
     const second = observableThenable(2);

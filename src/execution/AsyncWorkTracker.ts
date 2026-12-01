@@ -60,21 +60,11 @@ export class AsyncWorkTracker {
    * @internal
    */
   collectIteratorPromises(iterator: Iterator<unknown>): void {
-    const promises = [];
     try {
-      while (true) {
-        const iteration = iterator.next();
-        if (iteration.done) {
-          break;
-        }
-        if (isPromiseLike(iteration.value)) {
-          promises.push(iteration.value);
-        }
-      }
+      this.addValues({ [Symbol.iterator]: () => iterator });
     } catch {
-      // Keep the promises yielded before the iterator failed.
+      // Previously yielded promises are already tracked.
     }
-    this.addValues(promises);
   }
 
   release = (): void => {
