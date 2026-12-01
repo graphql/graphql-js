@@ -963,35 +963,18 @@ export class IncrementalExecutor<
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
   ): PromiseLike<StreamItemResult> | StreamItemResult {
+    let pending: PromiseLike<unknown>;
     if (isPromiseLike(item)) {
-      return this.completePromisedValue(
+      pending = this.completePromisedValue(
         itemType,
         fieldDetailsList,
         info,
         itemPath,
         item,
         undefined,
-      )
-        .then(
-          (resolvedItem) => this.buildStreamItemResult(resolvedItem),
-          (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return this.buildStreamItemResult(null);
-          },
-        )
-        .then(undefined, (error: unknown) => {
-          this.abort();
-          throw error;
-        });
-    }
-
-    let result: PromiseOrValue<unknown>;
-    try {
+      );
+    } else {
+      let result: PromiseOrValue<unknown>;
       try {
         result = this.completeValue(
           itemType,
@@ -1002,39 +985,35 @@ export class IncrementalExecutor<
           undefined,
         );
       } catch (rawError) {
-        this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
-        return this.buildStreamItemResult(null);
-      }
-    } catch (error) {
-      this.abort();
-      throw error;
-    }
-
-    if (isPromiseLike(result)) {
-      return result
-        .then(
-          (resolved) => this.buildStreamItemResult(resolved),
-          (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return this.buildStreamItemResult(null);
-          },
-        )
-        .then(undefined, (error: unknown) => {
+        try {
+          this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+          return this.buildStreamItemResult(null);
+        } catch (error) {
           this.abort();
           throw error;
-        });
+        }
+      }
+      if (!isPromiseLike(result)) {
+        return this.buildStreamItemResult(result);
+      }
+      pending = result;
     }
 
-    return this.buildStreamItemResult(result);
+    return pending
+      .then(
+        (value) => this.buildStreamItemResult(value),
+        (rawError: unknown) => {
+          this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+          return this.buildStreamItemResult(null);
+        },
+      )
+      .then(undefined, (error: unknown) => {
+        this.abort();
+        throw error;
+      });
   }
 
-  buildStreamItemResult(result: unknown): StreamItemResult {
-    const item = result;
+  buildStreamItemResult(item: unknown): StreamItemResult {
     const errors = this.collectedErrors.errors;
     const work = this.getIncrementalWork();
     return this.finish(
