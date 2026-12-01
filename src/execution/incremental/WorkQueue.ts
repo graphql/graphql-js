@@ -315,31 +315,26 @@ export function createWorkQueue<
     originalGroups: ReadonlyArray<G>,
     parentTask?: Task<T, I, G, S>,
   ): Array<G> {
-    const groupSet = new Set(originalGroups);
-    const visited = new Set<G>();
+    const remainingGroups = new Set(originalGroups);
     const newRootGroups: Array<G> = [];
     for (const group of originalGroups) {
-      addGroup(group, groupSet, newRootGroups, visited, parentTask);
+      addGroup(group, remainingGroups, newRootGroups, parentTask);
     }
     return newRootGroups;
   }
 
   function addGroup(
     group: G,
-    groupSet: ReadonlySet<G>,
+    remainingGroups: Set<G>,
     newRootGroups: Array<G>,
-    visited: Set<G>,
     parentTask?: Task<T, I, G, S>,
   ): void {
-    if (visited.has(group)) {
+    if (!remainingGroups.delete(group)) {
       return;
     }
-    visited.add(group);
     const parent = group.parent;
     if (parent !== undefined) {
-      if (groupSet.has(parent)) {
-        addGroup(parent, groupSet, newRootGroups, visited, parentTask);
-      }
+      addGroup(parent, remainingGroups, newRootGroups, parentTask);
 
       // Discard newly discovered children of removed parents.
       if (!groupNodes.has(parent)) {
