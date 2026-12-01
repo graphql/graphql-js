@@ -906,11 +906,7 @@ export class Executor<
     items: AsyncIterable<unknown>,
     positionContext: TPositionContext | undefined,
   ): Promise<ReadonlyArray<unknown>> {
-    // do not stream inner lists of multi-dimensional lists
-    const streamUsage =
-      typeof path.key === 'number'
-        ? undefined
-        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
 
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
@@ -1042,6 +1038,16 @@ export class Executor<
     );
   }
 
+  getListStreamUsage(
+    path: Path,
+    fieldDetailsList: FieldDetailsList,
+  ): StreamUsage | undefined {
+    // Do not stream inner lists of multi-dimensional lists.
+    return typeof path.key === 'number'
+      ? undefined
+      : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+  }
+
   completeIterableValue(
     itemType: GraphQLOutputType,
     fieldDetailsList: FieldDetailsList,
@@ -1050,11 +1056,7 @@ export class Executor<
     items: Iterable<unknown>,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    // do not stream inner lists of multi-dimensional lists
-    const streamUsage =
-      typeof path.key === 'number'
-        ? undefined
-        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    const streamUsage = this.getListStreamUsage(path, fieldDetailsList);
 
     // This is specified as a simple map, however we're optimizing the path
     // where the list contains no Promises by avoiding creating another Promise.
