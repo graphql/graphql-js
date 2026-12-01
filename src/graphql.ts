@@ -1,5 +1,6 @@
 /** @category Request Pipeline */
 
+import { ignoreRejection } from './jsutils/ignoreRejection.ts';
 import { isPromiseLike } from './jsutils/isPromise.ts';
 import type { PromiseOrValue } from './jsutils/PromiseOrValue.ts';
 
@@ -219,14 +220,27 @@ export function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
  * @category Request Pipeline
  */
 export function graphqlSync(args: GraphQLArgs): ExecutionResult {
-  const result = graphqlImpl(args);
-
-  // Assert that the execution was synchronous.
-  if (isPromiseLike(result)) {
-    throw new Error('GraphQL execution failed to complete synchronously.');
+  const harness = args.harness ?? defaultHarness;
+  const document = requireSynchronous(parseRequest(args, harness));
+  if (!('kind' in document)) {
+    return document;
+  }
+  const errors = requireSynchronous(
+    harness.validate(args.schema, document, args.rules, args),
+  );
+  if (errors.length > 0) {
+    return { errors };
   }
 
-  return result;
+  return requireSynchronous(harness.execute({ ...args, document }));
+}
+
+function requireSynchronous<T>(value: PromiseOrValue<T>): T {
+  if (isPromiseLike(value)) {
+    ignoreRejection(value);
+    throw new Error('GraphQL execution failed to complete synchronously.');
+  }
+  return value;
 }
 
 function parseRequest(
