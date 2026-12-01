@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 
 import { assert, expect } from 'chai';
 
+import { expectEqualPromisesOrValues } from '../../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../../__testUtils__/expectJSON.ts';
 import { expectPromise } from '../../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
@@ -189,6 +190,22 @@ async function completeAsync(
   }
   // eslint-disable-next-line @typescript-eslint/await-thenable
   return Promise.all(promises);
+}
+
+function completeStreamWithIterationError(initialCount: number) {
+  const document = parse(
+    `{ scalarList @stream(initialCount: ${initialCount}) }`,
+  );
+  const rootValue = {
+    *scalarList() {
+      yield 'first';
+      throw new Error('iteration failed');
+    },
+  };
+  return expectEqualPromisesOrValues([
+    complete(document, rootValue),
+    complete(document, rootValue, true),
+  ]);
 }
 
 describe('Execute: stream directive (legacy)', () => {
@@ -1087,6 +1104,33 @@ describe('Execute: stream directive (legacy)', () => {
       },
     });
   });
+  describe('list iteration errors', () => {
+    const errors = [
+      {
+        message: 'iteration failed',
+        locations: [{ line: 1, column: 3 }],
+        path: ['scalarList'],
+      },
+    ];
+
+    it('reports an error reached in the initial payload', async () => {
+      expectJSON(await completeStreamWithIterationError(2)).toDeepEqual({
+        data: { scalarList: null },
+        errors,
+      });
+    });
+
+    it('reports an error reached in a subsequent payload', async () => {
+      expectJSON(await completeStreamWithIterationError(1)).toDeepEqual([
+        { data: { scalarList: ['first'] }, hasNext: true },
+        {
+          incremental: [{ items: null, path: ['scalarList'], errors }],
+          hasNext: false,
+        },
+      ]);
+    });
+  });
+
   it('Handles error thrown in async iterable after initialCount is reached', async () => {
     const document = parse(`
       query {
