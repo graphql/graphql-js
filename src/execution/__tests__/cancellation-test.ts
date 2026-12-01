@@ -1406,6 +1406,42 @@ describe('Execute: Cancellation', () => {
     expect(calls).to.deep.equal(['isTypeOf']);
   });
 
+  it('closes active lists below nulled parents and leaves sibling lists open', async () => {
+    const pending = promiseWithResolvers<IteratorResult<string>>();
+    const closed: Array<number | 'keep'> = [];
+    const indices = [0, 1];
+    const result = execute({
+      schema: buildSchema(
+        'type Query { keep: [String] branches: [Branch] } type Branch { items: [String] required: String! }',
+      ),
+      document: parse('{ keep branches { items required } }'),
+      rootValue: {
+        keep: list('keep'),
+        branches: indices.map((index) => ({ items: list(index) })),
+      },
+    });
+
+    expect(closed).to.deep.equal(indices);
+    pending.resolve({ done: true, value: undefined });
+    expectJSON(await result).toDeepEqual({
+      data: { keep: [], branches: indices.map(() => null) },
+      errors: indices.map((index) => ({
+        message: 'Cannot return null for non-nullable field Branch.required.',
+        locations: [{ line: 1, column: 25 }],
+        path: ['branches', index, 'required'],
+      })),
+    });
+
+    function list(name: number | 'keep') {
+      return asyncList(
+        () => pending.promise,
+        () => {
+          closed.push(name);
+        },
+      );
+    }
+  });
+
   it('should stop late sibling object completion after non-null bubbling returns a response', async () => {
     const { promise: boomPromise, reject: rejectBoom } =
       promiseWithResolvers<string>();

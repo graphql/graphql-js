@@ -32,6 +32,7 @@ import type {
   GraphQLResolveInfoHelpers,
 } from '../type/definition.ts';
 import {
+  getNullableType,
   isAbstractType,
   isLeafType,
   isListType,
@@ -71,6 +72,7 @@ import type { StreamUsage } from './getStreamUsage.ts';
 import { getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
 import type { ListIterator } from './ListIterator.ts';
+import { PendingWork } from './PendingWork.ts';
 import { ResolverAbortController } from './ResolverAbortController.ts';
 import { getArgumentValues } from './values.ts';
 
@@ -224,7 +226,7 @@ export class Executor<
   promiseAll: <T>(
     values: ReadonlyArray<PromiseOrValue<T>>,
   ) => Promise<Array<T>>;
-  listClosers?: Set<(error: unknown) => void>;
+  listClosers?: PendingWork<(error: unknown) => void>;
 
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
@@ -771,7 +773,7 @@ export class Executor<
 
     // Otherwise, error protection is applied, logging the error and resolving
     // a null value for this field if one is encountered.
-    this.addError(error, path);
+    this.addError(error, path, returnType);
   }
 
   /**
@@ -942,8 +944,8 @@ export class Executor<
     const completedResults: Array<unknown> = [];
     let containsPromise = false;
     let closed = false;
-    const listClosers = (this.listClosers ??= new Set());
-    listClosers.add(close);
+    const listClosers = (this.listClosers ??= new PendingWork());
+    listClosers.add(path, close);
     try {
       if (this.aborted) {
         close(new Error('Aborted!'));
@@ -987,7 +989,7 @@ export class Executor<
         }
         index++;
       }
-      if (listClosers.delete(close)) {
+      if (listClosers.delete(path, close)) {
         list.resolve(
           containsPromise ? Promise.all(completedResults) : completedResults,
         );
@@ -997,7 +999,7 @@ export class Executor<
     }
 
     function close(error: unknown): void {
-      if (listClosers.delete(close)) {
+      if (listClosers.delete(path, close)) {
         closed = true;
         list.reject(error);
         tracker.closeIterator(asyncIterator);
@@ -1476,8 +1478,19 @@ export class Executor<
     );
   }
 
-  addError(error: GraphQLError, path: Path | undefined): void {
+  addError(
+    error: GraphQLError,
+    path: Path | undefined,
+    returnType?: GraphQLOutputType,
+  ): void {
     this.collectedErrors.add(error, path);
+    if (!isLeafType(getNullableType(returnType))) {
+      this.cancelWorkAt(path, error);
+    }
+  }
+
+  cancelWorkAt(path: Path | undefined, error: GraphQLError): void {
+    this.listClosers?.forEachAt(path, (close) => close(error));
   }
 
   private isPathAborted(path: Path): boolean {
@@ -1485,11 +1498,9 @@ export class Executor<
   }
 
   private closePendingLists(): void {
-    if (this.listClosers) {
-      for (const close of this.listClosers) {
-        close(new Error('Aborted!'));
-      }
-    }
+    this.listClosers?.forEachAt(undefined, (close) =>
+      close(new Error('Aborted!')),
+    );
   }
 }
 
