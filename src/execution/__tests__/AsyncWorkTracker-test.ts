@@ -11,6 +11,22 @@ import { AsyncWorkTracker } from '../AsyncWorkTracker.ts';
 import { createSharedExecutionContext } from '../createSharedExecutionContext.ts';
 
 describe('AsyncWorkTracker', () => {
+  it('continues tracking work after a then method throws', async () => {
+    const tracker = new AsyncWorkTracker();
+    const pending = promiseWithResolvers<string>();
+    tracker.addValues([
+      {
+        then() {
+          throw new Error('cannot register handler');
+        },
+      },
+      pending.promise,
+    ]);
+    expect(tracker.wait()).to.be.instanceOf(Promise);
+    pending.resolve('done');
+    await tracker.wait();
+  });
+
   it('works to track promises', async () => {
     const tracker = new AsyncWorkTracker();
     const delayed = promiseWithResolvers<number>();
