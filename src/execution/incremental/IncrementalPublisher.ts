@@ -50,7 +50,7 @@ export class IncrementalPublisher {
     errors: ReadonlyArray<GraphQLError>,
     work: IncrementalWork,
     abortSignal: AbortSignal | undefined,
-    onFinished: () => void,
+    onFinished: (reason?: unknown) => void,
   ): ExperimentalIncrementalExecutionResults {
     const workQueue = createWorkQueue<
       ExecutionGroupValue,

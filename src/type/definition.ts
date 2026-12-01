@@ -2884,7 +2884,11 @@ export interface GraphQLResolveInfo {
    * code that needs runtime variable values should read `variableValues.coerced`.
    */
   readonly variableValues: VariableValues;
-  /** Returns the AbortSignal supplied for this execution, if any. */
+  /**
+   * Returns the shared signal for field resolvers. Execution aborts it on
+   * completion or with the caller's reason on cancellation. Subscription
+   * source resolvers receive the caller's signal, if supplied.
+   */
   readonly getAbortSignal: () => AbortSignal | undefined;
   /** Returns helper functions for tracking asynchronous resolver work. */
   readonly getAsyncHelpers: () => GraphQLResolveInfoHelpers;
