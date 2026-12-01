@@ -1153,20 +1153,28 @@ function executeSubscription(
     const result = resolveFn(rootValue, args, contextValue, info);
 
     if (isPromiseLike(result)) {
-      const promisedResult = Promise.resolve(result);
-      const promise = externalAbortSignal
-        ? cancellablePromise(promisedResult, externalAbortSignal)
-        : promisedResult;
-      return promise
-        .then(assertEventStream)
-        .then(undefined, (error: unknown) => {
+      return resolvePromisedEventStream(result, externalAbortSignal).then(
+        undefined,
+        (error: unknown) => {
           throw locatedError(error, fieldNodes, pathToArray(path));
-        });
+        },
+      );
     }
     return assertEventStream(result);
   } catch (error) {
     throw locatedError(error, fieldNodes, pathToArray(path));
   }
+}
+
+function resolvePromisedEventStream(
+  result: PromiseLike<unknown>,
+  abortSignal: AbortSignal | undefined,
+): Promise<AsyncIterable<unknown>> {
+  const promisedResult = Promise.resolve(result);
+  const promise = abortSignal
+    ? cancellablePromise(promisedResult, abortSignal)
+    : promisedResult;
+  return promise.then(assertEventStream);
 }
 
 function assertEventStream(result: unknown): AsyncIterable<unknown> {
