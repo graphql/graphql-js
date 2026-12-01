@@ -1064,6 +1064,7 @@ export class Executor<
     const completedResults: Array<unknown> = [];
     let index = 0;
     const iterator = items[Symbol.iterator]();
+    let reading = false;
     try {
       while (true) {
         if (
@@ -1079,13 +1080,14 @@ export class Executor<
         ) {
           break;
         }
+        reading = true;
         const iteration = iterator.next();
         if (iteration.done) {
           break;
         }
 
         const item = iteration.value;
-
+        reading = false;
         // No need to modify the info object containing the path,
         // since from here on it is not ever accessed by resolver functions.
         const itemPath = addPath(path, index, undefined);
@@ -1111,7 +1113,11 @@ export class Executor<
       if (containsPromise) {
         asyncWorkTracker.addValues(completedResults);
       }
-      asyncWorkTracker.collectIteratorPromises(iterator);
+      if (reading) {
+        asyncWorkTracker.closeIterator(iterator);
+      } else {
+        asyncWorkTracker.collectIteratorPromises(iterator);
+      }
       throw error;
     }
 
