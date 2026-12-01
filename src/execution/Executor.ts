@@ -1115,7 +1115,7 @@ export class Executor<
       if (reading) {
         asyncWorkTracker.closeIterator(iterator);
       } else {
-        asyncWorkTracker.collectIteratorPromises(iterator);
+        asyncWorkTracker.collectIteratorPromises(iterator, itemType);
       }
       throw error;
     }
