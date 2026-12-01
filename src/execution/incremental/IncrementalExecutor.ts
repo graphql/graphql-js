@@ -727,31 +727,23 @@ export class IncrementalExecutor<
       'Cancelled secondary to null within original result',
     );
 
-    const filteredTasks: Array<ExecutionGroup> = [];
-    for (const task of tasks) {
-      if (collectedErrors.hasNulledPosition(task.path)) {
-        const aborted = task.computation.abort(cancellationReason);
-        invariant(!isPromiseLike(aborted));
-      } else {
-        filteredTasks.push(task);
-      }
-    }
-
-    const filteredStreams: Array<ItemStream> = [];
-    for (const stream of streams) {
-      if (collectedErrors.hasNulledPosition(stream.path)) {
-        const aborted = stream.queue.abort(cancellationReason);
-        invariant(!isPromiseLike(aborted));
-      } else {
-        filteredStreams.push(stream);
-      }
-    }
-
     return {
       groups,
-      tasks: filteredTasks,
-      streams: filteredStreams,
+      tasks: tasks.filter(isVisible),
+      streams: streams.filter(isVisible),
     };
+
+    function isVisible(taskOrStream: ExecutionGroup | ItemStream): boolean {
+      if (!collectedErrors.hasNulledPosition(taskOrStream.path)) {
+        return true;
+      }
+      const aborted =
+        'queue' in taskOrStream
+          ? taskOrStream.queue.abort(cancellationReason)
+          : taskOrStream.computation.abort(cancellationReason);
+      invariant(!isPromiseLike(aborted));
+      return false;
+    }
   }
 
   /**
