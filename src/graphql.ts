@@ -11,7 +11,6 @@ import type { DocumentNode } from './language/ast.ts';
 import type { ParseOptions } from './language/parser.ts';
 import type { Source } from './language/source.ts';
 
-import type { GraphQLSchema } from './type/schema.ts';
 import { validateSchema } from './type/validate.ts';
 
 import type { ValidationOptions } from './validation/validate.ts';
@@ -162,9 +161,29 @@ export interface GraphQLArgs
  * ```
  * @category Request Pipeline
  */
-export function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
-  // Always return a Promise for a consistent API.
-  return new Promise((resolve) => resolve(graphqlImpl(args)));
+export async function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
+  const harness = args.harness ?? defaultHarness;
+  const { schema } = args;
+  let document = parseRequest(args, harness);
+  if (isPromiseLike(document)) {
+    try {
+      document = await document;
+    } catch (syntaxError) {
+      return { errors: [ensureGraphQLError(syntaxError)] };
+    }
+  }
+  if (!('kind' in document)) {
+    return document;
+  }
+
+  let errors = harness.validate(schema, document, args.rules, args);
+  if (isPromiseLike(errors)) {
+    errors = await errors;
+  }
+  if (errors.length > 0) {
+    return { errors };
+  }
+  return harness.execute({ ...args, document });
 }
 
 /**
@@ -256,58 +275,4 @@ function parseRequest(
   } catch (syntaxError) {
     return { errors: [ensureGraphQLError(syntaxError)] };
   }
-}
-
-function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
-  const harness = args.harness ?? defaultHarness;
-  const { schema } = args;
-  const document = parseRequest(args, harness);
-  if (isPromiseLike(document)) {
-    return document.then(
-      (resolvedDocument) =>
-        validateAndExecute(harness, args, schema, resolvedDocument),
-      (syntaxError: unknown) => ({ errors: [ensureGraphQLError(syntaxError)] }),
-    );
-  }
-
-  return 'kind' in document
-    ? validateAndExecute(harness, args, schema, document)
-    : document;
-}
-
-function validateAndExecute(
-  harness: GraphQLHarness,
-  args: GraphQLArgs,
-  schema: GraphQLSchema,
-  document: DocumentNode,
-): PromiseOrValue<ExecutionResult> {
-  // Validate
-  const validationResult = harness.validate(schema, document, args.rules, args);
-
-  if (isPromiseLike(validationResult)) {
-    return validationResult.then((resolvedValidationResult) =>
-      checkValidationAndExecute(
-        harness,
-        args,
-        resolvedValidationResult,
-        document,
-      ),
-    );
-  }
-
-  return checkValidationAndExecute(harness, args, validationResult, document);
-}
-
-function checkValidationAndExecute(
-  harness: GraphQLHarness,
-  args: GraphQLArgs,
-  validationResult: ReadonlyArray<GraphQLError>,
-  document: DocumentNode,
-): PromiseOrValue<ExecutionResult> {
-  if (validationResult.length > 0) {
-    return { errors: validationResult };
-  }
-
-  // Execute
-  return harness.execute({ ...args, document });
 }
