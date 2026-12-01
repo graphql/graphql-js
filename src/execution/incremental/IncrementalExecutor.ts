@@ -27,6 +27,7 @@ import type {
   GraphQLResolveInfo,
 } from '../../type/definition.ts';
 
+import { BufferedStreamItems } from '../BufferedStreamItems.ts';
 import type {
   DeferUsage,
   FieldDetailsList,
@@ -826,6 +827,18 @@ export class IncrementalExecutor<
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
   ): void {
+    if (!iterator.isAsync) {
+      const buffered = new BufferedStreamItems(
+        iterator.handle,
+        itemType,
+        this.sharedExecutionContext.asyncWorkTracker,
+      );
+      if (this.aborted) {
+        buffered.return();
+        return;
+      }
+      iterator.handle = buffered;
+    }
     const queue = this.buildStreamItemQueue(
       index,
       path,
@@ -872,21 +885,7 @@ export class IncrementalExecutor<
             }
           }
           if (!sourceExhausted) {
-            if (iterator.isAsync) {
-              asyncWorkTracker.closeIterator(iterator.handle);
-            } else {
-              // The pull that triggered cancellation can still report completion.
-              asyncWorkTracker.add(
-                Promise.resolve().then(() => {
-                  if (!sourceExhausted) {
-                    asyncWorkTracker.collectIteratorPromises(
-                      iterator.handle,
-                      itemType,
-                    );
-                  }
-                }),
-              );
-            }
+            asyncWorkTracker.closeIterator(iterator.handle);
           }
         });
         // Stopping a stream before its first pull can still start async cleanup.

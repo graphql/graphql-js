@@ -8,6 +8,7 @@ import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import type { GraphQLOutputType } from '../type/definition.ts';
 import { getNullableType, isListType } from '../type/definition.ts';
 
+import { BufferedStreamItems } from './BufferedStreamItems.ts';
 import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
 
 /** @internal */
@@ -102,6 +103,11 @@ export class AsyncWorkTracker {
     iterator: Iterator<unknown>,
     itemType: GraphQLOutputType,
   ): void {
+    // A stream buffer already observed its promises and owns its unread rows.
+    if (iterator instanceof BufferedStreamItems) {
+      iterator.return();
+      return;
+    }
     try {
       while (true) {
         const iteration = iterator.next();

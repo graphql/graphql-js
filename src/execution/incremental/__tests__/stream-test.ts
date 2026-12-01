@@ -6,8 +6,9 @@ import { assert, expect } from 'chai';
 import { expectEqualPromisesOrValues } from '../../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../../__testUtils__/expectJSON.ts';
 import { expectPromise } from '../../../__testUtils__/expectPromise.ts';
+import { expectToThrow } from '../../../__testUtils__/expectToThrow.ts';
 import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
-import { spyOnMethod } from '../../../__testUtils__/spyOn.ts';
+import { spyOn, spyOnMethod } from '../../../__testUtils__/spyOn.ts';
 import { withAsyncUsing } from '../../../__testUtils__/withAsyncUsing.ts';
 
 import type { PromiseOrValue } from '../../../jsutils/PromiseOrValue.ts';
@@ -26,6 +27,7 @@ import { GraphQLSchema } from '../../../type/schema.ts';
 
 import { buildSchema } from '../../../utilities/buildASTSchema.ts';
 
+import { AbortedGraphQLExecutionError } from '../../AbortedGraphQLExecutionError.ts';
 import { experimentalExecuteIncrementally } from '../../execute.ts';
 import type { ExecutionHooks } from '../../ExecutionArgs.ts';
 
@@ -226,6 +228,31 @@ async function cancelStreamDuringPull(hooks: ExecutionHooks = {}) {
   await started.promise;
   await result.subsequentResults.return();
   return pending;
+}
+
+async function completeStreamWithStoredPromises(enableEarlyExecution: boolean) {
+  const item = promiseWithResolvers<string>();
+  const initialItem = promiseWithResolvers<Array<string>>();
+  const row = promiseWithResolvers<Array<string>>();
+  const result = complete(
+    parse('{ scalarListList @stream(initialCount: 1) }'),
+    {
+      scalarListList: [
+        initialItem.promise,
+        // Fill the eager queue before either promised row is pulled.
+        ...Array<null>(100).fill(null),
+        row.promise,
+        Promise.resolve(new Set([item.promise]).values()),
+      ].values(),
+    },
+    enableEarlyExecution,
+  );
+  await resolveOnNextTick();
+  row.reject(new Error('stored row'));
+  item.reject(new Error('stored item'));
+  await setImmediate();
+  initialItem.resolve(['first']);
+  return result;
 }
 
 function completeStreamWithIterationError(initialCount: number) {
@@ -599,6 +626,65 @@ describe('Execute: stream directive', () => {
       },
     ]);
   });
+  describe('stored promises that reject before stream delivery', () => {
+    const expected = [
+      {
+        data: { scalarListList: [['first']] },
+        hasNext: true,
+        pending: [{ id: '0', path: ['scalarListList'] }],
+      },
+      {
+        incremental: [{ id: '0', items: Array<null>(100).fill(null) }],
+        hasNext: true,
+      },
+      {
+        incremental: [
+          {
+            id: '0',
+            items: [null],
+            errors: [
+              {
+                message: 'stored row',
+                locations: [{ line: 1, column: 3 }],
+                path: ['scalarListList', 101],
+              },
+            ],
+          },
+        ],
+        hasNext: true,
+      },
+      {
+        incremental: [
+          {
+            id: '0',
+            items: [[null]],
+            errors: [
+              {
+                message: 'stored item',
+                locations: [{ line: 1, column: 3 }],
+                path: ['scalarListList', 102, 0],
+              },
+            ],
+          },
+        ],
+        hasNext: false,
+        completed: [{ id: '0' }],
+      },
+    ];
+
+    it('reports errors at their item positions during lazy execution', async () => {
+      expectJSON(await completeStreamWithStoredPromises(false)).toDeepEqual(
+        expected,
+      );
+    });
+
+    it('reports errors at their item positions during early execution', async () => {
+      expectJSON(await completeStreamWithStoredPromises(true)).toDeepEqual(
+        expected,
+      );
+    });
+  });
+
   it('acquires a nested async iterator when its row is discarded', async () => {
     const row = Object.assign([1], {
       async *[Symbol.asyncIterator]() {
@@ -747,6 +833,60 @@ describe('Execute: stream directive', () => {
     ]);
   });
 
+  it('waits for a stream item when observing it aborts execution', async () => {
+    const controller = new AbortController();
+    const pending = promiseWithResolvers<string>();
+    const finished = spyOn(() => undefined);
+    const item: PromiseLike<string> = {
+      then(onFulfilled, onRejected) {
+        controller.abort();
+        return pending.promise.then(onFulfilled, onRejected);
+      },
+    };
+    expect(() =>
+      experimentalExecuteIncrementally({
+        schema,
+        document: parse('{ scalarList @stream }'),
+        rootValue: { scalarList: [item] },
+        abortSignal: controller.signal,
+        hooks: { asyncWorkFinished: finished },
+      }),
+    ).to.throw('This operation was aborted');
+    await setImmediate();
+    expect(finished.callCount).to.equal(0);
+    pending.resolve('item');
+    await setImmediate();
+    expect(finished.callCount).to.equal(1);
+  });
+
+  it('closes buffered rows when the synchronous stream source aborts execution', async () => {
+    const controller = new AbortController();
+    async function* values() {
+      yield await Promise.resolve('later');
+    }
+    const row = values();
+    const returned = spyOnMethod(row, 'return');
+    const error = expectToThrow(() =>
+      experimentalExecuteIncrementally({
+        schema,
+        document: parse('{ scalarListList @stream(initialCount: 1) }'),
+        rootValue: {
+          *scalarListList() {
+            yield ['initial'];
+            controller.abort();
+            yield row;
+          },
+        },
+        abortSignal: controller.signal,
+      }),
+    );
+    assert(error instanceof AbortedGraphQLExecutionError);
+    expectJSON(await error.abortedResult).toDeepEqual({
+      data: { scalarListList: [['initial']] },
+    });
+    expect(returned.callCount).to.equal(1);
+  });
+
   it('finishes incremental execution once when the consumer returns after the final payload', async () => {
     let finishes = 0;
     const result = await experimentalExecuteIncrementally({
@@ -787,6 +927,30 @@ describe('Execute: stream directive', () => {
       }),
     ).to.throw('caller stopped');
     await finished.promise;
+  });
+
+  it('reads the finite synchronous source before its stream is cancelled', async () => {
+    let pulls = 0;
+    const source = {
+      [Symbol.iterator]() {
+        return this;
+      },
+      next() {
+        ++pulls;
+        return pulls <= 3
+          ? { done: false, value: 'item' }
+          : { done: true, value: undefined };
+      },
+    };
+    const response = await experimentalExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream(initialCount: 1) }'),
+      rootValue: { scalarList: source },
+    });
+    assert('initialResult' in response);
+    expect(pulls).to.equal(4);
+    await response.subsequentResults.return();
+    expect(pulls).to.equal(4);
   });
 
   it('closes the producer after an early non-null item fails while the next pull is pending', async () => {

@@ -142,22 +142,20 @@ function* abortOnFinalPull(controller: AbortController) {
   controller.abort();
 }
 
-async function expectNoReturnAfterFinalStreamPull(
+function expectNoReturnAfterFinalStreamPull(
   executeIncrementally: ExecuteIncrementally,
 ) {
   const controller = new AbortController();
   const items = abortOnFinalPull(controller);
   const returned = spyOnMethod(items, 'return');
-  const result = await executeIncrementally({
-    schema,
-    document: parse('{ todo { items @stream(initialCount: 1) } }'),
-    rootValue: { todo: { items } },
-    abortSignal: controller.signal,
-  });
-  assert('initialResult' in result);
-  await expectPromise(result.subsequentResults.next()).toRejectWith(
-    'This operation was aborted',
-  );
+  expect(() =>
+    executeIncrementally({
+      schema,
+      document: parse('{ todo { items @stream(initialCount: 1) } }'),
+      rootValue: { todo: { items } },
+      abortSignal: controller.signal,
+    }),
+  ).to.throw('This operation was aborted');
   expect(returned.callCount).to.equal(0);
 }
 
