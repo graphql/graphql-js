@@ -544,6 +544,42 @@ describe('Execute: Hooks', () => {
     expect(hook.callCount).to.equal(1);
   });
 
+  it('waits for a deferred resolver that cancels before returning its promise', async () => {
+    const controller = new AbortController();
+    const items = promiseWithResolvers<ReadonlyArray<string>>();
+    const finished = promiseWithResolvers<undefined>();
+    const events: Array<string> = [];
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { id ... @defer { items } } }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        todo: {
+          id: '1',
+          items() {
+            controller.abort();
+            events.push('returned');
+            return items.promise;
+          },
+        },
+      },
+      hooks: {
+        asyncWorkFinished() {
+          events.push('finished');
+          finished.resolve(undefined);
+        },
+      },
+    });
+    assert('initialResult' in result);
+    const next = result.subsequentResults.next().catch(() => undefined);
+    await resolveOnNextTick();
+    expect(events).to.deep.equal(['returned']);
+    items.resolve(['late']);
+    await next;
+    await finished.promise;
+    expect(events).to.deep.equal(['returned', 'finished']);
+  });
+
   it('fires asyncWorkFinished after all incremental payloads are delivered', async () => {
     const { promise: deferredItems, resolve: resolveDeferredItems } =
       promiseWithResolvers<ReadonlyArray<string>>();

@@ -618,6 +618,7 @@ export class IncrementalExecutor<
     deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>,
   ): void {
     const createSubExecutor = this.getCreateSubExecutor();
+    const { asyncWorkTracker } = this.sharedExecutionContext;
     for (const [deferUsageSet, groupedFieldSet] of newGroupedFieldSets) {
       const deliveryGroups = getDeliveryGroups(deferUsageSet, deliveryGroupMap);
 
@@ -628,13 +629,15 @@ export class IncrementalExecutor<
         path,
         computation: new Computation(
           () =>
-            executor.executeExecutionGroup(
-              deliveryGroups,
-              parentType,
-              sourceValue,
-              path,
-              groupedFieldSet,
-              deliveryGroupMap,
+            asyncWorkTracker.run(() =>
+              executor.executeExecutionGroup(
+                deliveryGroups,
+                parentType,
+                sourceValue,
+                path,
+                groupedFieldSet,
+                deliveryGroupMap,
+              ),
             ),
           (reason) => executor.abort(reason),
         ),
