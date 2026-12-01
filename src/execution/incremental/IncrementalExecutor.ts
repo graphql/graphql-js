@@ -856,15 +856,15 @@ export class IncrementalExecutor<
     const { asyncWorkTracker } = this.sharedExecutionContext;
     return new Queue<StreamItemResult>(
       async ({ push, stop, onStop, started }) => {
-        const abortStreamItems = new Set<(reason?: unknown) => void>();
+        const activeItems = new Set<IncrementalExecutor<TExperimental>>();
         let finishedNormally = false;
         let stopRequested = false;
 
         onStop((reason) => {
           stopRequested = true;
           if (!finishedNormally) {
-            for (const abortStreamItem of abortStreamItems) {
-              abortStreamItem(reason);
+            for (const executor of activeItems) {
+              executor.abort(reason);
             }
             if (iterator.isAsync) {
               asyncWorkTracker.closeIterator(iterator.handle);
@@ -929,16 +929,14 @@ export class IncrementalExecutor<
             );
             if (isPromiseLike(streamItemResult)) {
               if (enableEarlyExecution) {
-                const abortStreamItem = (reason?: unknown) =>
-                  executor.abort(reason);
-                abortStreamItems.add(abortStreamItem);
+                activeItems.add(executor);
                 streamItemResult = streamItemResult.then(
                   (resolved) => {
-                    abortStreamItems.delete(abortStreamItem);
+                    activeItems.delete(executor);
                     return resolved;
                   },
                   (error: unknown) => {
-                    abortStreamItems.delete(abortStreamItem);
+                    activeItems.delete(executor);
                     throw error;
                   },
                 );
