@@ -7,6 +7,7 @@ import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
 import { spyOn } from '../../../__testUtils__/spyOn.ts';
 
 import { isPromise } from '../../../jsutils/isPromise.ts';
+import { promiseWithResolvers } from '../../../jsutils/promiseWithResolvers.ts';
 
 import { Computation } from '../Computation.ts';
 
@@ -194,6 +195,17 @@ describe('Computation', () => {
     resolveCleanup();
     await abortResult;
     expect(abortSettled).to.equal(true);
+  });
+
+  it('keeps the abort reason after pending work settles', async () => {
+    const pending = promiseWithResolvers<number>();
+    const computation = new Computation(() => pending.promise);
+    const reason = new Error('cancelled');
+    computation.prime();
+    abortIgnoringCleanup(computation, reason);
+    pending.resolve(1);
+    await pending.promise;
+    expect(() => computation.result()).to.throw(reason);
   });
 
   it('can be aborted with a provided reason before running', () => {
