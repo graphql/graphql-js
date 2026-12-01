@@ -989,8 +989,10 @@ function completeListValue(
   // where the list contains no Promises by avoiding creating another Promise.
   const itemType = returnType.ofType;
   let containsPromise = false;
-  const completedResults = Array.from(result, completeListItem);
-
+  const completedResults: Array<unknown> = [];
+  for (const item of result) {
+    completedResults.push(completeListItem(item, completedResults.length));
+  }
   return containsPromise ? Promise.all(completedResults) : completedResults;
 
   function completeListItem(item: unknown, index: number): unknown {
