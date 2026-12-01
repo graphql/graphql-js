@@ -135,6 +135,7 @@ export { getStreamUsage };
 
 class CollectedErrors {
   private _errorPositions?: Set<Path | undefined>;
+  private _lastLiveParent: Path | undefined;
   private _errors: Array<GraphQLError> = [];
 
   get errors(): ReadonlyArray<GraphQLError> {
@@ -158,13 +159,15 @@ class CollectedErrors {
       return false;
     }
     let path = startPath;
-    while (path !== undefined) {
-      if (this._errorPositions.has(path)) {
-        return true;
+    while (!this._errorPositions.has(path)) {
+      // Sibling fields and list items share the same ancestors.
+      if (path === this._lastLiveParent || path === undefined) {
+        this._lastLiveParent = startPath?.prev;
+        return false;
       }
       path = path.prev;
     }
-    return this._errorPositions.has(undefined);
+    return true;
   }
 }
 
