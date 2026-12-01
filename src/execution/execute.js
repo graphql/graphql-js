@@ -1,10 +1,11 @@
 import type { Path } from '../jsutils/Path';
-import type { ObjMap } from '../jsutils/ObjMap';
+import type { ObjMap, ReadOnlyObjMapLike } from '../jsutils/ObjMap';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue';
 import inspect from '../jsutils/inspect';
 import memoize3 from '../jsutils/memoize3';
 import invariant from '../jsutils/invariant';
 import devAssert from '../jsutils/devAssert';
+import ignoreRejection from '../jsutils/ignoreRejection';
 import isPromise from '../jsutils/isPromise';
 import isObjectLike from '../jsutils/isObjectLike';
 import safeArrayFrom from '../jsutils/safeArrayFrom';
@@ -878,19 +879,34 @@ function completeListValue(
   path: Path,
   result: mixed,
 ): PromiseOrValue<$ReadOnlyArray<mixed>> {
-  // This is specified as a simple map, however we're optimizing the path
-  // where the list contains no Promises by avoiding creating another Promise.
   const itemType = returnType.ofType;
-  let containsPromise = false;
-  const completedResults = safeArrayFrom(result, completeListItem);
-
-  if (completedResults == null) {
-    throw new GraphQLError(
-      `Expected Iterable, but did not find one for field "${info.parentType.name}.${info.fieldName}".`,
+  let pending;
+  let failedIndex;
+  try {
+    const completedResults = safeArrayFrom(
+      result,
+      completeListItem,
+      (iterator) => {
+        if (failedIndex !== undefined) {
+          collectIteratorPromises(iterator);
+          failedIndex = undefined;
+        }
+      },
     );
+    if (completedResults == null) {
+      throw new GraphQLError(
+        `Expected Iterable, but did not find one for field "${info.parentType.name}.${info.fieldName}".`,
+      );
+    }
+    // Return the array directly if every collected item completed synchronously.
+    return pending ? Promise.all(completedResults) : completedResults;
+  } catch (error) {
+    pending?.forEach(ignoreRejection);
+    if (failedIndex !== undefined && isObjectLike(result)) {
+      observeIndexedList(result, failedIndex + 1);
+    }
+    throw error;
   }
-
-  return containsPromise ? Promise.all(completedResults) : completedResults;
 
   function completeListItem(item: mixed, index: number): mixed {
     // No need to modify the info object containing the path,
@@ -921,10 +937,9 @@ function completeListValue(
       }
 
       if (isPromise(completedItem)) {
-        containsPromise = true;
         // Note: we don't rely on a `catch` method, but we do expect "thenable"
         // to take a second callback for the error case.
-        return completedItem.then(undefined, (rawError) => {
+        const promise = completedItem.then(undefined, (rawError) => {
           const error = locatedError(
             rawError,
             fieldNodes,
@@ -932,12 +947,57 @@ function completeListValue(
           );
           return handleFieldError(error, itemType, exeContext);
         });
+        if (pending === undefined) {
+          pending = [];
+        }
+        pending.push(promise);
+        return promise;
       }
       return completedItem;
     } catch (rawError) {
       const error = locatedError(rawError, fieldNodes, pathToArray(itemPath));
+      if (isNonNullType(itemType)) {
+        failedIndex = index;
+      }
       return handleFieldError(error, itemType, exeContext);
     }
+  }
+}
+
+function collectIteratorPromises(iterator: Iterator<mixed>): void {
+  try {
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const step = iterator.next();
+      if (step.done) {
+        return;
+      }
+      ignoreRejection(step.value);
+    }
+  } catch (_error) {
+    // Preserve the error that stopped list completion.
+  }
+}
+
+function observeIndexedList(
+  items: ReadOnlyObjMapLike<mixed>,
+  start: number,
+): void {
+  try {
+    const array = Array.isArray(items);
+    const length = items.length;
+    if (typeof length === 'number' && length >= 0 && length % 1 === 0) {
+      for (let i = start; i < length; ++i) {
+        if (!array && !Object.prototype.hasOwnProperty.call(items, i)) {
+          break;
+        }
+        if (i in items) {
+          ignoreRejection(items[String(i)]);
+        }
+      }
+    }
+  } catch (_error) {
+    // Preserve the error that stopped list completion.
   }
 }
 

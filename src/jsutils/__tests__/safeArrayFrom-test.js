@@ -57,6 +57,15 @@ describe('safeArrayFrom', () => {
     expect(safeArrayFrom(generatorFunc)).to.equal(null);
   });
 
+  it('preserves an iteration error without an error callback', () => {
+    function* items() {
+      yield 1;
+      throw new Error('Cannot read');
+    }
+
+    expect(() => safeArrayFrom(items())).to.throw('Cannot read');
+  });
+
   it('should return `null` for non-collections', () => {
     expect(safeArrayFrom(null)).to.equal(null);
     expect(safeArrayFrom(undefined)).to.equal(null);
