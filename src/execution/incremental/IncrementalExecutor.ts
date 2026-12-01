@@ -643,6 +643,8 @@ export class IncrementalExecutor<
         ),
       };
 
+      this.getOrCreateIncrementalWork().tasks.push(executionGroup);
+
       const parentDeferUsages = this.deferUsageSet;
 
       if (this.validatedExecutionArgs.enableEarlyExecution) {
@@ -653,8 +655,6 @@ export class IncrementalExecutor<
           executionGroup.computation.prime();
         }
       }
-
-      this.getOrCreateIncrementalWork().tasks.push(executionGroup);
     }
   }
 

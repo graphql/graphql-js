@@ -11,6 +11,7 @@ export class Computation<T> {
   private _fn: () => PromiseOrValue<T>;
   private _onAbort: ((reason?: unknown) => PromiseOrValue<void>) | undefined;
   private _maybePromise?: MaybePromise<T>;
+  private _started = false;
   constructor(
     fn: () => PromiseOrValue<T>,
     onAbort?: (reason?: unknown) => PromiseOrValue<void>,
@@ -22,6 +23,7 @@ export class Computation<T> {
     if (this._maybePromise) {
       return this._maybePromise;
     }
+    this._started = true;
     try {
       const result = this._fn();
       if (isPromiseLike(result)) {
@@ -50,21 +52,13 @@ export class Computation<T> {
   }
   abort(reason?: unknown): PromiseOrValue<void> {
     const maybePromise = this._maybePromise;
-    if (!maybePromise) {
+    if (!maybePromise || maybePromise.status === 'pending') {
       this._maybePromise = {
         status: 'rejected',
         reason,
       };
-      return;
-    }
-    const status = maybePromise.status;
-    if (status === 'pending') {
-      this._maybePromise = {
-        status: 'rejected',
-        reason,
-      };
-      if (this._onAbort) {
-        return this._onAbort(reason);
+      if (this._started) {
+        return this._onAbort?.(reason);
       }
     }
   }
