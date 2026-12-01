@@ -229,24 +229,25 @@ export function graphqlSync(args: GraphQLArgs): ExecutionResult {
   return result;
 }
 
-function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
-  const harness = args.harness ?? defaultHarness;
-  const { schema, source } = args;
-
-  // Validate Schema
-  const schemaValidationErrors = validateSchema(schema);
-  if (schemaValidationErrors.length > 0) {
-    return { errors: schemaValidationErrors };
+function parseRequest(
+  args: GraphQLArgs,
+  harness: GraphQLHarness,
+): PromiseOrValue<DocumentNode> | { errors: ReadonlyArray<GraphQLError> } {
+  const errors = validateSchema(args.schema);
+  if (errors.length > 0) {
+    return { errors };
   }
-
-  // Parse
-  let document;
   try {
-    document = harness.parse(source, args);
+    return harness.parse(args.source, args);
   } catch (syntaxError) {
     return { errors: [ensureGraphQLError(syntaxError)] };
   }
+}
 
+function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
+  const harness = args.harness ?? defaultHarness;
+  const { schema } = args;
+  const document = parseRequest(args, harness);
   if (isPromiseLike(document)) {
     return document.then(
       (resolvedDocument) =>
@@ -255,7 +256,9 @@ function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
     );
   }
 
-  return validateAndExecute(harness, args, schema, document);
+  return 'kind' in document
+    ? validateAndExecute(harness, args, schema, document)
+    : document;
 }
 
 function validateAndExecute(
