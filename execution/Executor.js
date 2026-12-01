@@ -6,10 +6,10 @@ const invariant_ts_1 = require("../jsutils/invariant.js");
 const isAsyncIterable_ts_1 = require("../jsutils/isAsyncIterable.js");
 const isIterableObject_ts_1 = require("../jsutils/isIterableObject.js");
 const isPromise_ts_1 = require("../jsutils/isPromise.js");
-const memoize2_ts_1 = require("../jsutils/memoize2.js");
 const memoize3_ts_1 = require("../jsutils/memoize3.js");
 const Path_ts_1 = require("../jsutils/Path.js");
 const promiseReduce_ts_1 = require("../jsutils/promiseReduce.js");
+const promiseWithResolvers_ts_1 = require("../jsutils/promiseWithResolvers.js");
 const ensureGraphQLError_ts_1 = require("../error/ensureGraphQLError.js");
 const GraphQLError_ts_1 = require("../error/GraphQLError.js");
 const locatedError_ts_1 = require("../error/locatedError.js");
@@ -20,20 +20,18 @@ const AbortedGraphQLExecutionError_ts_1 = require("./AbortedGraphQLExecutionErro
 const buildResolveInfo_ts_1 = require("./buildResolveInfo.js");
 const cancellablePromise_ts_1 = require("./cancellablePromise.js");
 const collectFields_ts_1 = require("./collectFields.js");
-const collectIteratorPromises_ts_1 = require("./collectIteratorPromises.js");
 const createSharedExecutionContext_ts_1 = require("./createSharedExecutionContext.js");
 const getStreamUsage_ts_1 = require("./getStreamUsage.js");
+Object.defineProperty(exports, "getStreamUsage", { enumerable: true, get: function () { return getStreamUsage_ts_1.getStreamUsage; } });
 const hooks_ts_1 = require("./hooks.js");
-const returnIteratorCatchingErrors_ts_1 = require("./returnIteratorCatchingErrors.js");
+const ResolverAbortController_ts_1 = require("./ResolverAbortController.js");
 const values_ts_1 = require("./values.js");
 exports.collectSubfields = (0, memoize3_ts_1.memoize3)((validatedExecutionArgs, returnType, fieldDetailsList) => {
     const { schema, fragments, variableValues, hideSuggestions } = validatedExecutionArgs;
     return (0, collectFields_ts_1.collectSubfields)(schema, fragments, variableValues, returnType, fieldDetailsList, hideSuggestions);
 });
-exports.getStreamUsage = (0, memoize2_ts_1.memoize2)((validatedExecutionArgs, fieldDetailsList) => (0, getStreamUsage_ts_1.getStreamUsage)(validatedExecutionArgs, fieldDetailsList));
 class CollectedErrors {
     constructor() {
-        this._errorPositions = new Set();
         this._errors = [];
     }
     get errors() {
@@ -43,10 +41,13 @@ class CollectedErrors {
         if (this.hasNulledPosition(path)) {
             return;
         }
-        this._errorPositions.add(path);
+        (this._errorPositions ??= new Set()).add(path);
         this._errors.push(error);
     }
     hasNulledPosition(startPath) {
+        if (!this._errorPositions) {
+            return false;
+        }
         let path = startPath;
         while (path !== undefined) {
             if (this._errorPositions.has(path)) {
@@ -65,8 +66,8 @@ class Executor {
         this.abortReason = defaultAbortReason;
         this.collectedErrors = new CollectedErrors();
         if (sharedExecutionContext === undefined) {
-            this.resolverAbortController = new AbortController();
-            this.sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(this.resolverAbortController.signal);
+            this.resolverAbortController = new ResolverAbortController_ts_1.ResolverAbortController();
+            this.sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(this.resolverAbortController.getAbortSignal);
         }
         else {
             this.sharedExecutionContext = sharedExecutionContext;
@@ -128,6 +129,7 @@ class Executor {
                 this.sharedExecutionContext.asyncWorkTracker.add(promise);
                 const { promise: cancellablePromise, abort: abortResultPromise } = (0, cancellablePromise_ts_1.withCancellation)(promise.then((resolved) => this.finish(resolved)));
                 this.abortResultPromise = () => {
+                    maybeRemoveExternalAbortListener();
                     abortResultPromise(this.createAbortedExecutionError(promise));
                 };
                 if (this.aborted) {
@@ -154,12 +156,14 @@ class Executor {
         }
         this.abortResultPromise?.();
         this.resolverAbortController?.abort(this.abortReason);
+        this.closePendingLists();
     }
     finish(result) {
         if (this.aborted) {
             throw this.createAbortedExecutionError(result);
         }
         this.aborted = true;
+        this.closePendingLists();
         return result;
     }
     createAbortedExecutionError(result) {
@@ -169,12 +173,12 @@ class Executor {
         const resolverAbortController = this.resolverAbortController;
         const asyncWorkFinishedHook = this.validatedExecutionArgs.hooks?.asyncWorkFinished;
         if (asyncWorkFinishedHook === undefined) {
-            return () => resolverAbortController?.abort();
+            return (reason) => resolverAbortController?.abort(reason);
         }
         const validatedExecutionArgs = this.validatedExecutionArgs;
         const sharedExecutionContext = this.sharedExecutionContext;
-        return () => {
-            resolverAbortController?.abort();
+        return (reason) => {
+            resolverAbortController?.abort(reason);
             (0, hooks_ts_1.runAsyncWorkFinishedHook)(validatedExecutionArgs, sharedExecutionContext, asyncWorkFinishedHook);
         };
     }
@@ -284,10 +288,7 @@ class Executor {
             }
             const completed = this.completeValue(returnType, fieldDetailsList, info, path, result, positionContext);
             if ((0, isPromise_ts_1.isPromiseLike)(completed)) {
-                return completed.then(undefined, (rawError) => {
-                    this.handleFieldError(rawError, returnType, fieldDetailsList, path);
-                    return null;
-                });
+                return this.handleCompletionRejection(completed, returnType, fieldDetailsList, path);
             }
             return completed;
         }
@@ -351,6 +352,7 @@ class Executor {
         try {
             const resolved = await result;
             if (this.aborted) {
+                this.sharedExecutionContext.asyncWorkTracker.collectListValue(resolved, returnType);
                 throw new Error('Aborted!');
             }
             let completed = this.completeValue(returnType, fieldDetailsList, info, path, resolved, positionContext);
@@ -364,87 +366,101 @@ class Executor {
             return null;
         }
     }
-    async completeAsyncIterableValue(itemType, fieldDetailsList, info, path, items, positionContext) {
-        const streamUsage = typeof path.key === 'number'
-            ? undefined
-            : (0, exports.getStreamUsage)(this.validatedExecutionArgs, fieldDetailsList);
-        let containsPromise = false;
-        const completedResults = [];
+    async collectAsyncIterableValue(returnType, fieldDetailsList, info, path, items, positionContext, list) {
+        const tracker = this.sharedExecutionContext.asyncWorkTracker;
+        const itemType = returnType.ofType;
+        const streamUsage = this.getListStreamUsage(path, fieldDetailsList, items, returnType);
         const asyncIterator = items[Symbol.asyncIterator]();
-        let index = 0;
-        let iteration;
+        const completedResults = [];
+        let containsPromise = false;
+        let closed = false;
+        const listClosers = (this.listClosers ??= new Set());
+        listClosers.add(close);
         try {
-            while (true) {
-                if (streamUsage?.initialCount === index &&
-                    this.handleStream(index, path, { handle: asyncIterator, isAsync: true }, streamUsage, info, itemType)) {
+            if (this.aborted) {
+                close(new Error('Aborted!'));
+            }
+            let index = 0;
+            while (!closed) {
+                if (streamUsage?.initialCount === index && this.handleStream) {
+                    this.handleStream(index, path, { handle: asyncIterator, isAsync: true }, streamUsage, info, itemType);
                     break;
                 }
-                const itemPath = (0, Path_ts_1.addPath)(path, index, undefined);
-                try {
-                    iteration = await asyncIterator.next();
-                }
-                catch (rawError) {
-                    throw (0, locatedError_ts_1.locatedError)(rawError, toNodes(fieldDetailsList), (0, Path_ts_1.pathToArray)(path));
-                }
-                if (this.aborted || iteration.done) {
+                const iteration = await asyncIterator.next();
+                if (iteration.done) {
                     break;
                 }
                 const item = iteration.value;
-                if (this.completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext)) {
+                if (closed) {
+                    tracker.collectListValue(item, itemType);
+                    return;
+                }
+                const pending = this.completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, (0, Path_ts_1.addPath)(path, index, undefined), positionContext);
+                if (pending) {
+                    tracker.add(pending.then(undefined, close));
                     containsPromise = true;
                 }
                 index++;
             }
+            if (listClosers.delete(close)) {
+                list.resolve(containsPromise ? Promise.all(completedResults) : completedResults);
+            }
         }
         catch (error) {
-            this.sharedExecutionContext.asyncWorkTracker.add((0, returnIteratorCatchingErrors_ts_1.returnIteratorCatchingErrors)(asyncIterator));
-            if (containsPromise) {
-                this.sharedExecutionContext.asyncWorkTracker.addValues(completedResults);
-            }
-            throw error;
+            close(error);
         }
-        if (this.aborted) {
-            if (!iteration?.done) {
-                this.sharedExecutionContext.asyncWorkTracker.add((0, returnIteratorCatchingErrors_ts_1.returnIteratorCatchingErrors)(asyncIterator));
+        function close(error) {
+            if (listClosers.delete(close)) {
+                closed = true;
+                list.reject(error);
+                tracker.closeIterator(asyncIterator);
             }
-            throw new Error('Aborted!');
         }
-        return containsPromise
-            ? this.promiseAll(completedResults)
-            : completedResults;
-    }
-    handleStream(_index, _path, _iterator, _streamUsage, _info, _itemType) {
-        return false;
     }
     completeListValue(returnType, fieldDetailsList, info, path, result, positionContext) {
-        const itemType = returnType.ofType;
         if ((0, isAsyncIterable_ts_1.isAsyncIterable)(result)) {
-            return this.completeAsyncIterableValue(itemType, fieldDetailsList, info, path, result, positionContext);
+            const list = (0, promiseWithResolvers_ts_1.promiseWithResolvers)();
+            const collecting = this.collectAsyncIterableValue(returnType, fieldDetailsList, info, path, result, positionContext, list);
+            this.sharedExecutionContext.asyncWorkTracker.add(collecting.catch(list.reject));
+            return list.promise;
         }
         if (!(0, isIterableObject_ts_1.isIterableObject)(result)) {
             throw new GraphQLError_ts_1.GraphQLError(`Expected Iterable, but did not find one for field "${info.parentType}.${info.fieldName}".`);
         }
-        return this.completeIterableValue(itemType, fieldDetailsList, info, path, result, positionContext);
+        return this.completeIterableValue(returnType, fieldDetailsList, info, path, result, positionContext);
     }
-    completeIterableValue(itemType, fieldDetailsList, info, path, items, positionContext) {
-        const streamUsage = typeof path.key === 'number'
-            ? undefined
-            : (0, exports.getStreamUsage)(this.validatedExecutionArgs, fieldDetailsList);
+    getListStreamUsage(path, fieldDetailsList, result, returnType) {
+        try {
+            return typeof path.key === 'number'
+                ? undefined
+                : (0, getStreamUsage_ts_1.getStreamUsage)(this.validatedExecutionArgs, fieldDetailsList);
+        }
+        catch (error) {
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(result, returnType);
+            throw error;
+        }
+    }
+    completeIterableValue(returnType, fieldDetailsList, info, path, items, positionContext) {
+        const itemType = returnType.ofType;
+        const streamUsage = this.getListStreamUsage(path, fieldDetailsList, items, returnType);
         let containsPromise = false;
         const completedResults = [];
         let index = 0;
         const iterator = items[Symbol.iterator]();
+        let reading = false;
         try {
             while (true) {
-                if (streamUsage?.initialCount === index &&
-                    this.handleStream(index, path, { handle: iterator }, streamUsage, info, itemType)) {
+                if (streamUsage?.initialCount === index && this.handleStream) {
+                    this.handleStream(index, path, { handle: iterator }, streamUsage, info, itemType);
                     break;
                 }
+                reading = true;
                 const iteration = iterator.next();
                 if (iteration.done) {
                     break;
                 }
                 const item = iteration.value;
+                reading = false;
                 const itemPath = (0, Path_ts_1.addPath)(path, index, undefined);
                 if (this.completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext)) {
                     containsPromise = true;
@@ -457,7 +473,12 @@ class Executor {
             if (containsPromise) {
                 asyncWorkTracker.addValues(completedResults);
             }
-            asyncWorkTracker.addValues((0, collectIteratorPromises_ts_1.collectIteratorPromises)(iterator));
+            if (reading) {
+                asyncWorkTracker.closeIterator(iterator);
+            }
+            else {
+                asyncWorkTracker.collectIteratorPromises(iterator, itemType);
+            }
             throw error;
         }
         return containsPromise
@@ -466,23 +487,16 @@ class Executor {
     }
     completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext) {
         if ((0, isPromise_ts_1.isPromiseLike)(item)) {
-            completedResults.push(this.completePromisedListItemValue(item, itemType, fieldDetailsList, info, itemPath, positionContext));
-            return true;
+            const pending = this.completePromisedValue(itemType, fieldDetailsList, info, itemPath, item, positionContext);
+            completedResults.push(pending);
+            return pending;
         }
-        else if (this.completeListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext)) {
-            return true;
-        }
-        return false;
-    }
-    completeListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext) {
         try {
             const completedItem = this.completeValue(itemType, fieldDetailsList, info, itemPath, item, positionContext);
             if ((0, isPromise_ts_1.isPromiseLike)(completedItem)) {
-                completedResults.push(completedItem.then(undefined, (rawError) => {
-                    this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
-                    return null;
-                }));
-                return true;
+                const pending = this.handleCompletionRejection(completedItem, itemType, fieldDetailsList, itemPath);
+                completedResults.push(pending);
+                return pending;
             }
             completedResults.push(completedItem);
         }
@@ -490,24 +504,12 @@ class Executor {
             this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
             completedResults.push(null);
         }
-        return false;
     }
-    async completePromisedListItemValue(item, itemType, fieldDetailsList, info, itemPath, positionContext) {
-        try {
-            const resolved = await item;
-            if (this.aborted) {
-                throw new Error('Aborted!');
-            }
-            let completed = this.completeValue(itemType, fieldDetailsList, info, itemPath, resolved, positionContext);
-            if ((0, isPromise_ts_1.isPromiseLike)(completed)) {
-                completed = await completed;
-            }
-            return completed;
-        }
-        catch (rawError) {
-            this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+    handleCompletionRejection(completed, returnType, fieldDetailsList, path) {
+        return completed.then(undefined, (rawError) => {
+            this.handleFieldError(rawError, returnType, fieldDetailsList, path);
             return null;
-        }
+        });
     }
     completeLeafValue(returnType, result) {
         const coerced = returnType.coerceOutputValue(result);
@@ -581,6 +583,13 @@ class Executor {
     }
     executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, _newDeferUsages, _positionContext) {
         return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, undefined);
+    }
+    closePendingLists() {
+        if (this.listClosers) {
+            for (const close of this.listClosers) {
+                close(new Error('Aborted!'));
+            }
+        }
     }
 }
 exports.Executor = Executor;

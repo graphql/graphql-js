@@ -1,10 +1,23 @@
+import type { PromiseWithResolvers } from "../jsutils/promiseWithResolvers.js";
+import type { GraphQLOutputType } from "../type/definition.js";
 /** @internal */
 export declare class AsyncWorkTracker {
-    pendingAsyncWork: Set<PromiseLike<void>>;
-    constructor();
+    pendingAsyncWorkCount: number;
+    idle: PromiseWithResolvers<undefined> | undefined;
     add(promiseLike: PromiseLike<unknown>): void;
-    addValues(values: ReadonlyArray<unknown>): void;
+    addValues(values: Iterable<unknown>): void;
+    run<T>(fn: () => T): T;
+    retain(): () => void;
     wait(): Promise<void> | void;
-    promiseAllTrackOnReject<T>(values: ReadonlyArray<PromiseLike<T> | T>): Promise<Array<T>>;
+    promiseAll<T>(values: ReadonlyArray<PromiseLike<T> | T>): Promise<Array<T>>;
+    promiseAllTrackOnReject<T>(values: Iterable<PromiseLike<T> | T>, trackOnReject?: Iterable<unknown>): Promise<Array<T>>;
+    collectListValue(value: unknown, type: GraphQLOutputType): void;
+    /**
+     * Observe promises yielded by the rest of a synchronous iterator.
+     * @internal
+     */
+    collectIteratorPromises(iterator: Iterator<unknown>, itemType: GraphQLOutputType): void;
+    closeIterator(iterator: Iterator<unknown> | AsyncIterator<unknown>): void;
+    release: () => void;
     private waitForPendingAsyncWork;
 }

@@ -4,7 +4,7 @@ exports.runAsyncWorkFinishedHook = runAsyncWorkFinishedHook;
 const ignoreRejection_ts_1 = require("../jsutils/ignoreRejection.js");
 function runHookSafely(hook, info) {
     try {
-        hook?.(info);
+        (0, ignoreRejection_ts_1.ignoreRejection)(hook(info));
     }
     catch {
     }

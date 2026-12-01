@@ -1,28 +1,8 @@
 import { promiseWithResolvers } from "../jsutils/promiseWithResolvers.mjs";
 export function withCancellation(originalPromise) {
     const { promise, resolve, reject } = promiseWithResolvers();
-    let settled = false;
-    const settleResolve = (value) => {
-        if (settled) {
-            return;
-        }
-        settled = true;
-        resolve(value);
-    };
-    const settleReject = (error) => {
-        if (settled) {
-            return;
-        }
-        settled = true;
-        reject(error);
-    };
-    originalPromise.then(settleResolve, settleReject);
-    return {
-        promise,
-        abort(reason) {
-            settleReject(reason);
-        },
-    };
+    originalPromise.then(resolve, reject);
+    return { promise, abort: reject };
 }
 export function cancellablePromise(promise, abortSignal) {
     const withAbort = withCancellation(promise);

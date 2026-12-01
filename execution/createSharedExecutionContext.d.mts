@@ -8,4 +8,4 @@ export interface SharedExecutionContext {
     promiseAll: <T>(values: ReadonlyArray<PromiseLike<T> | T>) => Promise<Array<T>>;
 }
 /** @internal */
-export declare function createSharedExecutionContext(abortSignal: AbortSignal | undefined): SharedExecutionContext;
+export declare function createSharedExecutionContext(getAbortSignal: () => AbortSignal | undefined): SharedExecutionContext;

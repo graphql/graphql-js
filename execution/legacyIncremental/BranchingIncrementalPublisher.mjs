@@ -1,44 +1,32 @@
-import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { addPath, pathToArray } from "../../jsutils/Path.mjs";
 import { ensureGraphQLError } from "../../error/ensureGraphQLError.mjs";
+import { createSubsequentResults } from "../incremental/createSubsequentResults.mjs";
 import { createWorkQueue } from "../incremental/WorkQueue.mjs";
-import { mapAsyncIterable } from "../mapAsyncIterable.mjs";
-import { withConcurrentAbruptClose } from "../withConcurrentAbruptClose.mjs";
 export class BranchingIncrementalPublisher {
     constructor() {
         this._indices = new Map();
     }
     buildResponse(data, errors, work, abortSignal, onFinished) {
-        const { initialStreams, events } = createWorkQueue(work);
-        for (const stream of initialStreams) {
+        const workQueue = createWorkQueue(work);
+        for (const stream of workQueue.initialStreams) {
             this._indices.set(stream, stream.initialCount);
         }
-        function abort() {
-            ignoreRejection(subsequentResults.throw(abortSignal?.reason));
-        }
-        if (abortSignal) {
-            abortSignal.addEventListener('abort', abort);
-        }
-        const onWorkQueueFinished = () => {
-            onFinished();
-            abortSignal?.removeEventListener('abort', abort);
-        };
         const initialResult = errors.length
             ? { errors, data, hasNext: true }
             : { data, hasNext: true };
-        const subsequentResults = withConcurrentAbruptClose(mapAsyncIterable(events, (batch) => this._handleBatch(batch, onWorkQueueFinished)), () => onWorkQueueFinished());
+        const subsequentResults = createSubsequentResults(workQueue, (batch) => this._handleBatch(batch), onFinished, abortSignal);
         return {
             initialResult,
             subsequentResults,
         };
     }
-    _handleBatch(batch, onWorkQueueFinished) {
+    _handleBatch(batch) {
         const context = {
             incremental: [],
             hasNext: true,
         };
         for (const event of batch) {
-            this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+            this._handleWorkQueueEvent(event, context);
         }
         const { incremental, hasNext } = context;
         const result = { hasNext };
@@ -47,7 +35,7 @@ export class BranchingIncrementalPublisher {
         }
         return result;
     }
-    _handleWorkQueueEvent(event, context, onWorkQueueFinished) {
+    _handleWorkQueueEvent(event, context) {
         switch (event.kind) {
             case 'GROUP_VALUES': {
                 const group = event.group;
@@ -107,7 +95,6 @@ export class BranchingIncrementalPublisher {
                 break;
             }
             case 'WORK_QUEUE_TERMINATION': {
-                onWorkQueueFinished?.();
                 context.hasNext = false;
                 break;
             }

@@ -2,6 +2,7 @@
 import type { ObjMap } from "../jsutils/ObjMap.js";
 import type { Path } from "../jsutils/Path.js";
 import type { PromiseOrValue } from "../jsutils/PromiseOrValue.js";
+import type { PromiseWithResolvers } from "../jsutils/promiseWithResolvers.js";
 import type { GraphQLFormattedError } from "../error/GraphQLError.js";
 import { GraphQLError } from "../error/GraphQLError.js";
 import type { GraphQLAbstractType, GraphQLLeafType, GraphQLList, GraphQLObjectType, GraphQLOutputType, GraphQLResolveInfo, GraphQLResolveInfoHelpers } from "../type/definition.js";
@@ -13,7 +14,9 @@ import { collectSubfields as _collectSubfields } from "./collectFields.js";
 import type { SharedExecutionContext } from "./createSharedExecutionContext.js";
 import type { ValidatedExecutionArgs } from "./ExecutionArgs.js";
 import type { StreamUsage } from "./getStreamUsage.js";
-import { getStreamUsage as _getStreamUsage } from "./getStreamUsage.js";
+import { getStreamUsage } from "./getStreamUsage.js";
+import type { ListIterator } from "./ListIterator.js";
+import { ResolverAbortController } from "./ResolverAbortController.js";
 /**
  * Terminology
  *
@@ -44,11 +47,10 @@ import { getStreamUsage as _getStreamUsage } from "./getStreamUsage.js";
  */
 export declare const collectSubfields: (validatedExecutionArgs: ValidatedExecutionArgs, returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList) => ReturnType<typeof _collectSubfields>;
 /** @internal */
-export declare const getStreamUsage: typeof _getStreamUsage;
+export { getStreamUsage };
 declare class CollectedErrors {
-    private _errorPositions;
+    private _errorPositions?;
     private _errors;
-    constructor();
     get errors(): ReadonlyArray<GraphQLError>;
     add(error: GraphQLError, path: Path | undefined): void;
     hasNulledPosition(startPath: Path | undefined): boolean;
@@ -88,10 +90,11 @@ TAlternativeInitialResponse = ExecutionResult> {
     sharedExecutionContext: SharedExecutionContext;
     collectedErrors: CollectedErrors;
     abortResultPromise: (() => void) | undefined;
-    resolverAbortController: AbortController | undefined;
+    resolverAbortController: ResolverAbortController | undefined;
     getAbortSignal: () => AbortSignal | undefined;
     getAsyncHelpers: () => GraphQLResolveInfoHelpers;
     promiseAll: <T>(values: ReadonlyArray<PromiseOrValue<T>>) => Promise<Array<T>>;
+    listClosers?: Set<(error: unknown) => void>;
     constructor(validatedExecutionArgs: ValidatedExecutionArgs, sharedExecutionContext?: SharedExecutionContext);
     executeRootSelectionSet(serially?: boolean): PromiseOrValue<ExecutionResult | TAlternativeInitialResponse>;
     /**
@@ -105,7 +108,7 @@ TAlternativeInitialResponse = ExecutionResult> {
     abort(reason?: unknown): void;
     finish<T>(result: T): T;
     createAbortedExecutionError<T>(result: PromiseOrValue<T>): AbortedGraphQLExecutionError<T>;
-    getFinishSharedExecution(): () => void;
+    getFinishSharedExecution(): (reason?: unknown) => void;
     /**
      * Given a completed execution context and data, build the `{ errors, data }`
      * response defined by the "Response" section of the GraphQL specification.
@@ -173,20 +176,9 @@ TAlternativeInitialResponse = ExecutionResult> {
      */
     completeValue(returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<unknown>;
     completePromisedValue(returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: PromiseLike<unknown>, positionContext: TPositionContext | undefined): Promise<unknown>;
-    /**
-     * Complete a async iterator value by completing the result and calling
-     * recursively until all the results are completed.
-     *
-     * @internal
-     */
-    completeAsyncIterableValue(itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: AsyncIterable<unknown>, positionContext: TPositionContext | undefined): Promise<ReadonlyArray<unknown>>;
-    handleStream(_index: number, _path: Path, _iterator: {
-        handle: Iterator<unknown>;
-        isAsync?: never;
-    } | {
-        handle: AsyncIterator<unknown>;
-        isAsync: true;
-    }, _streamUsage: StreamUsage, _info: GraphQLResolveInfo, _itemType: GraphQLOutputType): boolean;
+    /** @internal */
+    collectAsyncIterableValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: AsyncIterable<unknown>, positionContext: TPositionContext | undefined, list: PromiseWithResolvers<ReadonlyArray<unknown>>): Promise<void>;
+    handleStream?(index: number, path: Path, iterator: ListIterator, streamUsage: StreamUsage, info: GraphQLResolveInfo, itemType: GraphQLOutputType): void;
     /**
      * Complete a list value by completing each item in the list with the
      * inner type
@@ -194,17 +186,10 @@ TAlternativeInitialResponse = ExecutionResult> {
      * @internal
      */
     completeListValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ReadonlyArray<unknown>>;
-    completeIterableValue(itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: Iterable<unknown>, positionContext: TPositionContext | undefined): PromiseOrValue<ReadonlyArray<unknown>>;
-    completeMaybePromisedListItemValue(item: unknown, completedResults: Array<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): boolean;
-    /**
-     * Complete a list item value by adding it to the completed results.
-     *
-     * Returns true if the value is a Promise.
-     *
-     * @internal
-     */
-    completeListItemValue(item: unknown, completedResults: Array<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): boolean;
-    completePromisedListItemValue(item: PromiseLike<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): Promise<unknown>;
+    getListStreamUsage(path: Path, fieldDetailsList: FieldDetailsList, result: unknown, returnType: GraphQLList<GraphQLOutputType>): StreamUsage | undefined;
+    completeIterableValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: Iterable<unknown>, positionContext: TPositionContext | undefined): PromiseOrValue<ReadonlyArray<unknown>>;
+    completeMaybePromisedListItemValue(item: unknown, completedResults: Array<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): PromiseLike<unknown> | undefined;
+    handleCompletionRejection(completed: PromiseLike<unknown>, returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, path: Path): PromiseLike<unknown>;
     /**
      * Complete a Scalar or Enum by serializing to a valid value, returning
      * null if serialization is not possible.
@@ -229,5 +214,5 @@ TAlternativeInitialResponse = ExecutionResult> {
     invalidReturnTypeError(returnType: GraphQLObjectType, result: unknown, fieldDetailsList: FieldDetailsList): GraphQLError;
     collectAndExecuteSubfields(returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
     executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, _newDeferUsages: ReadonlyArray<DeferUsage>, _positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
+    private closePendingLists;
 }
-export {};

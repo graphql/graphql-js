@@ -2,17 +2,17 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createSharedExecutionContext = createSharedExecutionContext;
 const AsyncWorkTracker_ts_1 = require("./AsyncWorkTracker.js");
-function createSharedExecutionContext(abortSignal) {
+function createSharedExecutionContext(getAbortSignal) {
     const asyncWorkTracker = new AsyncWorkTracker_ts_1.AsyncWorkTracker();
     let resolveInfoHelpers;
     const promiseAll = (values) => asyncWorkTracker.promiseAllTrackOnReject(values);
     const getAsyncHelpers = () => (resolveInfoHelpers ??= {
-        promiseAll,
+        promiseAll: (values) => asyncWorkTracker.promiseAll(values),
         track: (maybePromises) => asyncWorkTracker.addValues(maybePromises),
     });
     return {
         asyncWorkTracker,
-        getAbortSignal: () => abortSignal,
+        getAbortSignal,
         getAsyncHelpers,
         promiseAll,
     };

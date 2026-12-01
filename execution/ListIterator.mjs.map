@@ -1,0 +1,1 @@
+{"version":3,"file":"ListIterator.mjs","sourceRoot":"","sources":["../../src/execution/ListIterator.ts"],"names":[],"mappings":"","sourcesContent":["/** @internal */\nexport type ListIterator =\n  | { handle: Iterator<unknown>; isAsync?: never }\n  | { handle: AsyncIterator<unknown>; isAsync: true };\n"]}

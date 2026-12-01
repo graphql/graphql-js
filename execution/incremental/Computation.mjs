@@ -1,6 +1,7 @@
 import { isPromiseLike } from "../../jsutils/isPromise.mjs";
 export class Computation {
     constructor(fn, onAbort) {
+        this._started = false;
         this._fn = fn;
         this._onAbort = onAbort;
     }
@@ -8,24 +9,18 @@ export class Computation {
         if (this._maybePromise) {
             return this._maybePromise;
         }
+        this._started = true;
         try {
             const result = this._fn();
             if (isPromiseLike(result)) {
-                this._maybePromise = { status: 'pending', promise: result };
-                result.then((value) => {
-                    this._maybePromise = { status: 'fulfilled', value };
-                }, (reason) => {
-                    this._maybePromise = { status: 'rejected', reason };
-                });
+                result.then((value) => this._setResult({ status: 'fulfilled', value }), (reason) => this._setResult({ status: 'rejected', reason }));
+                return this._setResult({ status: 'pending', promise: result });
             }
-            else {
-                this._maybePromise = { status: 'fulfilled', value: result };
-            }
+            return this._setResult({ status: 'fulfilled', value: result });
         }
         catch (reason) {
-            this._maybePromise = { status: 'rejected', reason };
+            return this._setResult({ status: 'rejected', reason });
         }
-        return this._maybePromise;
     }
     result() {
         const maybePromise = this.prime();
@@ -40,24 +35,25 @@ export class Computation {
         }
     }
     abort(reason) {
-        const maybePromise = this._maybePromise;
-        if (!maybePromise) {
-            this._maybePromise = {
-                status: 'rejected',
-                reason,
-            };
+        const status = this._maybePromise?.status;
+        if (status === 'rejected') {
             return;
         }
-        const status = maybePromise.status;
-        if (status === 'pending') {
-            this._maybePromise = {
-                status: 'rejected',
-                reason,
-            };
-            if (this._onAbort) {
-                return this._onAbort(reason);
-            }
+        if (status !== 'fulfilled') {
+            this._maybePromise = { status: 'rejected', reason };
         }
+        if (this._started) {
+            const onAbort = this._onAbort;
+            this._onAbort = undefined;
+            return onAbort?.(reason);
+        }
+    }
+    _setResult(result) {
+        if (this._maybePromise?.status === 'rejected') {
+            return this._maybePromise;
+        }
+        this._maybePromise = result;
+        return result;
     }
 }
 //# sourceMappingURL=Computation.mjs.map

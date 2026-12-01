@@ -1,2 +1,2 @@
 /** @internal */
-export declare function returnIteratorCatchingErrors(iterator: AsyncIterator<unknown>): Promise<void>;
+export declare function returnIteratorCatchingErrors(iterator: Iterator<unknown> | AsyncIterator<unknown>): Promise<void>;

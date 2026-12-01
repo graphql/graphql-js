@@ -1,9 +1,7 @@
-import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { memoize1 } from "../../jsutils/memoize1.mjs";
 import { pathToArray } from "../../jsutils/Path.mjs";
 import { ensureGraphQLError } from "../../error/ensureGraphQLError.mjs";
-import { mapAsyncIterable } from "../mapAsyncIterable.mjs";
-import { withConcurrentAbruptClose } from "../withConcurrentAbruptClose.mjs";
+import { createSubsequentResults } from "./createSubsequentResults.mjs";
 import { createWorkQueue } from "./WorkQueue.mjs";
 export class IncrementalPublisher {
     constructor() {
@@ -12,22 +10,12 @@ export class IncrementalPublisher {
         this._cachedPathToArray = memoize1((path) => pathToArray(path));
     }
     buildResponse(data, errors, work, abortSignal, onFinished) {
-        const { initialGroups, initialStreams, events } = createWorkQueue(work);
-        function abort() {
-            ignoreRejection(subsequentResults.throw(abortSignal?.reason));
-        }
-        if (abortSignal) {
-            abortSignal.addEventListener('abort', abort);
-        }
-        const onWorkQueueFinished = () => {
-            onFinished();
-            abortSignal?.removeEventListener('abort', abort);
-        };
-        const pending = this._toPendingResults(initialGroups, initialStreams);
+        const workQueue = createWorkQueue(work);
+        const pending = this._toPendingResults(workQueue.initialGroups, workQueue.initialStreams);
         const initialResult = errors.length
             ? { errors, data, pending, hasNext: true }
             : { data, pending, hasNext: true };
-        const subsequentResults = withConcurrentAbruptClose(mapAsyncIterable(events, (batch) => this._handleBatch(batch, onWorkQueueFinished)), () => onWorkQueueFinished());
+        const subsequentResults = createSubsequentResults(workQueue, (batch) => this._handleBatch(batch), onFinished, abortSignal);
         return {
             initialResult,
             subsequentResults,
@@ -65,7 +53,7 @@ export class IncrementalPublisher {
         }
         return pendingResults;
     }
-    _handleBatch(batch, onWorkQueueFinished) {
+    _handleBatch(batch) {
         const context = {
             pending: [],
             incremental: [],
@@ -73,7 +61,7 @@ export class IncrementalPublisher {
             hasNext: true,
         };
         for (const event of batch) {
-            this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+            this._handleWorkQueueEvent(event, context);
         }
         const { incremental, completed, pending, hasNext } = context;
         const result = { hasNext };
@@ -88,7 +76,7 @@ export class IncrementalPublisher {
         }
         return result;
     }
-    _handleWorkQueueEvent(event, context, onWorkQueueFinished) {
+    _handleWorkQueueEvent(event, context) {
         switch (event.kind) {
             case 'GROUP_VALUES': {
                 const group = event.group;
@@ -165,7 +153,6 @@ export class IncrementalPublisher {
                 break;
             }
             case 'WORK_QUEUE_TERMINATION': {
-                onWorkQueueFinished?.();
                 context.hasNext = false;
                 break;
             }

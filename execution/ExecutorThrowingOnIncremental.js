@@ -29,13 +29,11 @@ class ExecutorThrowingOnIncremental extends Executor_ts_1.Executor {
         return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, undefined);
     }
     completeListValue(returnType, fieldDetailsList, info, path, result, positionContext) {
-        const streamUsage = (0, Executor_ts_1.getStreamUsage)(this.validatedExecutionArgs, fieldDetailsList);
-        if (streamUsage !== undefined) {
-            if (!(this.validatedExecutionArgs.operation.operation !==
-                ast_ts_1.OperationTypeNode.SUBSCRIPTION))
-                (0, invariant_ts_1.invariant)(false, '`@stream` directive not supported on subscription operations. Disable `@stream` by setting the `if` argument to `false`.');
+        if (this.getListStreamUsage(path, fieldDetailsList, result, returnType) !==
+            undefined) {
             const reason = new Error(UNEXPECTED_MULTIPLE_PAYLOADS);
             this.abort(reason);
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(result, returnType);
             throw reason;
         }
         return super.completeListValue(returnType, fieldDetailsList, info, path, result, positionContext);

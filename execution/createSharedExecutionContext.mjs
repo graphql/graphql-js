@@ -1,15 +1,15 @@
 import { AsyncWorkTracker } from "./AsyncWorkTracker.mjs";
-export function createSharedExecutionContext(abortSignal) {
+export function createSharedExecutionContext(getAbortSignal) {
     const asyncWorkTracker = new AsyncWorkTracker();
     let resolveInfoHelpers;
     const promiseAll = (values) => asyncWorkTracker.promiseAllTrackOnReject(values);
     const getAsyncHelpers = () => (resolveInfoHelpers ??= {
-        promiseAll,
+        promiseAll: (values) => asyncWorkTracker.promiseAll(values),
         track: (maybePromises) => asyncWorkTracker.addValues(maybePromises),
     });
     return {
         asyncWorkTracker,
-        getAbortSignal: () => abortSignal,
+        getAbortSignal,
         getAsyncHelpers,
         promiseAll,
     };

@@ -1,5 +1,4 @@
 import { AccumulatorMap } from "../../jsutils/AccumulatorMap.mjs";
-import { invariant } from "../../jsutils/invariant.mjs";
 import { isSameSet } from "../../jsutils/isSameSet.mjs";
 import { memoize1 } from "../../jsutils/memoize1.mjs";
 import { memoize2 } from "../../jsutils/memoize2.mjs";
@@ -14,17 +13,9 @@ export class BranchingIncrementalExecutor extends IncrementalExecutor {
         const sharedExecutionContext = this.sharedExecutionContext;
         return (deferUsageSet) => new BranchingIncrementalExecutor(validatedExecutionArgs, sharedExecutionContext, deferUsageSet);
     }
-    buildResponse(data) {
-        const work = this.getIncrementalWork();
-        const { tasks, streams } = work;
-        if (tasks?.length === 0 && streams?.length === 0) {
-            return super.buildResponse(data);
-        }
-        const errors = this.collectedErrors.errors;
-        if (!(data !== null))
-            invariant(false);
+    buildIncrementalResponse(data, work) {
         const incrementalPublisher = new BranchingIncrementalPublisher();
-        return incrementalPublisher.buildResponse(data, errors, work, this.validatedExecutionArgs.externalAbortSignal, this.getFinishSharedExecution());
+        return incrementalPublisher.buildResponse(data, this.collectedErrors.errors, work, this.validatedExecutionArgs.externalAbortSignal, this.getFinishSharedExecution());
     }
     buildRootExecutionPlan(originalGroupedFieldSet) {
         return buildBranchingExecutionPlanFromInitial(originalGroupedFieldSet);

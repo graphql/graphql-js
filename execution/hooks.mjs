@@ -1,7 +1,7 @@
 import { ignoreRejection } from "../jsutils/ignoreRejection.mjs";
 function runHookSafely(hook, info) {
     try {
-        hook?.(info);
+        ignoreRejection(hook(info));
     }
     catch {
     }

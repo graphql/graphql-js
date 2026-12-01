@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AbortedGraphQLExecutionError = void 0;
+const isObjectLike_ts_1 = require("../jsutils/isObjectLike.js");
 class AbortedGraphQLExecutionError extends Error {
     constructor(reason, result) {
         super(getAbortReasonMessage(reason), { cause: reason });
@@ -13,15 +14,17 @@ class AbortedGraphQLExecutionError extends Error {
 }
 exports.AbortedGraphQLExecutionError = AbortedGraphQLExecutionError;
 function getAbortReasonMessage(reason) {
-    if (reason instanceof Error) {
-        return reason.message;
+    try {
+        if ((0, isObjectLike_ts_1.isObjectLike)(reason)) {
+            const message = reason.message;
+            if (typeof message === 'string') {
+                return message;
+            }
+        }
+        return String(reason);
     }
-    if (typeof reason === 'object' &&
-        reason !== null &&
-        'message' in reason &&
-        typeof reason.message === 'string') {
-        return reason.message;
+    catch {
+        return 'This operation was aborted';
     }
-    return String(reason);
 }
 //# sourceMappingURL=AbortedGraphQLExecutionError.js.map

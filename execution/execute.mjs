@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../jsutils/ignoreRejection.mjs";
 import { inspect } from "../jsutils/inspect.mjs";
 import { isAsyncIterable } from "../jsutils/isAsyncIterable.mjs";
 import { isObjectLike } from "../jsutils/isObjectLike.mjs";
@@ -21,13 +22,18 @@ import { ExecutorThrowingOnIncremental } from "./ExecutorThrowingOnIncremental.m
 import { getVariableSignature } from "./getVariableSignature.mjs";
 import { IncrementalExecutor } from "./incremental/IncrementalExecutor.mjs";
 import { mapAsyncIterable } from "./mapAsyncIterable.mjs";
+import { returnIteratorCatchingErrors } from "./returnIteratorCatchingErrors.mjs";
+import { SYNC_EXECUTION_ERROR, SynchronousExecutor, } from "./SynchronousExecutor.mjs";
 import { getArgumentValues, getVariableValues } from "./values.mjs";
 const UNEXPECTED_EXPERIMENTAL_DIRECTIVES = 'The provided schema unexpectedly contains experimental directives (@defer or @stream). These directives may only be utilized if experimental execution features are explicitly enabled.';
 export function execute(args) {
+    return executeWithTracing(args, executeRootSelectionSet, true);
+}
+function executeWithTracing(args, executeRoot, singlePayloadSchema) {
     if (!shouldTrace(executeChannel)) {
-        return executeImpl(args);
+        return executeImpl(args, executeRoot, singlePayloadSchema);
     }
-    return traceMixed(executeChannel, buildOperationContextFromArgs(args), () => executeImpl(args));
+    return traceMixed(executeChannel, buildOperationContextFromArgs(args), () => executeImpl(args, executeRoot, singlePayloadSchema));
 }
 function buildOperationContextFromArgs(args) {
     let operation;
@@ -49,41 +55,19 @@ function buildOperationContextFromArgs(args) {
         },
     };
 }
-function executeImpl(args) {
-    if (args.schema.getDirective('defer') || args.schema.getDirective('stream')) {
+function executeImpl(args, executeRoot, singlePayloadSchema) {
+    if (singlePayloadSchema &&
+        (args.schema.getDirective('defer') || args.schema.getDirective('stream'))) {
         throw new Error(UNEXPECTED_EXPERIMENTAL_DIRECTIVES);
     }
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return executeRootSelectionSet(validatedExecutionArgs);
+    const validated = validateExecutionArgs(args);
+    return 'schema' in validated ? executeRoot(validated) : { errors: validated };
 }
 export function experimentalExecuteIncrementally(args) {
-    if (!shouldTrace(executeChannel)) {
-        return experimentalExecuteIncrementallyImpl(args);
-    }
-    return traceMixed(executeChannel, buildOperationContextFromArgs(args), () => experimentalExecuteIncrementallyImpl(args));
-}
-function experimentalExecuteIncrementallyImpl(args) {
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return experimentalExecuteRootSelectionSet(validatedExecutionArgs);
+    return executeWithTracing(args, experimentalExecuteRootSelectionSet);
 }
 export function executeIgnoringIncremental(args) {
-    if (!shouldTrace(executeChannel)) {
-        return executeIgnoringIncrementalImpl(args);
-    }
-    return traceMixed(executeChannel, buildOperationContextFromArgs(args), () => executeIgnoringIncrementalImpl(args));
-}
-function executeIgnoringIncrementalImpl(args) {
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return executeRootSelectionSetIgnoringIncremental(validatedExecutionArgs);
+    return executeWithTracing(args, executeRootSelectionSetIgnoringIncremental);
 }
 export function executeRootSelectionSet(validatedExecutionArgs) {
     return new ExecutorThrowingOnIncremental(validatedExecutionArgs).executeRootSelectionSet();
@@ -95,11 +79,23 @@ export function executeRootSelectionSetIgnoringIncremental(validatedExecutionArg
     return new Executor(validatedExecutionArgs).executeRootSelectionSet();
 }
 export function executeSync(args) {
-    const result = experimentalExecuteIncrementally(args);
-    if (isPromise(result) || 'initialResult' in result) {
-        throw new Error('GraphQL execution failed to complete synchronously.');
+    return executeSyncImpl(args);
+}
+export function executeSyncImpl(args, singlePayloadSchema) {
+    return executeWithTracing(args, executeRoot, singlePayloadSchema);
+    function executeRoot(validated) {
+        const executor = singlePayloadSchema
+            ? new ExecutorThrowingOnIncremental(validated)
+            : new SynchronousExecutor(validated);
+        const result = executor.executeRootSelectionSet();
+        if (isPromise(result)) {
+            ignoreRejection(result);
+            const reason = new Error(SYNC_EXECUTION_ERROR);
+            executor.abort(reason);
+            throw reason;
+        }
+        return result;
     }
-    return result;
 }
 export function executeSubscriptionEvent(validatedExecutionArgs) {
     return new ExecutorThrowingOnIncremental(validatedExecutionArgs).executeRootSelectionSet(false);
@@ -308,15 +304,7 @@ export function mapSourceToResponseEvent(validatedExecutionArgs, sourceEventStre
         };
         return rootSelectionSetExecutor(perEventExecutionArgs);
     }
-    const externalAbortSignal = validatedExecutionArgs.externalAbortSignal;
-    if (externalAbortSignal) {
-        const generator = mapAsyncIterable(sourceEventStream, mapFn);
-        return {
-            ...generator,
-            next: () => cancellablePromise(generator.next(), externalAbortSignal),
-        };
-    }
-    return mapAsyncIterable(sourceEventStream, mapFn);
+    return mapAsyncIterable(sourceEventStream, mapFn, validatedExecutionArgs.externalAbortSignal);
 }
 function executeSubscription(validatedExecutionArgs) {
     const { schema, fragments, rootValue, contextValue, operation, variableValues, hideSuggestions, externalAbortSignal, } = validatedExecutionArgs;
@@ -335,7 +323,7 @@ function executeSubscription(validatedExecutionArgs) {
     if (!fieldDef) {
         throw new GraphQLError(`The subscription field "${fieldName}" is not defined.`, { nodes: fieldNodes });
     }
-    const sharedExecutionContext = createSharedExecutionContext(externalAbortSignal);
+    const sharedExecutionContext = createSharedExecutionContext(() => externalAbortSignal);
     const path = addPath(undefined, responseName, rootType.name);
     const info = buildResolveInfo(validatedExecutionArgs, fieldDef, fieldNodes, rootType, path, sharedExecutionContext.getAbortSignal, sharedExecutionContext.getAsyncHelpers);
     try {
@@ -343,20 +331,31 @@ function executeSubscription(validatedExecutionArgs) {
         const resolveFn = fieldDef.subscribe ?? validatedExecutionArgs.subscribeFieldResolver;
         const result = resolveFn(rootValue, args, contextValue, info);
         if (isPromiseLike(result)) {
-            const promisedResult = Promise.resolve(result);
-            const promise = externalAbortSignal
-                ? cancellablePromise(promisedResult, externalAbortSignal)
-                : promisedResult;
-            return promise
-                .then(assertEventStream)
-                .then(undefined, (error) => {
-                throw locatedError(error, toNodes(fieldDetailsList), pathToArray(path));
+            return resolvePromisedEventStream(result, externalAbortSignal).then(undefined, (error) => {
+                throw locatedError(error, fieldNodes, pathToArray(path));
             });
         }
         return assertEventStream(result);
     }
     catch (error) {
         throw locatedError(error, fieldNodes, pathToArray(path));
+    }
+}
+function resolvePromisedEventStream(result, abortSignal) {
+    const promisedResult = Promise.resolve(result);
+    const promise = abortSignal
+        ? cancellablePromise(promisedResult, abortSignal)
+        : promisedResult;
+    return promise.then(assertEventStream, (error) => {
+        if (abortSignal?.aborted) {
+            ignoreRejection(promisedResult.then(closeEventStream));
+        }
+        throw error;
+    });
+}
+function closeEventStream(result) {
+    if (isAsyncIterable(result)) {
+        return returnIteratorCatchingErrors(result[Symbol.asyncIterator]());
     }
 }
 function assertEventStream(result) {
@@ -368,8 +367,5 @@ function assertEventStream(result) {
             `Received: ${inspect(result)}.`);
     }
     return result;
-}
-function toNodes(fieldDetailsList) {
-    return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
 }
 //# sourceMappingURL=execute.mjs.map

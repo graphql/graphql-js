@@ -4,6 +4,7 @@ import type { GraphQLError, GraphQLFormattedError } from "../../error/GraphQLErr
 import type { GroupedFieldSet } from "../collectFields.js";
 import type { ExecutionResult, FormattedExecutionResult } from "../Executor.js";
 import type { DeferUsageSet, ExecutionPlan } from "../incremental/buildExecutionPlan.js";
+import type { IncrementalWork } from "../incremental/IncrementalExecutor.js";
 import { IncrementalExecutor } from "../incremental/IncrementalExecutor.js";
 /**
  * Results for an operation that produced legacy incremental payloads.
@@ -169,7 +170,7 @@ export interface FormattedLegacyIncrementalStreamResult<TStreamItem = unknown, T
 /** @internal */
 export declare class BranchingIncrementalExecutor extends IncrementalExecutor<LegacyExperimentalIncrementalExecutionResults> {
     getCreateSubExecutor(): (deferUsageSet?: DeferUsageSet) => BranchingIncrementalExecutor;
-    buildResponse(data: ObjMap<unknown> | null): ExecutionResult | LegacyExperimentalIncrementalExecutionResults;
+    buildIncrementalResponse(data: ObjMap<unknown>, work: IncrementalWork): LegacyExperimentalIncrementalExecutionResults;
     buildRootExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
     buildSubExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
 }

@@ -181,6 +181,8 @@ export declare function executeRootSelectionSetIgnoringIncremental(validatedExec
  * ```
  */
 export declare function executeSync(args: ExecutionArgs): ExecutionResult;
+/** @internal */
+export declare function executeSyncImpl(args: ExecutionArgs, singlePayloadSchema?: true): ExecutionResult;
 /**
  * Executes a subscription operation once for a single source event.
  *

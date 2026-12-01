@@ -1,3 +1,4 @@
+import { isObjectLike } from "../jsutils/isObjectLike.mjs";
 export class AbortedGraphQLExecutionError extends Error {
     constructor(reason, result) {
         super(getAbortReasonMessage(reason), { cause: reason });
@@ -9,15 +10,17 @@ export class AbortedGraphQLExecutionError extends Error {
     }
 }
 function getAbortReasonMessage(reason) {
-    if (reason instanceof Error) {
-        return reason.message;
+    try {
+        if (isObjectLike(reason)) {
+            const message = reason.message;
+            if (typeof message === 'string') {
+                return message;
+            }
+        }
+        return String(reason);
     }
-    if (typeof reason === 'object' &&
-        reason !== null &&
-        'message' in reason &&
-        typeof reason.message === 'string') {
-        return reason.message;
+    catch {
+        return 'This operation was aborted';
     }
-    return String(reason);
 }
 //# sourceMappingURL=AbortedGraphQLExecutionError.mjs.map

@@ -1,22 +1,23 @@
-import { invariant } from "../../jsutils/invariant.mjs";
+import { ignoreRejection } from "../../jsutils/ignoreRejection.mjs";
 import { isPromise, isPromiseLike } from "../../jsutils/isPromise.mjs";
 import { Queue } from "./Queue.mjs";
 export function createWorkQueue(initialWork) {
     const rootGroups = new Set();
     const rootStreams = new Set();
+    const startCallbacks = [];
     const groupNodes = new Map();
-    const taskNodes = new Map();
+    const taskResults = new Map();
     let pushGraphEvent;
     let stopGraphEvents;
-    const { newGroups: initialRootGroups, newStreams: initialRootStreams } = maybeIntegrateWork(initialWork);
-    const nonEmptyInitialRootGroups = pruneEmptyGroups(initialRootGroups);
+    const nonEmptyInitialRootGroups = pruneEmptyGroups(addGroupsAndTasks(initialWork));
+    const initialRootStreams = initialWork?.streams ?? [];
     for (const group of nonEmptyInitialRootGroups) {
         rootGroups.add(group);
     }
     for (const stream of initialRootStreams) {
         rootStreams.add(stream);
     }
-    const events = new Queue(({ push: _push, stop: _stop, onStop, started }) => {
+    const queue = new Queue(({ push: _push, stop: _stop, onStop, started }) => {
         pushGraphEvent = _push;
         stopGraphEvents = _stop;
         started.then(() => {
@@ -28,89 +29,92 @@ export function createWorkQueue(initialWork) {
             }
         });
         onStop((reason) => cancel(reason));
-    }, 1).subscribe((graphEvents) => handleGraphEvents(graphEvents));
+    }, 1);
     return {
         initialGroups: nonEmptyInitialRootGroups,
         initialStreams: initialRootStreams,
-        events,
+        events: queue.subscribe(handleGraphEvents),
+        abort: (reason) => queue.abort(reason),
     };
     function cancel(reason) {
+        pushGraphEvent = () => undefined;
+        startCallbacks.length = 0;
         const cancelPromises = [];
         for (const group of rootGroups) {
-            cancelGroup(group, reason, cancelPromises);
+            cancelGroup(group);
         }
+        rootGroups.clear();
         for (const stream of rootStreams) {
-            cancelStream(stream, reason, cancelPromises);
+            collect(stream.queue.abort(reason));
         }
+        rootStreams.clear();
         if (cancelPromises.length > 0) {
             return Promise.allSettled(cancelPromises).then(() => undefined);
         }
-    }
-    function cancelGroup(group, reason, cancelPromises) {
-        const groupNode = groupNodes.get(group);
-        if (groupNode) {
-            for (const task of groupNode.tasks) {
-                cancelTask(task, reason, cancelPromises);
-            }
-            for (const childGroup of groupNode.childGroups) {
-                cancelGroup(childGroup, reason, cancelPromises);
+        function collect(cleanup) {
+            if (isPromiseLike(cleanup)) {
+                cancelPromises.push(cleanup);
             }
         }
-    }
-    function cancelTask(task, reason, cancelPromises) {
-        const abortResult = task.computation.abort(reason);
-        if (isPromiseLike(abortResult)) {
-            cancelPromises.push(abortResult);
-        }
-        const taskNode = taskNodes.get(task);
-        if (taskNode) {
-            for (const childStream of taskNode.childStreams) {
-                cancelStream(childStream, reason, cancelPromises);
+        function cancelGroup(group) {
+            const groupNode = groupNodes.get(group);
+            if (groupNode) {
+                for (const task of groupNode.tasks) {
+                    cancelTask(task, reason, collect);
+                }
+                for (const childGroup of groupNode.childGroups) {
+                    cancelGroup(childGroup);
+                }
             }
         }
     }
-    function cancelStream(stream, reason, cancelPromises) {
-        const abortResult = stream.queue.abort(reason);
-        if (isPromise(abortResult)) {
-            cancelPromises.push(abortResult);
+    function cancelTask(task, reason, onCleanup) {
+        const taskResult = taskResults.get(task);
+        if (taskResult) {
+            for (const childStream of taskResult.work?.streams ?? []) {
+                onCleanup(childStream.queue.abort(reason));
+            }
+        }
+        else {
+            onCleanup(task.computation.abort(reason));
         }
     }
-    function maybeIntegrateWork(work, parentTask) {
+    function addGroupsAndTasks(work) {
         if (!work) {
-            return { newGroups: [], newStreams: [] };
+            return [];
         }
-        const { groups, tasks, streams } = work;
-        const newGroups = groups ? addGroups(groups, parentTask) : [];
+        const { groups, tasks } = work;
+        const newGroups = groups ? addGroups(groups) : [];
         if (tasks) {
             for (const task of tasks) {
                 addTask(task);
             }
         }
-        const newStreams = streams ? addStreams(streams, parentTask) : [];
-        return { newGroups, newStreams };
+        return newGroups;
     }
-    function addGroups(originalGroups, parentTask) {
-        const groupSet = new Set(originalGroups);
-        const visited = new Set();
+    function addGroups(originalGroups) {
+        const remainingGroups = new Set(originalGroups);
         const newRootGroups = [];
         for (const group of originalGroups) {
-            addGroup(group, groupSet, newRootGroups, visited, parentTask);
+            addGroup(group, remainingGroups, newRootGroups);
         }
         return newRootGroups;
     }
-    function addGroup(group, groupSet, newRootGroups, visited, parentTask) {
-        if (visited.has(group)) {
+    function addGroup(group, remainingGroups, newRootGroups) {
+        if (!remainingGroups.delete(group)) {
             return;
         }
-        visited.add(group);
         const parent = group.parent;
-        if (parent !== undefined) {
-            if (groupSet.has(parent)) {
-                addGroup(parent, groupSet, newRootGroups, visited, parentTask);
-            }
-            if (!groupNodes.has(parent)) {
+        if (parent === undefined) {
+            newRootGroups.push(group);
+        }
+        else {
+            addGroup(parent, remainingGroups, newRootGroups);
+            const parentNode = groupNodes.get(parent);
+            if (!parentNode) {
                 return;
             }
+            parentNode.childGroups.push(group);
         }
         const groupNode = {
             childGroups: [],
@@ -118,34 +122,23 @@ export function createWorkQueue(initialWork) {
             pending: 0,
         };
         groupNodes.set(group, groupNode);
-        if (parentTask === undefined && !parent) {
-            newRootGroups.push(group);
-        }
-        else if (parent) {
-            groupNodes.get(parent)?.childGroups.push(group);
-        }
     }
     function addTask(task) {
+        let owned = false;
         for (const group of task.groups) {
             const groupNode = groupNodes.get(group);
             if (groupNode) {
+                owned = true;
                 groupNode.tasks.add(task);
                 groupNode.pending++;
                 if (rootGroups.has(group)) {
-                    startTask(task);
+                    startCallbacks.push(() => startTask(task));
                 }
             }
         }
-    }
-    function addStreams(streams, parentTask) {
-        if (!parentTask) {
-            return streams;
+        if (!owned) {
+            ignoreRejection(task.computation.abort());
         }
-        const taskNode = taskNodes.get(parentTask);
-        if (taskNode) {
-            taskNode.childStreams.push(...streams);
-        }
-        return [];
     }
     function pruneEmptyGroups(newGroups, nonEmptyNewGroups = []) {
         for (const newGroup of newGroups) {
@@ -162,24 +155,6 @@ export function createWorkQueue(initialWork) {
         }
         return nonEmptyNewGroups;
     }
-    function startNewWork(newGroups, newStreams) {
-        const groupEvents = [];
-        const groupsToStart = [...newGroups];
-        const streamsToStart = [...newStreams];
-        for (const group of groupsToStart) {
-            rootGroups.add(group);
-            startGroup(group);
-            const groupNode = groupNodes.get(group);
-            if (groupNode) {
-                maybeFinishGroup(group, groupNode, groupEvents, groupsToStart, streamsToStart);
-            }
-        }
-        for (const stream of streamsToStart) {
-            rootStreams.add(stream);
-            startStream(stream);
-        }
-        return groupEvents;
-    }
     function startGroup(group) {
         const groupNode = groupNodes.get(group);
         if (groupNode) {
@@ -189,12 +164,9 @@ export function createWorkQueue(initialWork) {
         }
     }
     function startTask(task) {
-        const alreadyStarted = taskNodes.has(task);
+        const alreadyStarted = taskResults.has(task);
         if (!alreadyStarted) {
-            taskNodes.set(task, {
-                value: undefined,
-                childStreams: [],
-            });
+            taskResults.set(task, undefined);
         }
         try {
             const result = task.computation.result();
@@ -248,8 +220,7 @@ export function createWorkQueue(initialWork) {
                     workQueueEvents.push(...streamItems(graphEvent));
                     break;
                 case 'STREAM_SUCCESS':
-                    if (rootStreams.has(graphEvent.stream)) {
-                        rootStreams.delete(graphEvent.stream);
+                    if (rootStreams.delete(graphEvent.stream)) {
                         workQueueEvents.push(graphEvent);
                     }
                     break;
@@ -258,6 +229,10 @@ export function createWorkQueue(initialWork) {
                     workQueueEvents.push(graphEvent);
                     break;
             }
+            for (const start of startCallbacks) {
+                start();
+            }
+            startCallbacks.length = 0;
         }
         if (rootGroups.size === 0 && rootStreams.size === 0) {
             stopGraphEvents();
@@ -267,13 +242,11 @@ export function createWorkQueue(initialWork) {
     }
     function taskSuccess(graphEvent) {
         const { task, result } = graphEvent;
-        const { value, work } = result;
-        const taskNode = taskNodes.get(task);
-        if (!taskNode) {
+        if (!taskResults.has(task)) {
             return [];
         }
-        taskNode.value = value;
-        maybeIntegrateWork(work, task);
+        taskResults.set(task, result);
+        addGroupsAndTasks(result.work);
         const groupEvents = [];
         const newGroups = [];
         const newStreams = [];
@@ -284,25 +257,31 @@ export function createWorkQueue(initialWork) {
                 maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams);
             }
         }
-        return [...groupEvents, ...startNewWork(newGroups, newStreams)];
-    }
-    function maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams) {
-        if (!rootGroups.has(group)) {
-            return;
-        }
-        if (groupNode.pending === 0) {
-            const { groupValuesEvent, groupSuccessEvent, newGroups: childNewGroups, newStreams: childNewStreams, } = finishGroupSuccess(group, groupNode);
-            if (groupValuesEvent) {
-                groupEvents.push(groupValuesEvent);
+        for (const group of newGroups) {
+            registerGroup(group);
+            const groupNode = groupNodes.get(group);
+            if (groupNode) {
+                maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams);
             }
-            groupEvents.push(groupSuccessEvent);
-            newGroups.push(...childNewGroups);
-            newStreams.push(...childNewStreams);
         }
+        for (const stream of newStreams) {
+            registerStream(stream);
+        }
+        return groupEvents;
+    }
+    function registerGroup(group) {
+        rootGroups.add(group);
+        startCallbacks.push(() => startGroup(group));
+    }
+    function registerStream(stream) {
+        rootStreams.add(stream);
+        startCallbacks.push(() => {
+            startStream(stream);
+        });
     }
     function taskFailure(graphEvent) {
         const { task, error } = graphEvent;
-        if (!taskNodes.has(task)) {
+        if (!taskResults.has(task)) {
             return [];
         }
         const groupFailureEvents = [];
@@ -320,14 +299,18 @@ export function createWorkQueue(initialWork) {
         const newGroups = [];
         const newStreams = [];
         for (const { value, work } of items) {
-            const { newGroups: itemNewGroups, newStreams: itemNewStreams } = maybeIntegrateWork(work);
-            const nonEmptyNewGroups = pruneEmptyGroups(itemNewGroups);
-            const groupEvents = startNewWork(nonEmptyNewGroups, itemNewStreams);
-            if (!(groupEvents.length === 0))
-                invariant(false);
             values.push(value);
-            newGroups.push(...nonEmptyNewGroups);
-            newStreams.push(...itemNewStreams);
+            if (!work) {
+                continue;
+            }
+            for (const group of pruneEmptyGroups(addGroupsAndTasks(work))) {
+                registerGroup(group);
+                newGroups.push(group);
+            }
+            for (const childStream of work.streams ?? []) {
+                registerStream(childStream);
+                newStreams.push(childStream);
+            }
         }
         const streamValuesEvent = {
             kind: 'STREAM_VALUES',
@@ -342,18 +325,21 @@ export function createWorkQueue(initialWork) {
         }
         return [streamValuesEvent];
     }
-    function finishGroupSuccess(group, groupNode) {
+    function maybeFinishGroup(group, groupNode, groupEvents, groupsToStart, streamsToStart) {
+        if (groupNode.pending !== 0 || !rootGroups.has(group)) {
+            return;
+        }
         groupNodes.delete(group);
         const values = [];
         const newStreams = [];
         for (const task of groupNode.tasks) {
-            const taskNode = taskNodes.get(task);
-            if (taskNode) {
-                const { value, childStreams } = taskNode;
+            const taskResult = taskResults.get(task);
+            if (taskResult) {
+                const { value, work } = taskResult;
                 if (value !== undefined) {
                     values.push(value);
                 }
-                for (const childStream of childStreams) {
+                for (const childStream of work?.streams ?? []) {
                     newStreams.push(childStream);
                 }
                 removeTask(task);
@@ -361,36 +347,30 @@ export function createWorkQueue(initialWork) {
         }
         const newGroups = pruneEmptyGroups(groupNode.childGroups);
         rootGroups.delete(group);
-        return {
-            groupValuesEvent: values.length
-                ? { kind: 'GROUP_VALUES', group, values }
-                : undefined,
-            groupSuccessEvent: {
-                kind: 'GROUP_SUCCESS',
-                group,
-                newGroups,
-                newStreams,
-            },
-            newGroups,
-            newStreams,
-        };
+        if (values.length > 0) {
+            groupEvents.push({ kind: 'GROUP_VALUES', group, values });
+        }
+        groupEvents.push({ kind: 'GROUP_SUCCESS', group, newGroups, newStreams });
+        groupsToStart.push(...newGroups);
+        streamsToStart.push(...newStreams);
     }
     function finishGroupFailure(group, groupNode, error) {
-        removeGroup(group, groupNode);
+        removeGroup(group, groupNode, error);
         return { kind: 'GROUP_FAILURE', group, error };
     }
-    function removeGroup(group, groupNode) {
+    function removeGroup(group, groupNode, reason) {
         rootGroups.delete(group);
         groupNodes.delete(group);
         for (const task of groupNode.tasks) {
             if (task.groups.every((taskGroup) => !groupNodes.has(taskGroup))) {
+                cancelTask(task, reason, ignoreRejection);
                 removeTask(task);
             }
         }
         for (const childGroup of groupNode.childGroups) {
             const childGroupState = groupNodes.get(childGroup);
             if (childGroupState) {
-                removeGroup(childGroup, childGroupState);
+                removeGroup(childGroup, childGroupState, reason);
             }
         }
     }
@@ -399,7 +379,7 @@ export function createWorkQueue(initialWork) {
             const groupNode = groupNodes.get(group);
             groupNode?.tasks.delete(task);
         }
-        taskNodes.delete(task);
+        taskResults.delete(task);
     }
 }
 //# sourceMappingURL=WorkQueue.mjs.map

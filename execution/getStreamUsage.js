@@ -1,11 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getStreamUsage = getStreamUsage;
+exports.getStreamUsage = void 0;
 const invariant_ts_1 = require("../jsutils/invariant.js");
+const memoize2_ts_1 = require("../jsutils/memoize2.js");
 const ast_ts_1 = require("../language/ast.js");
 const directives_ts_1 = require("../type/directives.js");
 const values_ts_1 = require("./values.js");
-function getStreamUsage(validatedExecutionArgs, fieldDetailsList) {
+exports.getStreamUsage = (0, memoize2_ts_1.memoize2)(readStreamUsage);
+function readStreamUsage(validatedExecutionArgs, fieldDetailsList) {
     const { operation, variableValues } = validatedExecutionArgs;
     const stream = (0, values_ts_1.getDirectiveValues)(directives_ts_1.GraphQLStreamDirective, fieldDetailsList[0].node, variableValues, fieldDetailsList[0].fragmentVariableValues);
     if (!stream) {

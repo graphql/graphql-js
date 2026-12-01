@@ -2,7 +2,6 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchingIncrementalExecutor = void 0;
 const AccumulatorMap_ts_1 = require("../../jsutils/AccumulatorMap.js");
-const invariant_ts_1 = require("../../jsutils/invariant.js");
 const isSameSet_ts_1 = require("../../jsutils/isSameSet.js");
 const memoize1_ts_1 = require("../../jsutils/memoize1.js");
 const memoize2_ts_1 = require("../../jsutils/memoize2.js");
@@ -17,17 +16,9 @@ class BranchingIncrementalExecutor extends IncrementalExecutor_ts_1.IncrementalE
         const sharedExecutionContext = this.sharedExecutionContext;
         return (deferUsageSet) => new BranchingIncrementalExecutor(validatedExecutionArgs, sharedExecutionContext, deferUsageSet);
     }
-    buildResponse(data) {
-        const work = this.getIncrementalWork();
-        const { tasks, streams } = work;
-        if (tasks?.length === 0 && streams?.length === 0) {
-            return super.buildResponse(data);
-        }
-        const errors = this.collectedErrors.errors;
-        if (!(data !== null))
-            (0, invariant_ts_1.invariant)(false);
+    buildIncrementalResponse(data, work) {
         const incrementalPublisher = new BranchingIncrementalPublisher_ts_1.BranchingIncrementalPublisher();
-        return incrementalPublisher.buildResponse(data, errors, work, this.validatedExecutionArgs.externalAbortSignal, this.getFinishSharedExecution());
+        return incrementalPublisher.buildResponse(data, this.collectedErrors.errors, work, this.validatedExecutionArgs.externalAbortSignal, this.getFinishSharedExecution());
     }
     buildRootExecutionPlan(originalGroupedFieldSet) {
         return buildBranchingExecutionPlanFromInitial(originalGroupedFieldSet);

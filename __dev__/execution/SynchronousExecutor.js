@@ -1,3 +1,3 @@
 const { enableDevMode } = require('../../devMode.js');
 enableDevMode();
-module.exports = require('../../execution/collectIteratorPromises.js');
+module.exports = require('../../execution/SynchronousExecutor.js');

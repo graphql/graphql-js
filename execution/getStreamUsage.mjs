@@ -1,8 +1,10 @@
 import { invariant } from "../jsutils/invariant.mjs";
+import { memoize2 } from "../jsutils/memoize2.mjs";
 import { OperationTypeNode } from "../language/ast.mjs";
 import { GraphQLStreamDirective } from "../type/directives.mjs";
 import { getDirectiveValues } from "./values.mjs";
-export function getStreamUsage(validatedExecutionArgs, fieldDetailsList) {
+export const getStreamUsage = memoize2(readStreamUsage);
+function readStreamUsage(validatedExecutionArgs, fieldDetailsList) {
     const { operation, variableValues } = validatedExecutionArgs;
     const stream = getDirectiveValues(GraphQLStreamDirective, fieldDetailsList[0].node, variableValues, fieldDetailsList[0].fragmentVariableValues);
     if (!stream) {

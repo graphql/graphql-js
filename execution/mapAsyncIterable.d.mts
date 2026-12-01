@@ -5,4 +5,4 @@ import type { PromiseOrValue } from "../jsutils/PromiseOrValue.mjs";
  *
  * @internal
  */
-export declare function mapAsyncIterable<T, U>(iterable: AsyncGenerator<T> | AsyncIterable<T>, callback: (value: T) => PromiseOrValue<U>): AsyncGenerator<U, void, void>;
+export declare function mapAsyncIterable<T, U>(iterable: AsyncGenerator<T> | AsyncIterable<T>, mapFn: (value: T) => PromiseOrValue<U>, abortSignal?: AbortSignal): AsyncGenerator<U, void, void>;

@@ -1,22 +1,27 @@
 import { ignoreRejection } from "../jsutils/ignoreRejection.mjs";
 import { isPromiseLike } from "../jsutils/isPromise.mjs";
+import { promiseWithResolvers } from "../jsutils/promiseWithResolvers.mjs";
 const asyncDispose = Symbol.asyncDispose ?? Symbol.for('Symbol.asyncDispose');
 export function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow = beforeReturn) {
     let completed = false;
-    let abruptCloseRequested = false;
+    let cleanup;
     const runAbruptCloseFn = (fn) => {
-        if (completed || abruptCloseRequested) {
-            return;
+        if (completed || cleanup) {
+            return cleanup;
         }
-        abruptCloseRequested = true;
-        return ignoreErrors(fn);
+        const { promise, resolve } = promiseWithResolvers();
+        cleanup = promise.then(() => undefined);
+        resolve(ignoreErrors(fn));
+        return promise;
     };
     return {
         [Symbol.asyncIterator]() {
             return this;
         },
         next() {
-            const result = generator.next();
+            const result = cleanup
+                ? cleanup.then(() => generator.next())
+                : generator.next();
             ignoreRejection(result.then((iteration) => {
                 if (iteration.done) {
                     completed = true;
@@ -36,6 +41,9 @@ export function withConcurrentAbruptClose(generator, beforeReturn, beforeThrow =
             await runAbruptCloseFn(beforeReturn);
             if (typeof generator[asyncDispose] === 'function') {
                 await generator[asyncDispose]();
+            }
+            else {
+                await generator.return();
             }
         },
     };

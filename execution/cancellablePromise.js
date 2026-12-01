@@ -5,28 +5,8 @@ exports.cancellablePromise = cancellablePromise;
 const promiseWithResolvers_ts_1 = require("../jsutils/promiseWithResolvers.js");
 function withCancellation(originalPromise) {
     const { promise, resolve, reject } = (0, promiseWithResolvers_ts_1.promiseWithResolvers)();
-    let settled = false;
-    const settleResolve = (value) => {
-        if (settled) {
-            return;
-        }
-        settled = true;
-        resolve(value);
-    };
-    const settleReject = (error) => {
-        if (settled) {
-            return;
-        }
-        settled = true;
-        reject(error);
-    };
-    originalPromise.then(settleResolve, settleReject);
-    return {
-        promise,
-        abort(reason) {
-            settleReject(reason);
-        },
-    };
+    originalPromise.then(resolve, reject);
+    return { promise, abort: reject };
 }
 function cancellablePromise(promise, abortSignal) {
     const withAbort = withCancellation(promise);

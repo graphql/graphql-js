@@ -13,4 +13,6 @@ export interface StreamUsage {
  *
  * @internal
  */
-export declare function getStreamUsage(validatedExecutionArgs: ValidatedExecutionArgs, fieldDetailsList: FieldDetailsList): StreamUsage | undefined;
+export declare const getStreamUsage: typeof readStreamUsage;
+declare function readStreamUsage(validatedExecutionArgs: ValidatedExecutionArgs, fieldDetailsList: FieldDetailsList): StreamUsage | undefined;
+export {};

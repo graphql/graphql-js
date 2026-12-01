@@ -1,6 +1,6 @@
 import { invariant } from "../jsutils/invariant.mjs";
 import { OperationTypeNode } from "../language/ast.mjs";
-import { Executor, getStreamUsage } from "./Executor.mjs";
+import { Executor } from "./Executor.mjs";
 const UNEXPECTED_MULTIPLE_PAYLOADS = 'Executing this GraphQL operation would unexpectedly produce multiple payloads (due to @defer or @stream directive)';
 export class ExecutorThrowingOnIncremental extends Executor {
     executeCollectedRootFields(rootType, rootValue, originalGroupedFieldSet, serially, newDeferUsages) {
@@ -26,13 +26,11 @@ export class ExecutorThrowingOnIncremental extends Executor {
         return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, undefined);
     }
     completeListValue(returnType, fieldDetailsList, info, path, result, positionContext) {
-        const streamUsage = getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
-        if (streamUsage !== undefined) {
-            if (!(this.validatedExecutionArgs.operation.operation !==
-                OperationTypeNode.SUBSCRIPTION))
-                invariant(false, '`@stream` directive not supported on subscription operations. Disable `@stream` by setting the `if` argument to `false`.');
+        if (this.getListStreamUsage(path, fieldDetailsList, result, returnType) !==
+            undefined) {
             const reason = new Error(UNEXPECTED_MULTIPLE_PAYLOADS);
             this.abort(reason);
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(result, returnType);
             throw reason;
         }
         return super.completeListValue(returnType, fieldDetailsList, info, path, result, positionContext);

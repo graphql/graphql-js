@@ -1,47 +1,35 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchingIncrementalPublisher = void 0;
-const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const Path_ts_1 = require("../../jsutils/Path.js");
 const ensureGraphQLError_ts_1 = require("../../error/ensureGraphQLError.js");
+const createSubsequentResults_ts_1 = require("../incremental/createSubsequentResults.js");
 const WorkQueue_ts_1 = require("../incremental/WorkQueue.js");
-const mapAsyncIterable_ts_1 = require("../mapAsyncIterable.js");
-const withConcurrentAbruptClose_ts_1 = require("../withConcurrentAbruptClose.js");
 class BranchingIncrementalPublisher {
     constructor() {
         this._indices = new Map();
     }
     buildResponse(data, errors, work, abortSignal, onFinished) {
-        const { initialStreams, events } = (0, WorkQueue_ts_1.createWorkQueue)(work);
-        for (const stream of initialStreams) {
+        const workQueue = (0, WorkQueue_ts_1.createWorkQueue)(work);
+        for (const stream of workQueue.initialStreams) {
             this._indices.set(stream, stream.initialCount);
         }
-        function abort() {
-            (0, ignoreRejection_ts_1.ignoreRejection)(subsequentResults.throw(abortSignal?.reason));
-        }
-        if (abortSignal) {
-            abortSignal.addEventListener('abort', abort);
-        }
-        const onWorkQueueFinished = () => {
-            onFinished();
-            abortSignal?.removeEventListener('abort', abort);
-        };
         const initialResult = errors.length
             ? { errors, data, hasNext: true }
             : { data, hasNext: true };
-        const subsequentResults = (0, withConcurrentAbruptClose_ts_1.withConcurrentAbruptClose)((0, mapAsyncIterable_ts_1.mapAsyncIterable)(events, (batch) => this._handleBatch(batch, onWorkQueueFinished)), () => onWorkQueueFinished());
+        const subsequentResults = (0, createSubsequentResults_ts_1.createSubsequentResults)(workQueue, (batch) => this._handleBatch(batch), onFinished, abortSignal);
         return {
             initialResult,
             subsequentResults,
         };
     }
-    _handleBatch(batch, onWorkQueueFinished) {
+    _handleBatch(batch) {
         const context = {
             incremental: [],
             hasNext: true,
         };
         for (const event of batch) {
-            this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+            this._handleWorkQueueEvent(event, context);
         }
         const { incremental, hasNext } = context;
         const result = { hasNext };
@@ -50,7 +38,7 @@ class BranchingIncrementalPublisher {
         }
         return result;
     }
-    _handleWorkQueueEvent(event, context, onWorkQueueFinished) {
+    _handleWorkQueueEvent(event, context) {
         switch (event.kind) {
             case 'GROUP_VALUES': {
                 const group = event.group;
@@ -110,7 +98,6 @@ class BranchingIncrementalPublisher {
                 break;
             }
             case 'WORK_QUEUE_TERMINATION': {
-                onWorkQueueFinished?.();
                 context.hasNext = false;
                 break;
             }

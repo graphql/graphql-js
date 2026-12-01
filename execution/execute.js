@@ -8,12 +8,14 @@ exports.executeRootSelectionSet = executeRootSelectionSet;
 exports.experimentalExecuteRootSelectionSet = experimentalExecuteRootSelectionSet;
 exports.executeRootSelectionSetIgnoringIncremental = executeRootSelectionSetIgnoringIncremental;
 exports.executeSync = executeSync;
+exports.executeSyncImpl = executeSyncImpl;
 exports.executeSubscriptionEvent = executeSubscriptionEvent;
 exports.subscribe = subscribe;
 exports.createSourceEventStream = createSourceEventStream;
 exports.validateExecutionArgs = validateExecutionArgs;
 exports.validateSubscriptionArgs = validateSubscriptionArgs;
 exports.mapSourceToResponseEvent = mapSourceToResponseEvent;
+const ignoreRejection_ts_1 = require("../jsutils/ignoreRejection.js");
 const inspect_ts_1 = require("../jsutils/inspect.js");
 const isAsyncIterable_ts_1 = require("../jsutils/isAsyncIterable.js");
 const isObjectLike_ts_1 = require("../jsutils/isObjectLike.js");
@@ -37,13 +39,18 @@ const ExecutorThrowingOnIncremental_ts_1 = require("./ExecutorThrowingOnIncremen
 const getVariableSignature_ts_1 = require("./getVariableSignature.js");
 const IncrementalExecutor_ts_1 = require("./incremental/IncrementalExecutor.js");
 const mapAsyncIterable_ts_1 = require("./mapAsyncIterable.js");
+const returnIteratorCatchingErrors_ts_1 = require("./returnIteratorCatchingErrors.js");
+const SynchronousExecutor_ts_1 = require("./SynchronousExecutor.js");
 const values_ts_1 = require("./values.js");
 const UNEXPECTED_EXPERIMENTAL_DIRECTIVES = 'The provided schema unexpectedly contains experimental directives (@defer or @stream). These directives may only be utilized if experimental execution features are explicitly enabled.';
 function execute(args) {
+    return executeWithTracing(args, executeRootSelectionSet, true);
+}
+function executeWithTracing(args, executeRoot, singlePayloadSchema) {
     if (!(0, diagnostics_ts_1.shouldTrace)(diagnostics_ts_1.executeChannel)) {
-        return executeImpl(args);
+        return executeImpl(args, executeRoot, singlePayloadSchema);
     }
-    return (0, diagnostics_ts_1.traceMixed)(diagnostics_ts_1.executeChannel, buildOperationContextFromArgs(args), () => executeImpl(args));
+    return (0, diagnostics_ts_1.traceMixed)(diagnostics_ts_1.executeChannel, buildOperationContextFromArgs(args), () => executeImpl(args, executeRoot, singlePayloadSchema));
 }
 function buildOperationContextFromArgs(args) {
     let operation;
@@ -65,41 +72,19 @@ function buildOperationContextFromArgs(args) {
         },
     };
 }
-function executeImpl(args) {
-    if (args.schema.getDirective('defer') || args.schema.getDirective('stream')) {
+function executeImpl(args, executeRoot, singlePayloadSchema) {
+    if (singlePayloadSchema &&
+        (args.schema.getDirective('defer') || args.schema.getDirective('stream'))) {
         throw new Error(UNEXPECTED_EXPERIMENTAL_DIRECTIVES);
     }
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return executeRootSelectionSet(validatedExecutionArgs);
+    const validated = validateExecutionArgs(args);
+    return 'schema' in validated ? executeRoot(validated) : { errors: validated };
 }
 function experimentalExecuteIncrementally(args) {
-    if (!(0, diagnostics_ts_1.shouldTrace)(diagnostics_ts_1.executeChannel)) {
-        return experimentalExecuteIncrementallyImpl(args);
-    }
-    return (0, diagnostics_ts_1.traceMixed)(diagnostics_ts_1.executeChannel, buildOperationContextFromArgs(args), () => experimentalExecuteIncrementallyImpl(args));
-}
-function experimentalExecuteIncrementallyImpl(args) {
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return experimentalExecuteRootSelectionSet(validatedExecutionArgs);
+    return executeWithTracing(args, experimentalExecuteRootSelectionSet);
 }
 function executeIgnoringIncremental(args) {
-    if (!(0, diagnostics_ts_1.shouldTrace)(diagnostics_ts_1.executeChannel)) {
-        return executeIgnoringIncrementalImpl(args);
-    }
-    return (0, diagnostics_ts_1.traceMixed)(diagnostics_ts_1.executeChannel, buildOperationContextFromArgs(args), () => executeIgnoringIncrementalImpl(args));
-}
-function executeIgnoringIncrementalImpl(args) {
-    const validatedExecutionArgs = validateExecutionArgs(args);
-    if (!('schema' in validatedExecutionArgs)) {
-        return { errors: validatedExecutionArgs };
-    }
-    return executeRootSelectionSetIgnoringIncremental(validatedExecutionArgs);
+    return executeWithTracing(args, executeRootSelectionSetIgnoringIncremental);
 }
 function executeRootSelectionSet(validatedExecutionArgs) {
     return new ExecutorThrowingOnIncremental_ts_1.ExecutorThrowingOnIncremental(validatedExecutionArgs).executeRootSelectionSet();
@@ -111,11 +96,23 @@ function executeRootSelectionSetIgnoringIncremental(validatedExecutionArgs) {
     return new Executor_ts_1.Executor(validatedExecutionArgs).executeRootSelectionSet();
 }
 function executeSync(args) {
-    const result = experimentalExecuteIncrementally(args);
-    if ((0, isPromise_ts_1.isPromise)(result) || 'initialResult' in result) {
-        throw new Error('GraphQL execution failed to complete synchronously.');
+    return executeSyncImpl(args);
+}
+function executeSyncImpl(args, singlePayloadSchema) {
+    return executeWithTracing(args, executeRoot, singlePayloadSchema);
+    function executeRoot(validated) {
+        const executor = singlePayloadSchema
+            ? new ExecutorThrowingOnIncremental_ts_1.ExecutorThrowingOnIncremental(validated)
+            : new SynchronousExecutor_ts_1.SynchronousExecutor(validated);
+        const result = executor.executeRootSelectionSet();
+        if ((0, isPromise_ts_1.isPromise)(result)) {
+            (0, ignoreRejection_ts_1.ignoreRejection)(result);
+            const reason = new Error(SynchronousExecutor_ts_1.SYNC_EXECUTION_ERROR);
+            executor.abort(reason);
+            throw reason;
+        }
+        return result;
     }
-    return result;
 }
 function executeSubscriptionEvent(validatedExecutionArgs) {
     return new ExecutorThrowingOnIncremental_ts_1.ExecutorThrowingOnIncremental(validatedExecutionArgs).executeRootSelectionSet(false);
@@ -326,15 +323,7 @@ function mapSourceToResponseEvent(validatedExecutionArgs, sourceEventStream, roo
         };
         return rootSelectionSetExecutor(perEventExecutionArgs);
     }
-    const externalAbortSignal = validatedExecutionArgs.externalAbortSignal;
-    if (externalAbortSignal) {
-        const generator = (0, mapAsyncIterable_ts_1.mapAsyncIterable)(sourceEventStream, mapFn);
-        return {
-            ...generator,
-            next: () => (0, cancellablePromise_ts_1.cancellablePromise)(generator.next(), externalAbortSignal),
-        };
-    }
-    return (0, mapAsyncIterable_ts_1.mapAsyncIterable)(sourceEventStream, mapFn);
+    return (0, mapAsyncIterable_ts_1.mapAsyncIterable)(sourceEventStream, mapFn, validatedExecutionArgs.externalAbortSignal);
 }
 function executeSubscription(validatedExecutionArgs) {
     const { schema, fragments, rootValue, contextValue, operation, variableValues, hideSuggestions, externalAbortSignal, } = validatedExecutionArgs;
@@ -353,7 +342,7 @@ function executeSubscription(validatedExecutionArgs) {
     if (!fieldDef) {
         throw new GraphQLError_ts_1.GraphQLError(`The subscription field "${fieldName}" is not defined.`, { nodes: fieldNodes });
     }
-    const sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(externalAbortSignal);
+    const sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(() => externalAbortSignal);
     const path = (0, Path_ts_1.addPath)(undefined, responseName, rootType.name);
     const info = (0, buildResolveInfo_ts_1.buildResolveInfo)(validatedExecutionArgs, fieldDef, fieldNodes, rootType, path, sharedExecutionContext.getAbortSignal, sharedExecutionContext.getAsyncHelpers);
     try {
@@ -361,20 +350,31 @@ function executeSubscription(validatedExecutionArgs) {
         const resolveFn = fieldDef.subscribe ?? validatedExecutionArgs.subscribeFieldResolver;
         const result = resolveFn(rootValue, args, contextValue, info);
         if ((0, isPromise_ts_1.isPromiseLike)(result)) {
-            const promisedResult = Promise.resolve(result);
-            const promise = externalAbortSignal
-                ? (0, cancellablePromise_ts_1.cancellablePromise)(promisedResult, externalAbortSignal)
-                : promisedResult;
-            return promise
-                .then(assertEventStream)
-                .then(undefined, (error) => {
-                throw (0, locatedError_ts_1.locatedError)(error, toNodes(fieldDetailsList), (0, Path_ts_1.pathToArray)(path));
+            return resolvePromisedEventStream(result, externalAbortSignal).then(undefined, (error) => {
+                throw (0, locatedError_ts_1.locatedError)(error, fieldNodes, (0, Path_ts_1.pathToArray)(path));
             });
         }
         return assertEventStream(result);
     }
     catch (error) {
         throw (0, locatedError_ts_1.locatedError)(error, fieldNodes, (0, Path_ts_1.pathToArray)(path));
+    }
+}
+function resolvePromisedEventStream(result, abortSignal) {
+    const promisedResult = Promise.resolve(result);
+    const promise = abortSignal
+        ? (0, cancellablePromise_ts_1.cancellablePromise)(promisedResult, abortSignal)
+        : promisedResult;
+    return promise.then(assertEventStream, (error) => {
+        if (abortSignal?.aborted) {
+            (0, ignoreRejection_ts_1.ignoreRejection)(promisedResult.then(closeEventStream));
+        }
+        throw error;
+    });
+}
+function closeEventStream(result) {
+    if ((0, isAsyncIterable_ts_1.isAsyncIterable)(result)) {
+        return (0, returnIteratorCatchingErrors_ts_1.returnIteratorCatchingErrors)(result[Symbol.asyncIterator]());
     }
 }
 function assertEventStream(result) {
@@ -386,8 +386,5 @@ function assertEventStream(result) {
             `Received: ${(0, inspect_ts_1.inspect)(result)}.`);
     }
     return result;
-}
-function toNodes(fieldDetailsList) {
-    return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
 }
 //# sourceMappingURL=execute.js.map

@@ -11,6 +11,7 @@ import type { ValidatedExecutionArgs } from "../ExecutionArgs.js";
 import type { ExecutionResult, FormattedExecutionResult } from "../Executor.js";
 import { Executor } from "../Executor.js";
 import type { StreamUsage } from "../getStreamUsage.js";
+import type { ListIterator } from "../ListIterator.js";
 import type { DeferUsageSet, ExecutionPlan } from "./buildExecutionPlan.js";
 import { Computation } from "./Computation.js";
 import { Queue } from "./Queue.js";
@@ -163,7 +164,7 @@ export interface IncrementalStreamResult<TStreamItem = unknown, TExtensions = Ob
  * @typeParam TStreamItem - Shape of formatted streamed list items.
  * @typeParam TExtensions - Shape of formatted extensions payloads.
  */
-export interface FormattedIncrementalStreamResult<TStreamItem = Array<unknown>, TExtensions = ObjMap<unknown>> {
+export interface FormattedIncrementalStreamResult<TStreamItem = unknown, TExtensions = ObjMap<unknown>> {
     /** Formatted errors raised while producing streamed items. */
     errors?: ReadonlyArray<GraphQLFormattedError>;
     /** Formatted streamed list items delivered by this payload. */
@@ -231,6 +232,11 @@ export interface ExecutionGroupValue {
 }
 /** @internal */
 export type IncrementalWork = Work<ExecutionGroupValue, StreamItemValue, DeliveryGroup, ItemStream>;
+interface CollectedIncrementalWork {
+    groups: Array<DeliveryGroup>;
+    tasks: Array<ExecutionGroup>;
+    streams: Array<ItemStream>;
+}
 /** @internal */
 export interface ExecutionGroupResult {
     value: ExecutionGroupValue;
@@ -249,9 +255,7 @@ export interface StreamItemResult {
 /** @internal */
 export declare class IncrementalExecutor<TExperimental = ExperimentalIncrementalExecutionResults> extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
     deferUsageSet?: DeferUsageSet | undefined;
-    groups: Array<DeliveryGroup>;
-    tasks: Array<ExecutionGroup>;
-    streams: Array<ItemStream>;
+    incrementalWork?: CollectedIncrementalWork;
     constructor(validatedExecutionArgs: ValidatedExecutionArgs, sharedExecutionContext?: SharedExecutionContext, deferUsageSet?: DeferUsageSet);
     getCreateSubExecutor(): (deferUsageSet?: DeferUsageSet) => IncrementalExecutor<TExperimental>;
     abort(reason?: unknown): void;
@@ -262,14 +266,16 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
      * @internal
      */
     buildResponse(data: ObjMap<unknown> | null): ExecutionResult | TExperimental;
+    buildIncrementalResponse(data: ObjMap<unknown>, work: IncrementalWork): TExperimental;
     executeCollectedRootFields(rootType: GraphQLObjectType, rootValue: unknown, originalGroupedFieldSet: GroupedFieldSet, serially: boolean, newDeferUsages: ReadonlyArray<DeferUsage>): PromiseOrValue<ObjMap<unknown>>;
+    getOrCreateIncrementalWork(): CollectedIncrementalWork;
     buildRootExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
     executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, newDeferUsages: ReadonlyArray<DeferUsage>, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined): PromiseOrValue<ObjMap<unknown>>;
     buildSubExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
     collectExecutionGroups(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, newGroupedFieldSets: SetMap<DeferUsage, GroupedFieldSet>, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>): void;
     executeExecutionGroup(deliveryGroups: ReadonlyArray<DeliveryGroup>, parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, groupedFieldSet: GroupedFieldSet, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>): PromiseOrValue<ExecutionGroupResult>;
     buildExecutionGroupResult(deliveryGroups: ReadonlyArray<DeliveryGroup>, path: Path | undefined, result: ObjMap<unknown>): ExecutionGroupResult;
-    getIncrementalWork(): IncrementalWork;
+    getIncrementalWork(): CollectedIncrementalWork | undefined;
     /**
      * Instantiates new DeliveryGroups for the given path, returning an
      * updated map of DeferUsage objects to DeliveryGroups.
@@ -284,15 +290,9 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
         newDeliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>;
     };
     shouldDefer(parentDeferUsages: undefined | DeferUsageSet, deferUsages: DeferUsageSet): boolean;
-    handleStream(index: number, path: Path, iterator: {
-        handle: Iterator<unknown>;
-        isAsync?: never;
-    } | {
-        handle: AsyncIterator<unknown>;
-        isAsync: true;
-    }, streamUsage: StreamUsage, info: GraphQLResolveInfo, itemType: GraphQLOutputType): boolean;
-    buildStreamItemQueue(initialIndex: number, streamPath: Path, iterator: Iterator<unknown> | AsyncIterator<unknown>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType, isAsync: boolean | undefined): Queue<StreamItemResult>;
+    handleStream(index: number, path: Path, iterator: ListIterator, streamUsage: StreamUsage, info: GraphQLResolveInfo, itemType: GraphQLOutputType): void;
+    buildStreamItemQueue(initialIndex: number, streamPath: Path, iterator: ListIterator, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): Queue<StreamItemResult>;
     completeStreamItem(itemPath: Path, item: unknown, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): PromiseLike<StreamItemResult> | StreamItemResult;
-    buildStreamItemResult(result: unknown): StreamItemResult;
+    buildStreamItemResult(item: unknown): StreamItemResult;
 }
 export {};

@@ -1,6 +1,9 @@
 import type { PromiseOrValue } from "../../jsutils/PromiseOrValue.js";
+interface Abortable {
+    abort: (reason?: unknown) => void;
+}
 interface QueueExecutorOptions<T> {
-    push: (item: PromiseLike<T> | T) => PromiseOrValue<void>;
+    push: (item: PromiseLike<T> | T, abortable?: Abortable) => PromiseOrValue<void>;
     stop: (reason?: unknown) => PromiseOrValue<void>;
     onStop: (cleanup: (reason?: unknown) => PromiseOrValue<void>) => void;
     started: Promise<void>;
@@ -18,10 +21,12 @@ interface QueueExecutorOptions<T> {
  * another item is ready, call `stop` when no more values will be produced
  * (optionally supplying an error), register stop-time cleanup via `onStop`,
  * and await `started` when setup should run only after iteration begins.
+ * Once stop is requested, `push` throws and the producer remains responsible
+ * for handling any promise it tried to push.
  * Because `push`, `stop`, and `onStop` are plain functions, executors can
  * hoist them into outside scopes or pass them to helpers. If the executor
- * throws or its returned promise rejects, the queue treats it as `stop(error)`
- * and propagates the failure.
+ * throws or its returned promise rejects, the queue propagates the failure
+ * to the consumer.
  *
  * The `initialCapacity` argument (default `1`) governs backpressure. Capacity
  * is the maximum number of buffered items allowed before a push must wait.
@@ -52,9 +57,9 @@ interface QueueExecutorOptions<T> {
  */
 export declare class Queue<T> {
     private _capacity;
-    private _backlog;
     private _waiters;
     private _entries;
+    private _stopOutcome;
     private _isStopped;
     private _stopRequested;
     private _stopCleanupCallbacks;
@@ -72,15 +77,18 @@ export declare class Queue<T> {
     private _normalizeCapacity;
     private _flush;
     private _reserve;
-    private _release;
     private _onStop;
     private _runStopCleanup;
     private _iteratorLoop;
     private _waitForNextBatch;
     private _push;
     private _terminate;
+    private _discardEntries;
     private _stop;
     private _deliverBatchIfReady;
+    private _fail;
+    private _rejectBatchRequests;
     private _drainBatch;
+    private _peekSettled;
 }
 export {};

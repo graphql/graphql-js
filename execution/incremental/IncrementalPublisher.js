@@ -1,12 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IncrementalPublisher = void 0;
-const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const memoize1_ts_1 = require("../../jsutils/memoize1.js");
 const Path_ts_1 = require("../../jsutils/Path.js");
 const ensureGraphQLError_ts_1 = require("../../error/ensureGraphQLError.js");
-const mapAsyncIterable_ts_1 = require("../mapAsyncIterable.js");
-const withConcurrentAbruptClose_ts_1 = require("../withConcurrentAbruptClose.js");
+const createSubsequentResults_ts_1 = require("./createSubsequentResults.js");
 const WorkQueue_ts_1 = require("./WorkQueue.js");
 class IncrementalPublisher {
     constructor() {
@@ -15,22 +13,12 @@ class IncrementalPublisher {
         this._cachedPathToArray = (0, memoize1_ts_1.memoize1)((path) => (0, Path_ts_1.pathToArray)(path));
     }
     buildResponse(data, errors, work, abortSignal, onFinished) {
-        const { initialGroups, initialStreams, events } = (0, WorkQueue_ts_1.createWorkQueue)(work);
-        function abort() {
-            (0, ignoreRejection_ts_1.ignoreRejection)(subsequentResults.throw(abortSignal?.reason));
-        }
-        if (abortSignal) {
-            abortSignal.addEventListener('abort', abort);
-        }
-        const onWorkQueueFinished = () => {
-            onFinished();
-            abortSignal?.removeEventListener('abort', abort);
-        };
-        const pending = this._toPendingResults(initialGroups, initialStreams);
+        const workQueue = (0, WorkQueue_ts_1.createWorkQueue)(work);
+        const pending = this._toPendingResults(workQueue.initialGroups, workQueue.initialStreams);
         const initialResult = errors.length
             ? { errors, data, pending, hasNext: true }
             : { data, pending, hasNext: true };
-        const subsequentResults = (0, withConcurrentAbruptClose_ts_1.withConcurrentAbruptClose)((0, mapAsyncIterable_ts_1.mapAsyncIterable)(events, (batch) => this._handleBatch(batch, onWorkQueueFinished)), () => onWorkQueueFinished());
+        const subsequentResults = (0, createSubsequentResults_ts_1.createSubsequentResults)(workQueue, (batch) => this._handleBatch(batch), onFinished, abortSignal);
         return {
             initialResult,
             subsequentResults,
@@ -68,7 +56,7 @@ class IncrementalPublisher {
         }
         return pendingResults;
     }
-    _handleBatch(batch, onWorkQueueFinished) {
+    _handleBatch(batch) {
         const context = {
             pending: [],
             incremental: [],
@@ -76,7 +64,7 @@ class IncrementalPublisher {
             hasNext: true,
         };
         for (const event of batch) {
-            this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+            this._handleWorkQueueEvent(event, context);
         }
         const { incremental, completed, pending, hasNext } = context;
         const result = { hasNext };
@@ -91,7 +79,7 @@ class IncrementalPublisher {
         }
         return result;
     }
-    _handleWorkQueueEvent(event, context, onWorkQueueFinished) {
+    _handleWorkQueueEvent(event, context) {
         switch (event.kind) {
             case 'GROUP_VALUES': {
                 const group = event.group;
@@ -168,7 +156,6 @@ class IncrementalPublisher {
                 break;
             }
             case 'WORK_QUEUE_TERMINATION': {
-                onWorkQueueFinished?.();
                 context.hasNext = false;
                 break;
             }
