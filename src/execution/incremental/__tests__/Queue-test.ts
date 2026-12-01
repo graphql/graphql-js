@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { expectEqualPromisesOrValues } from '../../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectPromise } from '../../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../../__testUtils__/spyOn.ts';
@@ -503,6 +504,22 @@ describe('Queue', () => {
 
     expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
     await expectPromise(sub.next()).toRejectWith('Oops');
+  });
+
+  it('reports an executor failure even when its reason is undefined', async () => {
+    const queues = [
+      new Queue(fail),
+      new Queue(() => Promise.resolve().then(fail)),
+    ];
+    const reasons = queues.map((queue) =>
+      expectPromise(queue.subscribe().next()).toReject(),
+    );
+    expect(await expectEqualPromisesOrValues(reasons)).to.equal(undefined);
+
+    function fail(): never {
+      // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error
+      throw undefined;
+    }
   });
 
   it('should skip payloads when reduced to undefined, skipping first async payload', async () => {
