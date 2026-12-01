@@ -1,4 +1,5 @@
 /** @category Execution */
+import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 /**
  * Error thrown when GraphQL execution is aborted.
@@ -38,16 +39,15 @@ export class AbortedGraphQLExecutionError<TResult> extends Error {
   }
 }
 function getAbortReasonMessage(reason: unknown): string {
-  if (reason instanceof Error) {
-    return reason.message;
+  try {
+    if (isObjectLike(reason)) {
+      const message = reason.message;
+      if (typeof message === 'string') {
+        return message;
+      }
+    }
+    return String(reason);
+  } catch {
+    return 'This operation was aborted';
   }
-  if (
-    typeof reason === 'object' &&
-    reason !== null &&
-    'message' in reason &&
-    typeof reason.message === 'string'
-  ) {
-    return reason.message;
-  }
-  return String(reason);
 }

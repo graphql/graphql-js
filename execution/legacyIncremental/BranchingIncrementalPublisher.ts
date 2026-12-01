@@ -1,8 +1,8 @@
-import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import { addPath, pathToArray } from '../../jsutils/Path.ts';
 import { ensureGraphQLError } from '../../error/ensureGraphQLError.ts';
 import type { GraphQLError } from '../../error/GraphQLError.ts';
+import { createSubsequentResults } from '../incremental/createSubsequentResults.ts';
 import type {
   DeliveryGroup,
   ExecutionGroupValue,
@@ -12,8 +12,6 @@ import type {
 } from '../incremental/IncrementalExecutor.ts';
 import type { WorkQueueEvent } from '../incremental/WorkQueue.ts';
 import { createWorkQueue } from '../incremental/WorkQueue.ts';
-import { mapAsyncIterable } from '../mapAsyncIterable.ts';
-import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 import type {
   LegacyExperimentalIncrementalExecutionResults,
   LegacyIncrementalDeferResult,
@@ -37,35 +35,25 @@ export class BranchingIncrementalPublisher {
     errors: ReadonlyArray<GraphQLError>,
     work: IncrementalWork,
     abortSignal: AbortSignal | undefined,
-    onFinished: () => void,
+    onFinished: (reason?: unknown) => void,
   ): LegacyExperimentalIncrementalExecutionResults {
-    const { initialStreams, events } = createWorkQueue<
+    const workQueue = createWorkQueue<
       ExecutionGroupValue,
       StreamItemValue,
       DeliveryGroup,
       ItemStream
     >(work);
-    for (const stream of initialStreams) {
+    for (const stream of workQueue.initialStreams) {
       this._indices.set(stream, stream.initialCount);
     }
-    function abort(): void {
-      ignoreRejection(subsequentResults.throw(abortSignal?.reason));
-    }
-    if (abortSignal) {
-      abortSignal.addEventListener('abort', abort);
-    }
-    const onWorkQueueFinished = () => {
-      onFinished();
-      abortSignal?.removeEventListener('abort', abort);
-    };
     const initialResult: LegacyInitialIncrementalExecutionResult = errors.length
       ? { errors, data, hasNext: true }
       : { data, hasNext: true };
-    const subsequentResults = withConcurrentAbruptClose(
-      mapAsyncIterable(events, (batch) =>
-        this._handleBatch(batch, onWorkQueueFinished),
-      ),
-      () => onWorkQueueFinished(),
+    const subsequentResults = createSubsequentResults(
+      workQueue,
+      (batch) => this._handleBatch(batch),
+      onFinished,
+      abortSignal,
     );
     return {
       initialResult,
@@ -81,14 +69,13 @@ export class BranchingIncrementalPublisher {
         ItemStream
       >
     >,
-    onWorkQueueFinished: (() => void) | undefined,
   ): LegacySubsequentIncrementalExecutionResult {
     const context: SubsequentIncrementalExecutionResultContext = {
       incremental: [],
       hasNext: true,
     };
     for (const event of batch) {
-      this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+      this._handleWorkQueueEvent(event, context);
     }
     const { incremental, hasNext } = context;
     const result: LegacySubsequentIncrementalExecutionResult = { hasNext };
@@ -105,7 +92,6 @@ export class BranchingIncrementalPublisher {
       ItemStream
     >,
     context: SubsequentIncrementalExecutionResultContext,
-    onWorkQueueFinished: (() => void) | undefined,
   ): void {
     switch (event.kind) {
       case 'GROUP_VALUES': {
@@ -190,7 +176,6 @@ export class BranchingIncrementalPublisher {
         break;
       }
       case 'WORK_QUEUE_TERMINATION': {
-        onWorkQueueFinished?.();
         context.hasNext = false;
         break;
       }

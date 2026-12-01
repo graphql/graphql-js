@@ -22,19 +22,19 @@ import type {
   GraphQLOutputType,
   GraphQLResolveInfo,
 } from '../../type/definition.ts';
+import { BufferedStreamItems } from '../BufferedStreamItems.ts';
 import type {
   DeferUsage,
   FieldDetailsList,
   GroupedFieldSet,
 } from '../collectFields.ts';
 import { collectSubfields as _collectSubfields } from '../collectFields.ts';
-import { collectIteratorPromises } from '../collectIteratorPromises.ts';
 import type { SharedExecutionContext } from '../createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import { Executor } from '../Executor.ts';
 import type { StreamUsage } from '../getStreamUsage.ts';
-import { returnIteratorCatchingErrors } from '../returnIteratorCatchingErrors.ts';
+import type { ListIterator } from '../ListIterator.ts';
 import type { DeferUsageSet, ExecutionPlan } from './buildExecutionPlan.ts';
 import { buildExecutionPlan } from './buildExecutionPlan.ts';
 import { Computation } from './Computation.ts';
@@ -253,7 +253,7 @@ export interface IncrementalStreamResult<
  * @typeParam TExtensions - Shape of formatted extensions payloads.
  */
 export interface FormattedIncrementalStreamResult<
-  TStreamItem = Array<unknown>,
+  TStreamItem = unknown,
   TExtensions = ObjMap<unknown>,
 > {
   /** Formatted errors raised while producing streamed items. */
@@ -350,6 +350,11 @@ export type IncrementalWork = Work<
   DeliveryGroup,
   ItemStream
 >;
+interface CollectedIncrementalWork {
+  groups: Array<DeliveryGroup>;
+  tasks: Array<ExecutionGroup>;
+  streams: Array<ItemStream>;
+}
 /** @internal */
 export interface ExecutionGroupResult {
   value: ExecutionGroupValue;
@@ -370,9 +375,7 @@ export class IncrementalExecutor<
   TExperimental = ExperimentalIncrementalExecutionResults,
 > extends Executor<ReadonlyMap<DeferUsage, DeliveryGroup>, TExperimental> {
   deferUsageSet?: DeferUsageSet | undefined;
-  groups: Array<DeliveryGroup>;
-  tasks: Array<ExecutionGroup>;
-  streams: Array<ItemStream>;
+  incrementalWork?: CollectedIncrementalWork;
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
     sharedExecutionContext?: SharedExecutionContext,
@@ -380,9 +383,6 @@ export class IncrementalExecutor<
   ) {
     super(validatedExecutionArgs, sharedExecutionContext);
     this.deferUsageSet = deferUsageSet;
-    this.groups = [];
-    this.tasks = [];
-    this.streams = [];
   }
   getCreateSubExecutor(): (
     deferUsageSet?: DeferUsageSet,
@@ -398,11 +398,15 @@ export class IncrementalExecutor<
   }
   override abort(reason?: unknown): void {
     super.abort(reason);
-    for (const task of this.tasks) {
+    const work = this.incrementalWork;
+    if (!work) {
+      return;
+    }
+    for (const task of work.tasks) {
       const aborted = task.computation.abort(reason);
       if (!!isPromiseLike(aborted)) invariant(false);
     }
-    for (const stream of this.streams) {
+    for (const stream of work.streams) {
       const aborted = stream.queue.abort(reason);
       if (!!isPromiseLike(aborted)) invariant(false);
     }
@@ -417,16 +421,20 @@ export class IncrementalExecutor<
     data: ObjMap<unknown> | null,
   ): ExecutionResult | TExperimental {
     const work = this.getIncrementalWork();
-    const { tasks, streams } = work;
-    if (tasks?.length === 0 && streams?.length === 0) {
+    if (!work || (work.tasks.length === 0 && work.streams.length === 0)) {
       return super.buildResponse(data);
     }
-    const errors = this.collectedErrors.errors;
     if (!(data !== null)) invariant(false);
+    return this.buildIncrementalResponse(data, work);
+  }
+  buildIncrementalResponse(
+    data: ObjMap<unknown>,
+    work: IncrementalWork,
+  ): TExperimental {
     const incrementalPublisher = new IncrementalPublisher();
     return incrementalPublisher.buildResponse(
       data,
-      errors,
+      this.collectedErrors.errors,
       work,
       this.validatedExecutionArgs.externalAbortSignal,
       this.getFinishSharedExecution(),
@@ -469,7 +477,7 @@ export class IncrementalExecutor<
       serially,
       newDeliveryGroupMap,
     );
-    this.groups.push(...newDeliveryGroups);
+    this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
     if (newGroupedFieldSets.size > 0) {
       this.collectExecutionGroups(
         rootType,
@@ -480,6 +488,9 @@ export class IncrementalExecutor<
       );
     }
     return data;
+  }
+  getOrCreateIncrementalWork(): CollectedIncrementalWork {
+    return (this.incrementalWork ??= { groups: [], tasks: [], streams: [] });
   }
   buildRootExecutionPlan(
     originalGroupedFieldSet: GroupedFieldSet,
@@ -527,7 +538,9 @@ export class IncrementalExecutor<
       groupedFieldSet,
       newDeliveryGroupMap,
     );
-    this.groups.push(...newDeliveryGroups);
+    if (newDeliveryGroups.length > 0) {
+      this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
+    }
     if (newGroupedFieldSets.size > 0) {
       this.collectExecutionGroups(
         parentType,
@@ -557,7 +570,11 @@ export class IncrementalExecutor<
     deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>,
   ): void {
     const createSubExecutor = this.getCreateSubExecutor();
+    const { asyncWorkTracker } = this.sharedExecutionContext;
     for (const [deferUsageSet, groupedFieldSet] of newGroupedFieldSets) {
+      if (this.aborted) {
+        return;
+      }
       const deliveryGroups = getDeliveryGroups(deferUsageSet, deliveryGroupMap);
       const executor = createSubExecutor(deferUsageSet);
       const executionGroup: ExecutionGroup = {
@@ -565,17 +582,20 @@ export class IncrementalExecutor<
         path,
         computation: new Computation(
           () =>
-            executor.executeExecutionGroup(
-              deliveryGroups,
-              parentType,
-              sourceValue,
-              path,
-              groupedFieldSet,
-              deliveryGroupMap,
+            asyncWorkTracker.run(() =>
+              executor.executeExecutionGroup(
+                deliveryGroups,
+                parentType,
+                sourceValue,
+                path,
+                groupedFieldSet,
+                deliveryGroupMap,
+              ),
             ),
           (reason) => executor.abort(reason),
         ),
       };
+      this.getOrCreateIncrementalWork().tasks.push(executionGroup);
       const parentDeferUsages = this.deferUsageSet;
       if (this.validatedExecutionArgs.enableEarlyExecution) {
         if (this.shouldDefer(parentDeferUsages, deferUsageSet)) {
@@ -585,7 +605,6 @@ export class IncrementalExecutor<
           executionGroup.computation.prime();
         }
       }
-      this.tasks.push(executionGroup);
     }
   }
   executeExecutionGroup(
@@ -610,7 +629,7 @@ export class IncrementalExecutor<
       throw error;
     }
     if (isPromise(result)) {
-      return result.then(
+      const groupResult = result.then(
         (resolved) =>
           this.buildExecutionGroupResult(deliveryGroups, path, resolved),
         (error: unknown) => {
@@ -618,6 +637,8 @@ export class IncrementalExecutor<
           throw error;
         },
       );
+      this.sharedExecutionContext.asyncWorkTracker.add(groupResult);
+      return groupResult;
     }
     return this.buildExecutionGroupResult(deliveryGroups, path, result);
   }
@@ -635,11 +656,13 @@ export class IncrementalExecutor<
       work: this.getIncrementalWork(),
     });
   }
-  getIncrementalWork(): IncrementalWork {
-    const { groups, tasks, streams, collectedErrors } = this;
-    if (collectedErrors.errors.length === 0) {
-      return { groups, tasks, streams };
+  getIncrementalWork(): CollectedIncrementalWork | undefined {
+    const work = this.incrementalWork;
+    const { collectedErrors } = this;
+    if (!work || collectedErrors.errors.length === 0) {
+      return work;
     }
+    const { groups, tasks, streams } = work;
     const cancellationReason = new Error(
       'Cancelled secondary to null within original result',
     );
@@ -727,28 +750,30 @@ export class IncrementalExecutor<
   override handleStream(
     index: number,
     path: Path,
-    iterator:
-      | {
-          handle: Iterator<unknown>;
-          isAsync?: never;
-        }
-      | {
-          handle: AsyncIterator<unknown>;
-          isAsync: true;
-        },
+    iterator: ListIterator,
     streamUsage: StreamUsage,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
-  ): boolean {
-    const { handle, isAsync } = iterator;
+  ): void {
+    if (!iterator.isAsync) {
+      const buffered = new BufferedStreamItems(
+        iterator.handle,
+        itemType,
+        this.sharedExecutionContext.asyncWorkTracker,
+      );
+      if (this.aborted) {
+        buffered.return();
+        return;
+      }
+      iterator.handle = buffered;
+    }
     const queue = this.buildStreamItemQueue(
       index,
       path,
-      handle,
+      iterator,
       streamUsage.fieldDetailsList,
       info,
       itemType,
-      isAsync,
     );
     const itemStream: ItemStream = {
       label: streamUsage.label,
@@ -756,121 +781,123 @@ export class IncrementalExecutor<
       queue,
       initialCount: index,
     };
-    this.streams.push(itemStream);
-    return true;
+    this.getOrCreateIncrementalWork().streams.push(itemStream);
   }
   buildStreamItemQueue(
     initialIndex: number,
     streamPath: Path,
-    iterator: Iterator<unknown> | AsyncIterator<unknown>,
+    iterator: ListIterator,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
-    isAsync: boolean | undefined,
   ): Queue<StreamItemResult> {
     const createSubExecutor = this.getCreateSubExecutor();
     const { enableEarlyExecution } = this.validatedExecutionArgs;
-    const sharedExecutionContext = this.sharedExecutionContext;
-    const queue = new Queue<StreamItemResult>(
+    const { asyncWorkTracker } = this.sharedExecutionContext;
+    return new Queue<StreamItemResult>(
       async ({ push, stop, onStop, started }) => {
-        const abortStreamItems = new Set<(reason?: unknown) => void>();
-        let finishedNormally = false;
+        const activeItems = new Set<IncrementalExecutor<TExperimental>>();
+        let currentItem: IncrementalExecutor<TExperimental> | undefined;
+        let sourceExhausted = false;
         let stopRequested = false;
         onStop((reason) => {
           stopRequested = true;
-          if (!finishedNormally) {
-            for (const abortStreamItem of abortStreamItems) {
-              abortStreamItem(reason);
+          currentItem?.abort(reason);
+          for (const executor of activeItems) {
+            if (!executor.aborted) {
+              executor.abort(reason);
             }
-            if (isAsync) {
-              sharedExecutionContext.asyncWorkTracker.add(
-                returnIteratorCatchingErrors(
-                  iterator as AsyncIterator<unknown>,
-                ),
-              );
-            } else {
-              sharedExecutionContext.asyncWorkTracker.addValues(
-                collectIteratorPromises(iterator as Iterator<unknown>),
-              );
-            }
+          }
+          if (!sourceExhausted) {
+            asyncWorkTracker.closeIterator(iterator.handle);
           }
         });
+        // Stopping a stream before its first pull can still start async cleanup.
+        const release = asyncWorkTracker.retain();
+        onStop(release);
         await (enableEarlyExecution ? Promise.resolve() : started);
-        if (stopRequested) {
-          return;
-        }
-        let index = initialIndex;
-        while (true) {
-          let iteration;
-          try {
-            if (isAsync) {
-              // eslint-disable-next-line no-await-in-loop
-              iteration = await iterator.next();
-              if (stopRequested) {
-                return;
+        const producer = produce();
+        asyncWorkTracker.add(producer);
+        return producer;
+        async function produce() {
+          let index = initialIndex;
+          // eslint-disable-next-line no-unmodified-loop-condition -- onStop can run during an await.
+          while (!stopRequested) {
+            let iteration;
+            try {
+              if (iterator.isAsync) {
+                // eslint-disable-next-line no-await-in-loop
+                iteration = await iterator.handle.next();
+              } else {
+                iteration = iterator.handle.next();
               }
-            } else {
-              iteration = (iterator as Iterator<unknown>).next();
-            }
-          } catch (rawError) {
-            throw locatedError(
-              rawError,
-              toNodes(fieldDetailsList),
-              pathToArray(streamPath),
-            );
-          }
-          if (iteration.done) {
-            finishedNormally = true;
-            ignoreRejection(stop());
-            return;
-          }
-          const itemPath = addPath(streamPath, index, undefined);
-          const executor = createSubExecutor();
-          let streamItemResult = executor.completeStreamItem(
-            itemPath,
-            iteration.value,
-            fieldDetailsList,
-            info,
-            itemType,
-          );
-          if (isPromiseLike(streamItemResult)) {
-            if (enableEarlyExecution) {
-              const abortStreamItem = (reason?: unknown) =>
-                executor.abort(reason);
-              abortStreamItems.add(abortStreamItem);
-              streamItemResult = streamItemResult.then(
-                (resolved) => {
-                  abortStreamItems.delete(abortStreamItem);
-                  return resolved;
-                },
-                (error: unknown) => {
-                  abortStreamItems.delete(abortStreamItem);
-                  throw error;
-                },
+            } catch (rawError) {
+              throw locatedError(
+                rawError,
+                toNodes(fieldDetailsList),
+                pathToArray(streamPath),
               );
-            } else {
-              // eslint-disable-next-line no-await-in-loop
-              streamItemResult = await streamItemResult;
-              if (stopRequested) {
-                return;
+            }
+            if (iteration.done) {
+              sourceExhausted = true;
+              stopIfDone();
+              return;
+            }
+            if (stopRequested) {
+              asyncWorkTracker.collectListValue(iteration.value, itemType);
+              return;
+            }
+            const itemPath = addPath(streamPath, index, undefined);
+            const executor = createSubExecutor();
+            currentItem = executor;
+            let streamItemResult = executor.completeStreamItem(
+              itemPath,
+              iteration.value,
+              fieldDetailsList,
+              info,
+              itemType,
+            );
+            if (isPromiseLike(streamItemResult)) {
+              if (enableEarlyExecution) {
+                activeItems.add(executor);
+                asyncWorkTracker.add(streamItemResult.then(settled, settled));
+                function settled(): void {
+                  activeItems.delete(executor);
+                  stopIfDone();
+                }
+              } else {
+                // The producer itself waits for this item before pulling another.
+                // eslint-disable-next-line no-await-in-loop
+                streamItemResult = await streamItemResult;
               }
             }
-          }
-          const pushResult = push(streamItemResult);
-          if (isPromise(pushResult)) {
-            // eslint-disable-next-line no-await-in-loop
-            await pushResult;
+            currentItem = undefined;
             if (stopRequested) {
               return;
             }
+            // An unfinished item can still produce nested work before delivery.
+            const itemExecutor =
+              !executor.aborted || executor.incrementalWork
+                ? executor
+                : undefined;
+            const pushResult = push(streamItemResult, itemExecutor);
+            if (isPromise(pushResult)) {
+              // eslint-disable-next-line no-await-in-loop
+              await pushResult;
+            }
+            index += 1;
           }
-          index += 1;
+        }
+        // Exhausting the iterator still leaves buffered items cancellable.
+        function stopIfDone(): void {
+          if (sourceExhausted && activeItems.size === 0) {
+            ignoreRejection(stop());
+          }
         }
       },
       // set initialCapacity to 100 by default
       100,
     );
-    return queue;
   }
   completeStreamItem(
     itemPath: Path,
@@ -879,34 +906,18 @@ export class IncrementalExecutor<
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
   ): PromiseLike<StreamItemResult> | StreamItemResult {
+    let pending: PromiseLike<unknown>;
     if (isPromiseLike(item)) {
-      return this.completePromisedValue(
+      pending = this.completePromisedValue(
         itemType,
         fieldDetailsList,
         info,
         itemPath,
         item,
         undefined,
-      )
-        .then(
-          (resolvedItem) => this.buildStreamItemResult(resolvedItem),
-          (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return this.buildStreamItemResult(null);
-          },
-        )
-        .then(undefined, (error: unknown) => {
-          this.abort();
-          throw error;
-        });
-    }
-    let result: PromiseOrValue<unknown>;
-    try {
+      );
+    } else {
+      let result: PromiseOrValue<unknown>;
       try {
         result = this.completeValue(
           itemType,
@@ -917,36 +928,33 @@ export class IncrementalExecutor<
           undefined,
         );
       } catch (rawError) {
-        this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
-        return this.buildStreamItemResult(null);
-      }
-    } catch (error) {
-      this.abort();
-      throw error;
-    }
-    if (isPromiseLike(result)) {
-      return result
-        .then(
-          (resolved) => this.buildStreamItemResult(resolved),
-          (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return this.buildStreamItemResult(null);
-          },
-        )
-        .then(undefined, (error: unknown) => {
+        try {
+          this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+          return this.buildStreamItemResult(null);
+        } catch (error) {
           this.abort();
           throw error;
-        });
+        }
+      }
+      if (!isPromiseLike(result)) {
+        return this.buildStreamItemResult(result);
+      }
+      pending = result;
     }
-    return this.buildStreamItemResult(result);
+    return pending
+      .then(
+        (value) => this.buildStreamItemResult(value),
+        (rawError: unknown) => {
+          this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+          return this.buildStreamItemResult(null);
+        },
+      )
+      .then(undefined, (error: unknown) => {
+        this.abort();
+        throw error;
+      });
   }
-  buildStreamItemResult(result: unknown): StreamItemResult {
-    const item = result;
+  buildStreamItemResult(item: unknown): StreamItemResult {
     const errors = this.collectedErrors.errors;
     const work = this.getIncrementalWork();
     return this.finish(

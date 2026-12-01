@@ -4,13 +4,14 @@ import { invariant } from '../jsutils/invariant.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
-import { memoize2 } from '../jsutils/memoize2.ts';
 import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 import { promiseReduce } from '../jsutils/promiseReduce.ts';
+import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
+import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import type { GraphQLFormattedError } from '../error/GraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
@@ -57,14 +58,14 @@ import {
   collectFields,
   collectSubfields as _collectSubfields,
 } from './collectFields.ts';
-import { collectIteratorPromises } from './collectIteratorPromises.ts';
 import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import { createSharedExecutionContext } from './createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { StreamUsage } from './getStreamUsage.ts';
-import { getStreamUsage as _getStreamUsage } from './getStreamUsage.ts';
+import { getStreamUsage } from './getStreamUsage.ts';
 import { runAsyncWorkFinishedHook } from './hooks.ts';
-import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
+import type { ListIterator } from './ListIterator.ts';
+import { ResolverAbortController } from './ResolverAbortController.ts';
 import { getArgumentValues } from './values.ts';
 /* eslint-disable max-params */
 // This file contains a lot of such errors but we plan to refactor it anyway
@@ -120,19 +121,10 @@ export const collectSubfields: (
   },
 );
 /** @internal */
-export const getStreamUsage: typeof _getStreamUsage = memoize2(
-  (
-    validatedExecutionArgs: ValidatedExecutionArgs,
-    fieldDetailsList: FieldDetailsList,
-  ) => _getStreamUsage(validatedExecutionArgs, fieldDetailsList),
-);
+export { getStreamUsage };
 class CollectedErrors {
-  private _errorPositions: Set<Path | undefined>;
-  private _errors: Array<GraphQLError>;
-  constructor() {
-    this._errorPositions = new Set<Path | undefined>();
-    this._errors = [];
-  }
+  private _errorPositions?: Set<Path | undefined>;
+  private _errors: Array<GraphQLError> = [];
   get errors(): ReadonlyArray<GraphQLError> {
     return this._errors;
   }
@@ -144,10 +136,13 @@ class CollectedErrors {
     if (this.hasNulledPosition(path)) {
       return;
     }
-    this._errorPositions.add(path);
+    (this._errorPositions ??= new Set()).add(path);
     this._errors.push(error);
   }
   hasNulledPosition(startPath: Path | undefined): boolean {
+    if (!this._errorPositions) {
+      return false;
+    }
     let path = startPath;
     while (path !== undefined) {
       if (this._errorPositions.has(path)) {
@@ -202,12 +197,13 @@ export class Executor<
   sharedExecutionContext: SharedExecutionContext;
   collectedErrors: CollectedErrors;
   abortResultPromise: (() => void) | undefined;
-  resolverAbortController: AbortController | undefined;
+  resolverAbortController: ResolverAbortController | undefined;
   getAbortSignal: () => AbortSignal | undefined;
   getAsyncHelpers: () => GraphQLResolveInfoHelpers;
   promiseAll: <T>(
     values: ReadonlyArray<PromiseOrValue<T>>,
   ) => Promise<Array<T>>;
+  listClosers?: Set<(error: unknown) => void>;
   constructor(
     validatedExecutionArgs: ValidatedExecutionArgs,
     sharedExecutionContext?: SharedExecutionContext,
@@ -217,9 +213,9 @@ export class Executor<
     this.abortReason = defaultAbortReason;
     this.collectedErrors = new CollectedErrors();
     if (sharedExecutionContext === undefined) {
-      this.resolverAbortController = new AbortController();
+      this.resolverAbortController = new ResolverAbortController();
       this.sharedExecutionContext = createSharedExecutionContext(
-        this.resolverAbortController.signal,
+        this.resolverAbortController.getAbortSignal,
       );
     } else {
       this.sharedExecutionContext = sharedExecutionContext;
@@ -326,6 +322,7 @@ export class Executor<
         const { promise: cancellablePromise, abort: abortResultPromise } =
           withCancellation(promise.then((resolved) => this.finish(resolved)));
         this.abortResultPromise = () => {
+          maybeRemoveExternalAbortListener();
           abortResultPromise(this.createAbortedExecutionError(promise));
         };
         if (this.aborted) {
@@ -351,12 +348,14 @@ export class Executor<
     }
     this.abortResultPromise?.();
     this.resolverAbortController?.abort(this.abortReason);
+    this.closePendingLists();
   }
   finish<T>(result: T): T {
     if (this.aborted) {
       throw this.createAbortedExecutionError(result);
     }
     this.aborted = true;
+    this.closePendingLists();
     return result;
   }
   createAbortedExecutionError<T>(
@@ -364,17 +363,17 @@ export class Executor<
   ): AbortedGraphQLExecutionError<T> {
     return new AbortedGraphQLExecutionError(this.abortReason, result);
   }
-  getFinishSharedExecution(): () => void {
+  getFinishSharedExecution(): (reason?: unknown) => void {
     const resolverAbortController = this.resolverAbortController;
     const asyncWorkFinishedHook =
       this.validatedExecutionArgs.hooks?.asyncWorkFinished;
     if (asyncWorkFinishedHook === undefined) {
-      return () => resolverAbortController?.abort();
+      return (reason) => resolverAbortController?.abort(reason);
     }
     const validatedExecutionArgs = this.validatedExecutionArgs;
     const sharedExecutionContext = this.sharedExecutionContext;
-    return () => {
-      resolverAbortController?.abort();
+    return (reason) => {
+      resolverAbortController?.abort(reason);
       runAsyncWorkFinishedHook(
         validatedExecutionArgs,
         sharedExecutionContext,
@@ -628,12 +627,12 @@ export class Executor<
         positionContext,
       );
       if (isPromiseLike(completed)) {
-        // Note: we don't rely on a `catch` method, but we do expect "thenable"
-        // to take a second callback for the error case.
-        return completed.then(undefined, (rawError: unknown) => {
-          this.handleFieldError(rawError, returnType, fieldDetailsList, path);
-          return null;
-        });
+        return this.handleCompletionRejection(
+          completed,
+          returnType,
+          fieldDetailsList,
+          path,
+        );
       }
       return completed;
     } catch (rawError) {
@@ -805,6 +804,10 @@ export class Executor<
     try {
       const resolved = await result;
       if (this.aborted) {
+        this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+          resolved,
+          returnType,
+        );
         throw new Error('Aborted!');
       }
       let completed = this.completeValue(
@@ -824,34 +827,37 @@ export class Executor<
       return null;
     }
   }
-  /**
-   * Complete a async iterator value by completing the result and calling
-   * recursively until all the results are completed.
-   *
-   * @internal
-   */
-  async completeAsyncIterableValue(
-    itemType: GraphQLOutputType,
+  /** @internal */
+  async collectAsyncIterableValue(
+    returnType: GraphQLList<GraphQLOutputType>,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     items: AsyncIterable<unknown>,
     positionContext: TPositionContext | undefined,
-  ): Promise<ReadonlyArray<unknown>> {
-    // do not stream inner lists of multi-dimensional lists
-    const streamUsage =
-      typeof path.key === 'number'
-        ? undefined
-        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
-    let containsPromise = false;
-    const completedResults: Array<unknown> = [];
+    list: PromiseWithResolvers<ReadonlyArray<unknown>>,
+  ): Promise<void> {
+    const tracker = this.sharedExecutionContext.asyncWorkTracker;
+    const itemType = returnType.ofType;
+    const streamUsage = this.getListStreamUsage(
+      path,
+      fieldDetailsList,
+      items,
+      returnType,
+    );
     const asyncIterator = items[Symbol.asyncIterator]();
-    let index = 0;
-    let iteration;
+    const completedResults: Array<unknown> = [];
+    let containsPromise = false;
+    let closed = false;
+    const listClosers = (this.listClosers ??= new Set());
+    listClosers.add(close);
     try {
-      while (true) {
-        if (
-          streamUsage?.initialCount === index &&
+      if (this.aborted) {
+        close(new Error('Aborted!'));
+      }
+      let index = 0;
+      while (!closed) {
+        if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
             path,
@@ -859,83 +865,59 @@ export class Executor<
             streamUsage,
             info,
             itemType,
-          )
-        ) {
+          );
           break;
         }
-        const itemPath = addPath(path, index, undefined);
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          iteration = await asyncIterator.next();
-        } catch (rawError) {
-          throw locatedError(
-            rawError,
-            toNodes(fieldDetailsList),
-            pathToArray(path),
-          );
-        }
-        if (this.aborted || iteration.done) {
+        // eslint-disable-next-line no-await-in-loop
+        const iteration = await asyncIterator.next();
+        if (iteration.done) {
           break;
         }
         const item = iteration.value;
-        if (
-          this.completeMaybePromisedListItemValue(
-            item,
-            completedResults,
-            itemType,
-            fieldDetailsList,
-            info,
-            itemPath,
-            positionContext,
-          )
-        ) {
+        if (closed) {
+          tracker.collectListValue(item, itemType);
+          return;
+        }
+        const pending = this.completeMaybePromisedListItemValue(
+          item,
+          completedResults,
+          itemType,
+          fieldDetailsList,
+          info,
+          addPath(path, index, undefined),
+          positionContext,
+        );
+        if (pending) {
+          // A non-null item can fail while the next pull is still pending.
+          tracker.add(pending.then(undefined, close));
           containsPromise = true;
         }
         index++;
       }
+      if (listClosers.delete(close)) {
+        list.resolve(
+          containsPromise ? Promise.all(completedResults) : completedResults,
+        );
+      }
     } catch (error) {
-      this.sharedExecutionContext.asyncWorkTracker.add(
-        returnIteratorCatchingErrors(asyncIterator),
-      );
-      if (containsPromise) {
-        this.sharedExecutionContext.asyncWorkTracker.addValues(
-          completedResults,
-        );
-      }
-      throw error;
+      close(error);
     }
-    // Throwing on completion outside of the loop may allow engines to better optimize
-    if (this.aborted) {
-      if (!iteration?.done) {
-        this.sharedExecutionContext.asyncWorkTracker.add(
-          returnIteratorCatchingErrors(asyncIterator),
-        );
+    function close(error: unknown): void {
+      if (listClosers.delete(close)) {
+        closed = true;
+        list.reject(error);
+        tracker.closeIterator(asyncIterator);
       }
-      throw new Error('Aborted!');
     }
-    return containsPromise
-      ? this.promiseAll(completedResults)
-      : completedResults;
   }
-  /* node:coverage ignore next 12 */
-  handleStream(
-    _index: number,
-    _path: Path,
-    _iterator:
-      | {
-          handle: Iterator<unknown>;
-          isAsync?: never;
-        }
-      | {
-          handle: AsyncIterator<unknown>;
-          isAsync: true;
-        },
-    _streamUsage: StreamUsage,
-    _info: GraphQLResolveInfo,
-    _itemType: GraphQLOutputType,
-  ): boolean {
-    return false;
-  }
+  handleStream?(
+    index: number,
+    path: Path,
+    iterator: ListIterator,
+    streamUsage: StreamUsage,
+    info: GraphQLResolveInfo,
+    itemType: GraphQLOutputType,
+  ): void;
   /**
    * Complete a list value by completing each item in the list with the
    * inner type
@@ -950,16 +932,22 @@ export class Executor<
     result: unknown,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    const itemType = returnType.ofType;
     if (isAsyncIterable(result)) {
-      return this.completeAsyncIterableValue(
-        itemType,
+      const list = promiseWithResolvers<ReadonlyArray<unknown>>();
+      const collecting = this.collectAsyncIterableValue(
+        returnType,
         fieldDetailsList,
         info,
         path,
         result,
         positionContext,
+        list,
       );
+      // A pending pull can deliver more work after the list result has settled.
+      this.sharedExecutionContext.asyncWorkTracker.add(
+        collecting.catch(list.reject),
+      );
+      return list.promise;
     }
     if (!isIterableObject(result)) {
       throw new GraphQLError(
@@ -967,7 +955,7 @@ export class Executor<
       );
     }
     return this.completeIterableValue(
-      itemType,
+      returnType,
       fieldDetailsList,
       info,
       path,
@@ -975,29 +963,50 @@ export class Executor<
       positionContext,
     );
   }
+  getListStreamUsage(
+    path: Path,
+    fieldDetailsList: FieldDetailsList,
+    result: unknown,
+    returnType: GraphQLList<GraphQLOutputType>,
+  ): StreamUsage | undefined {
+    try {
+      // Do not stream inner lists of multi-dimensional lists.
+      return typeof path.key === 'number'
+        ? undefined
+        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    } catch (error) {
+      this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+        result,
+        returnType,
+      );
+      throw error;
+    }
+  }
   completeIterableValue(
-    itemType: GraphQLOutputType,
+    returnType: GraphQLList<GraphQLOutputType>,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     items: Iterable<unknown>,
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    // do not stream inner lists of multi-dimensional lists
-    const streamUsage =
-      typeof path.key === 'number'
-        ? undefined
-        : getStreamUsage(this.validatedExecutionArgs, fieldDetailsList);
+    const itemType = returnType.ofType;
+    const streamUsage = this.getListStreamUsage(
+      path,
+      fieldDetailsList,
+      items,
+      returnType,
+    );
     // This is specified as a simple map, however we're optimizing the path
     // where the list contains no Promises by avoiding creating another Promise.
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
     let index = 0;
     const iterator = items[Symbol.iterator]();
+    let reading = false;
     try {
       while (true) {
-        if (
-          streamUsage?.initialCount === index &&
+        if (streamUsage?.initialCount === index && this.handleStream) {
           this.handleStream(
             index,
             path,
@@ -1005,15 +1014,16 @@ export class Executor<
             streamUsage,
             info,
             itemType,
-          )
-        ) {
+          );
           break;
         }
+        reading = true;
         const iteration = iterator.next();
         if (iteration.done) {
           break;
         }
         const item = iteration.value;
+        reading = false;
         // No need to modify the info object containing the path,
         // since from here on it is not ever accessed by resolver functions.
         const itemPath = addPath(path, index, undefined);
@@ -1037,13 +1047,18 @@ export class Executor<
       if (containsPromise) {
         asyncWorkTracker.addValues(completedResults);
       }
-      asyncWorkTracker.addValues(collectIteratorPromises(iterator));
+      if (reading) {
+        asyncWorkTracker.closeIterator(iterator);
+      } else {
+        asyncWorkTracker.collectIteratorPromises(iterator, itemType);
+      }
       throw error;
     }
     return containsPromise
       ? this.promiseAll(completedResults)
       : completedResults;
   }
+  // Append the item and return its promise when completion is asynchronous.
   completeMaybePromisedListItemValue(
     item: unknown,
     completedResults: Array<unknown>,
@@ -1052,50 +1067,19 @@ export class Executor<
     info: GraphQLResolveInfo,
     itemPath: Path,
     positionContext: TPositionContext | undefined,
-  ): boolean {
+  ): PromiseLike<unknown> | undefined {
     if (isPromiseLike(item)) {
-      completedResults.push(
-        this.completePromisedListItemValue(
-          item,
-          itemType,
-          fieldDetailsList,
-          info,
-          itemPath,
-          positionContext,
-        ),
-      );
-      return true;
-    } else if (
-      this.completeListItemValue(
-        item,
-        completedResults,
+      const pending = this.completePromisedValue(
         itemType,
         fieldDetailsList,
         info,
         itemPath,
+        item,
         positionContext,
-      )
-    ) {
-      return true;
+      );
+      completedResults.push(pending);
+      return pending;
     }
-    return false;
-  }
-  /**
-   * Complete a list item value by adding it to the completed results.
-   *
-   * Returns true if the value is a Promise.
-   *
-   * @internal
-   */
-  completeListItemValue(
-    item: unknown,
-    completedResults: Array<unknown>,
-    itemType: GraphQLOutputType,
-    fieldDetailsList: FieldDetailsList,
-    info: GraphQLResolveInfo,
-    itemPath: Path,
-    positionContext: TPositionContext | undefined,
-  ): boolean {
     try {
       const completedItem = this.completeValue(
         itemType,
@@ -1106,57 +1090,32 @@ export class Executor<
         positionContext,
       );
       if (isPromiseLike(completedItem)) {
-        // Note: we don't rely on a `catch` method, but we do expect "thenable"
-        // to take a second callback for the error case.
-        completedResults.push(
-          completedItem.then(undefined, (rawError: unknown) => {
-            this.handleFieldError(
-              rawError,
-              itemType,
-              fieldDetailsList,
-              itemPath,
-            );
-            return null;
-          }),
+        const pending = this.handleCompletionRejection(
+          completedItem,
+          itemType,
+          fieldDetailsList,
+          itemPath,
         );
-        return true;
+        completedResults.push(pending);
+        return pending;
       }
       completedResults.push(completedItem);
     } catch (rawError) {
       this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
       completedResults.push(null);
     }
-    return false;
   }
-  async completePromisedListItemValue(
-    item: PromiseLike<unknown>,
-    itemType: GraphQLOutputType,
+  handleCompletionRejection(
+    completed: PromiseLike<unknown>,
+    returnType: GraphQLOutputType,
     fieldDetailsList: FieldDetailsList,
-    info: GraphQLResolveInfo,
-    itemPath: Path,
-    positionContext: TPositionContext | undefined,
-  ): Promise<unknown> {
-    try {
-      const resolved = await item;
-      if (this.aborted) {
-        throw new Error('Aborted!');
-      }
-      let completed = this.completeValue(
-        itemType,
-        fieldDetailsList,
-        info,
-        itemPath,
-        resolved,
-        positionContext,
-      );
-      if (isPromiseLike(completed)) {
-        completed = await completed;
-      }
-      return completed;
-    } catch (rawError) {
-      this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
+    path: Path,
+  ): PromiseLike<unknown> {
+    // A promise-like value can provide then without catch.
+    return completed.then(undefined, (rawError: unknown) => {
+      this.handleFieldError(rawError, returnType, fieldDetailsList, path);
       return null;
-    }
+    });
   }
   /**
    * Complete a Scalar or Enum by serializing to a valid value, returning
@@ -1374,6 +1333,13 @@ export class Executor<
       originalGroupedFieldSet,
       undefined,
     );
+  }
+  private closePendingLists(): void {
+    if (this.listClosers) {
+      for (const close of this.listClosers) {
+        close(new Error('Aborted!'));
+      }
+    }
   }
 }
 function toNodes(fieldDetailsList: FieldDetailsList): ReadonlyArray<FieldNode> {

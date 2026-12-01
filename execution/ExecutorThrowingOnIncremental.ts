@@ -14,7 +14,7 @@ import type {
   FieldDetailsList,
   GroupedFieldSet,
 } from './collectFields.ts';
-import { Executor, getStreamUsage } from './Executor.ts';
+import { Executor } from './Executor.ts';
 const UNEXPECTED_MULTIPLE_PAYLOADS =
   'Executing this GraphQL operation would unexpectedly produce multiple payloads (due to @defer or @stream directive)';
 /** @internal */
@@ -88,23 +88,16 @@ export class ExecutorThrowingOnIncremental extends Executor {
     result: unknown,
     positionContext: undefined,
   ): PromiseOrValue<ReadonlyArray<unknown>> {
-    const streamUsage = getStreamUsage(
-      this.validatedExecutionArgs,
-      fieldDetailsList,
-    );
-    if (streamUsage !== undefined) {
-      if (
-        !(
-          this.validatedExecutionArgs.operation.operation !==
-          OperationTypeNode.SUBSCRIPTION
-        )
-      )
-        invariant(
-          false,
-          '`@stream` directive not supported on subscription operations. Disable `@stream` by setting the `if` argument to `false`.',
-        );
+    if (
+      this.getListStreamUsage(path, fieldDetailsList, result, returnType) !==
+      undefined
+    ) {
       const reason = new Error(UNEXPECTED_MULTIPLE_PAYLOADS);
       this.abort(reason);
+      this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+        result,
+        returnType,
+      );
       throw reason;
     }
     return super.completeListValue(

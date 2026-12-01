@@ -1,3 +1,3 @@
 import { enableDevMode } from '../../devMode.ts';
 enableDevMode();
-export * from '../../execution/collectIteratorPromises.ts';
+export * from '../../execution/ResolverAbortController.ts';

@@ -9,28 +9,8 @@ export function withCancellation<T>(
   originalPromise: Promise<T>,
 ): CancellablePromise<T> {
   const { promise, resolve, reject } = promiseWithResolvers<T>();
-  let settled = false;
-  const settleResolve = (value: T): void => {
-    if (settled) {
-      return;
-    }
-    settled = true;
-    resolve(value);
-  };
-  const settleReject = (error: unknown): void => {
-    if (settled) {
-      return;
-    }
-    settled = true;
-    reject(error);
-  };
-  originalPromise.then(settleResolve, settleReject);
-  return {
-    promise,
-    abort(reason?: unknown): void {
-      settleReject(reason);
-    },
-  };
+  originalPromise.then(resolve, reject);
+  return { promise, abort: reject };
 }
 /** @internal */
 export function cancellablePromise<T>(

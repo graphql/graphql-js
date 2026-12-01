@@ -1,4 +1,4 @@
-import { invariant } from '../../jsutils/invariant.ts';
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import type { Computation } from './Computation.ts';
@@ -32,7 +32,7 @@ export interface Work<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
   tasks?: ReadonlyArray<Task<T, I, G, S>>;
   streams?: ReadonlyArray<S>;
 }
-interface NewWork<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
+interface NewWork<G, S> {
   newGroups: ReadonlyArray<G>;
   newStreams: ReadonlyArray<S>;
 }
@@ -46,6 +46,7 @@ export interface WorkQueue<
   initialGroups: ReadonlyArray<G>;
   initialStreams: ReadonlyArray<S>;
   events: AsyncGenerator<ReadonlyArray<WorkQueueEvent<T, I, G, S>>, void, void>;
+  abort: (reason: unknown) => PromiseOrValue<void>;
 }
 /** @internal */
 export type StreamItem<
@@ -96,21 +97,11 @@ interface StreamItemsEvent<
   stream: S;
   items: Generator<StreamItem<T, I, G, S>>;
 }
-interface StreamSuccessEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+interface StreamSuccessEvent<S> {
   kind: 'STREAM_SUCCESS';
   stream: S;
 }
-interface StreamFailureEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+interface StreamFailureEvent<S> {
   kind: 'STREAM_FAILURE';
   stream: S;
   error: unknown;
@@ -119,38 +110,23 @@ type GraphEvent<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> =
   | TaskSuccessGraphEvent<T, I, G, S>
   | TaskFailureGraphEvent<T, I, G, S>
   | StreamItemsEvent<T, I, G, S>
-  | StreamSuccessEvent<T, I, G, S>
-  | StreamFailureEvent<T, I, G, S>;
-interface GroupValuesEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> {
+  | StreamSuccessEvent<S>
+  | StreamFailureEvent<S>;
+interface GroupValuesEvent<T, G> {
   kind: 'GROUP_VALUES';
   group: G;
   values: ReadonlyArray<T>;
 }
-interface GroupSuccessEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> extends NewWork<T, I, G, S> {
+interface GroupSuccessEvent<G, S> extends NewWork<G, S> {
   kind: 'GROUP_SUCCESS';
   group: G;
 }
-interface GroupFailureEvent<G extends Group<G>> {
+interface GroupFailureEvent<G> {
   kind: 'GROUP_FAILURE';
   group: G;
   error: unknown;
 }
-interface StreamValuesEvent<
-  T,
-  I,
-  G extends Group<G>,
-  S extends Stream<T, I, G, S>,
-> extends NewWork<T, I, G, S> {
+interface StreamValuesEvent<I, G, S> extends NewWork<G, S> {
   kind: 'STREAM_VALUES';
   stream: S;
   values: ReadonlyArray<I>;
@@ -165,21 +141,17 @@ export type WorkQueueEvent<
   G extends Group<G>,
   S extends Stream<T, I, G, S>,
 > =
-  | GroupValuesEvent<T, I, G, S>
-  | GroupSuccessEvent<T, I, G, S>
+  | GroupValuesEvent<T, G>
+  | GroupSuccessEvent<G, S>
   | GroupFailureEvent<G>
-  | StreamValuesEvent<T, I, G, S>
-  | StreamSuccessEvent<T, I, G, S>
-  | StreamFailureEvent<T, I, G, S>
+  | StreamValuesEvent<I, G, S>
+  | StreamSuccessEvent<S>
+  | StreamFailureEvent<S>
   | WorkQueueTerminationEvent;
 interface GroupNode<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
   childGroups: Array<G>;
   tasks: Set<Task<T, I, G, S>>;
   pending: number;
-}
-interface TaskNode<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
-  value: T | undefined;
-  childStreams: Array<S>;
 }
 /** @internal */
 export function createWorkQueue<
@@ -190,13 +162,18 @@ export function createWorkQueue<
 >(initialWork: Work<T, I, G, S> | undefined): WorkQueue<T, I, G, S> {
   const rootGroups = new Set<G>();
   const rootStreams = new Set<S>();
+  const startCallbacks: Array<() => void> = [];
   const groupNodes = new Map<G, GroupNode<T, I, G, S>>();
-  const taskNodes = new Map<Task<T, I, G, S>, TaskNode<T, I, G, S>>();
+  const taskResults = new Map<
+    Task<T, I, G, S>,
+    TaskResult<T, I, G, S> | undefined
+  >();
   let pushGraphEvent!: (e: GraphEvent<T, I, G, S>) => PromiseOrValue<void>;
   let stopGraphEvents!: (err?: unknown) => PromiseOrValue<void>;
-  const { newGroups: initialRootGroups, newStreams: initialRootStreams } =
-    maybeIntegrateWork(initialWork);
-  const nonEmptyInitialRootGroups = pruneEmptyGroups(initialRootGroups);
+  const nonEmptyInitialRootGroups = pruneEmptyGroups(
+    addGroupsAndTasks(initialWork),
+  );
+  const initialRootStreams = initialWork?.streams ?? [];
   // Initialize root groups and streams at startup to prepare for cancellation
   // prior to starting the work queue
   for (const group of nonEmptyInitialRootGroups) {
@@ -205,7 +182,7 @@ export function createWorkQueue<
   for (const stream of initialRootStreams) {
     rootStreams.add(stream);
   }
-  const events = new Queue<GraphEvent<T, I, G, S>>(
+  const queue = new Queue<GraphEvent<T, I, G, S>>(
     ({ push: _push, stop: _stop, onStop, started }) => {
       pushGraphEvent = _push;
       stopGraphEvents = _stop;
@@ -222,114 +199,103 @@ export function createWorkQueue<
       onStop((reason) => cancel(reason));
     },
     1,
-  ).subscribe((graphEvents) => handleGraphEvents(graphEvents));
+  );
   return {
     initialGroups: nonEmptyInitialRootGroups,
     initialStreams: initialRootStreams,
-    events,
+    events: queue.subscribe(handleGraphEvents),
+    abort: (reason) => queue.abort(reason),
   };
   function cancel(reason?: unknown): PromiseOrValue<void> {
+    // Tasks and streams can settle after their consumer has stopped.
+    pushGraphEvent = () => undefined;
+    startCallbacks.length = 0;
     const cancelPromises: Array<Promise<unknown>> = [];
     for (const group of rootGroups) {
-      cancelGroup(group, reason, cancelPromises);
+      cancelGroup(group);
     }
+    // A first pull after abort still runs the startup loops over these roots.
+    rootGroups.clear();
     for (const stream of rootStreams) {
-      cancelStream(stream, reason, cancelPromises);
+      collect(stream.queue.abort(reason));
     }
+    rootStreams.clear();
     if (cancelPromises.length > 0) {
       return Promise.allSettled(cancelPromises).then(() => undefined);
     }
-  }
-  function cancelGroup(
-    group: G,
-    reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
-  ): void {
-    const groupNode = groupNodes.get(group);
-    if (groupNode) {
-      for (const task of groupNode.tasks) {
-        cancelTask(task, reason, cancelPromises);
+    function collect(cleanup: PromiseOrValue<void>): void {
+      if (isPromiseLike(cleanup)) {
+        cancelPromises.push(cleanup);
       }
-      for (const childGroup of groupNode.childGroups) {
-        cancelGroup(childGroup, reason, cancelPromises);
+    }
+    function cancelGroup(group: G): void {
+      const groupNode = groupNodes.get(group);
+      if (groupNode) {
+        for (const task of groupNode.tasks) {
+          cancelTask(task, reason, collect);
+        }
+        for (const childGroup of groupNode.childGroups) {
+          cancelGroup(childGroup);
+        }
       }
     }
   }
   function cancelTask(
     task: Task<T, I, G, S>,
     reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
+    onCleanup: (cleanup: PromiseOrValue<void>) => void,
   ): void {
-    const abortResult = task.computation.abort(reason);
-    if (isPromiseLike(abortResult)) {
-      cancelPromises.push(abortResult);
-    }
-    const taskNode = taskNodes.get(task);
-    if (taskNode) {
-      for (const childStream of taskNode.childStreams) {
-        cancelStream(childStream, reason, cancelPromises);
+    const taskResult = taskResults.get(task);
+    if (taskResult) {
+      for (const childStream of taskResult.work?.streams ?? []) {
+        onCleanup(childStream.queue.abort(reason));
       }
+    } else {
+      onCleanup(task.computation.abort(reason));
     }
   }
-  function cancelStream(
-    stream: S,
-    reason: unknown,
-    cancelPromises: Array<Promise<unknown>>,
-  ): void {
-    const abortResult = stream.queue.abort(reason);
-    if (isPromise(abortResult)) {
-      cancelPromises.push(abortResult);
-    }
-  }
-  function maybeIntegrateWork(
+  function addGroupsAndTasks(
     work: Work<T, I, G, S> | undefined,
-    parentTask?: Task<T, I, G, S>,
-  ): NewWork<T, I, G, S> {
+  ): ReadonlyArray<G> {
     if (!work) {
-      return { newGroups: [], newStreams: [] };
+      return [];
     }
-    const { groups, tasks, streams } = work;
-    const newGroups = groups ? addGroups(groups, parentTask) : [];
+    const { groups, tasks } = work;
+    const newGroups = groups ? addGroups(groups) : [];
     if (tasks) {
       for (const task of tasks) {
         addTask(task);
       }
     }
-    const newStreams = streams ? addStreams(streams, parentTask) : [];
-    return { newGroups, newStreams };
+    return newGroups;
   }
-  function addGroups(
-    originalGroups: ReadonlyArray<G>,
-    parentTask?: Task<T, I, G, S>,
-  ): Array<G> {
-    const groupSet = new Set(originalGroups);
-    const visited = new Set<G>();
+  function addGroups(originalGroups: ReadonlyArray<G>): Array<G> {
+    const remainingGroups = new Set(originalGroups);
     const newRootGroups: Array<G> = [];
     for (const group of originalGroups) {
-      addGroup(group, groupSet, newRootGroups, visited, parentTask);
+      addGroup(group, remainingGroups, newRootGroups);
     }
     return newRootGroups;
   }
   function addGroup(
     group: G,
-    groupSet: ReadonlySet<G>,
+    remainingGroups: Set<G>,
     newRootGroups: Array<G>,
-    visited: Set<G>,
-    parentTask?: Task<T, I, G, S>,
   ): void {
-    if (visited.has(group)) {
+    if (!remainingGroups.delete(group)) {
       return;
     }
-    visited.add(group);
     const parent = group.parent;
-    if (parent !== undefined) {
-      if (groupSet.has(parent)) {
-        addGroup(parent, groupSet, newRootGroups, visited, parentTask);
-      }
+    if (parent === undefined) {
+      newRootGroups.push(group);
+    } else {
+      addGroup(parent, remainingGroups, newRootGroups);
       // Discard newly discovered children of removed parents.
-      if (!groupNodes.has(parent)) {
+      const parentNode = groupNodes.get(parent);
+      if (!parentNode) {
         return;
       }
+      parentNode.childGroups.push(group);
     }
     const groupNode: GroupNode<T, I, G, S> = {
       childGroups: [],
@@ -337,36 +303,23 @@ export function createWorkQueue<
       pending: 0,
     };
     groupNodes.set(group, groupNode);
-    if (parentTask === undefined && !parent) {
-      newRootGroups.push(group);
-    } else if (parent) {
-      groupNodes.get(parent)?.childGroups.push(group);
-    }
   }
   function addTask(task: Task<T, I, G, S>): void {
+    let owned = false;
     for (const group of task.groups) {
       const groupNode = groupNodes.get(group);
       if (groupNode) {
+        owned = true;
         groupNode.tasks.add(task);
         groupNode.pending++;
         if (rootGroups.has(group)) {
-          startTask(task);
+          startCallbacks.push(() => startTask(task));
         }
       }
     }
-  }
-  function addStreams(
-    streams: ReadonlyArray<S>,
-    parentTask?: Task<T, I, G, S>,
-  ): ReadonlyArray<S> {
-    if (!parentTask) {
-      return streams;
+    if (!owned) {
+      ignoreRejection(task.computation.abort());
     }
-    const taskNode = taskNodes.get(parentTask);
-    if (taskNode) {
-      taskNode.childStreams.push(...streams);
-    }
-    return [];
   }
   function pruneEmptyGroups(
     newGroups: ReadonlyArray<G>,
@@ -386,39 +339,6 @@ export function createWorkQueue<
     }
     return nonEmptyNewGroups;
   }
-  function startNewWork(
-    newGroups: ReadonlyArray<G>,
-    newStreams: ReadonlyArray<S>,
-  ): ReadonlyArray<
-    GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-  > {
-    const groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    > = [];
-    // Completing a released group can append more groups and streams to start.
-    const groupsToStart = [...newGroups];
-    const streamsToStart = [...newStreams];
-    for (const group of groupsToStart) {
-      rootGroups.add(group);
-      startGroup(group);
-      const groupNode = groupNodes.get(group);
-      if (groupNode) {
-        maybeFinishGroup(
-          group,
-          groupNode,
-          groupEvents,
-          groupsToStart,
-          streamsToStart,
-        );
-      }
-    }
-    for (const stream of streamsToStart) {
-      rootStreams.add(stream);
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      startStream(stream);
-    }
-    return groupEvents;
-  }
   function startGroup(group: G): void {
     const groupNode = groupNodes.get(group);
     if (groupNode) {
@@ -428,12 +348,9 @@ export function createWorkQueue<
     }
   }
   function startTask(task: Task<T, I, G, S>): void {
-    const alreadyStarted = taskNodes.has(task);
+    const alreadyStarted = taskResults.has(task);
     if (!alreadyStarted) {
-      taskNodes.set(task, {
-        value: undefined,
-        childStreams: [],
-      });
+      taskResults.set(task, undefined);
     }
     try {
       const result = task.computation.result();
@@ -498,8 +415,7 @@ export function createWorkQueue<
           break;
         case 'STREAM_SUCCESS':
           // check whether already deleted within streamItems()
-          if (rootStreams.has(graphEvent.stream)) {
-            rootStreams.delete(graphEvent.stream);
+          if (rootStreams.delete(graphEvent.stream)) {
             workQueueEvents.push(graphEvent);
           }
           break;
@@ -508,6 +424,11 @@ export function createWorkQueue<
           workQueueEvents.push(graphEvent);
           break;
       }
+      // A resolver can cancel synchronously. Register its siblings first.
+      for (const start of startCallbacks) {
+        start();
+      }
+      startCallbacks.length = 0;
     }
     if (rootGroups.size === 0 && rootStreams.size === 0) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -518,20 +439,15 @@ export function createWorkQueue<
   }
   function taskSuccess(
     graphEvent: TaskSuccessGraphEvent<T, I, G, S>,
-  ): ReadonlyArray<
-    GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-  > {
+  ): ReadonlyArray<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> {
     const { task, result } = graphEvent;
-    const { value, work } = result;
-    const taskNode = taskNodes.get(task);
-    if (!taskNode) {
+    if (!taskResults.has(task)) {
       return [];
     }
-    taskNode.value = value;
-    maybeIntegrateWork(work, task);
-    const groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    > = [];
+    taskResults.set(task, result);
+    addGroupsAndTasks(result.work);
+    const groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> =
+      [];
     const newGroups: Array<G> = [];
     const newStreams: Array<S> = [];
     for (const group of task.groups) {
@@ -541,40 +457,35 @@ export function createWorkQueue<
         maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams);
       }
     }
-    return [...groupEvents, ...startNewWork(newGroups, newStreams)];
-  }
-  function maybeFinishGroup(
-    group: G,
-    groupNode: GroupNode<T, I, G, S>,
-    groupEvents: Array<
-      GroupValuesEvent<T, I, G, S> | GroupSuccessEvent<T, I, G, S>
-    >,
-    newGroups: Array<G>,
-    newStreams: Array<S>,
-  ): void {
-    if (!rootGroups.has(group)) {
-      return;
-    }
-    if (groupNode.pending === 0) {
-      const {
-        groupValuesEvent,
-        groupSuccessEvent,
-        newGroups: childNewGroups,
-        newStreams: childNewStreams,
-      } = finishGroupSuccess(group, groupNode);
-      if (groupValuesEvent) {
-        groupEvents.push(groupValuesEvent);
+    // A released group can already be complete and release more work.
+    for (const group of newGroups) {
+      registerGroup(group);
+      const groupNode = groupNodes.get(group);
+      if (groupNode) {
+        maybeFinishGroup(group, groupNode, groupEvents, newGroups, newStreams);
       }
-      groupEvents.push(groupSuccessEvent);
-      newGroups.push(...childNewGroups);
-      newStreams.push(...childNewStreams);
     }
+    for (const stream of newStreams) {
+      registerStream(stream);
+    }
+    return groupEvents;
+  }
+  function registerGroup(group: G): void {
+    rootGroups.add(group);
+    startCallbacks.push(() => startGroup(group));
+  }
+  function registerStream(stream: S): void {
+    rootStreams.add(stream);
+    startCallbacks.push(() => {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      startStream(stream);
+    });
   }
   function taskFailure(
     graphEvent: TaskFailureGraphEvent<T, I, G, S>,
   ): ReadonlyArray<GroupFailureEvent<G>> {
     const { task, error } = graphEvent;
-    if (!taskNodes.has(task)) {
+    if (!taskResults.has(task)) {
       return [];
     }
     const groupFailureEvents: Array<GroupFailureEvent<G>> = [];
@@ -589,26 +500,27 @@ export function createWorkQueue<
   function streamItems(
     graphEvent: StreamItemsEvent<T, I, G, S>,
   ):
-    | [StreamValuesEvent<T, I, G, S>]
-    | [StreamValuesEvent<T, I, G, S>, StreamSuccessEvent<T, I, G, S>] {
+    | [StreamValuesEvent<I, G, S>]
+    | [StreamValuesEvent<I, G, S>, StreamSuccessEvent<S>] {
     const { stream, items } = graphEvent;
     const values: Array<I> = [];
     const newGroups: Array<G> = [];
     const newStreams: Array<S> = [];
     for (const { value, work } of items) {
-      const { newGroups: itemNewGroups, newStreams: itemNewStreams } =
-        maybeIntegrateWork(work);
-      const nonEmptyNewGroups = pruneEmptyGroups(itemNewGroups);
-      const groupEvents = startNewWork(nonEmptyNewGroups, itemNewStreams);
-      if (!(groupEvents.length === 0))
-        // These groups are newly introduced, so their task outcomes have not yet
-        // been processed. Even synchronous task results are queued as graph events.
-        invariant(false);
       values.push(value);
-      newGroups.push(...nonEmptyNewGroups);
-      newStreams.push(...itemNewStreams);
+      if (!work) {
+        continue;
+      }
+      for (const group of pruneEmptyGroups(addGroupsAndTasks(work))) {
+        registerGroup(group);
+        newGroups.push(group);
+      }
+      for (const childStream of work.streams ?? []) {
+        registerStream(childStream);
+        newStreams.push(childStream);
+      }
     }
-    const streamValuesEvent: StreamValuesEvent<T, I, G, S> = {
+    const streamValuesEvent: StreamValuesEvent<I, G, S> = {
       kind: 'STREAM_VALUES',
       stream,
       values,
@@ -622,26 +534,27 @@ export function createWorkQueue<
     }
     return [streamValuesEvent];
   }
-  function finishGroupSuccess(
+  function maybeFinishGroup(
     group: G,
     groupNode: GroupNode<T, I, G, S>,
-  ): {
-    groupValuesEvent: GroupValuesEvent<T, I, G, S> | undefined;
-    groupSuccessEvent: GroupSuccessEvent<T, I, G, S>;
-    newGroups: ReadonlyArray<G>;
-    newStreams: ReadonlyArray<S>;
-  } {
+    groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>>,
+    groupsToStart: Array<G>,
+    streamsToStart: Array<S>,
+  ): void {
+    if (groupNode.pending !== 0 || !rootGroups.has(group)) {
+      return;
+    }
     groupNodes.delete(group);
     const values: Array<T> = [];
     const newStreams: Array<S> = [];
     for (const task of groupNode.tasks) {
-      const taskNode = taskNodes.get(task);
-      if (taskNode) {
-        const { value, childStreams } = taskNode;
+      const taskResult = taskResults.get(task);
+      if (taskResult) {
+        const { value, work } = taskResult;
         if (value !== undefined) {
           values.push(value);
         }
-        for (const childStream of childStreams) {
+        for (const childStream of work?.streams ?? []) {
           newStreams.push(childStream);
         }
         removeTask(task);
@@ -649,40 +562,38 @@ export function createWorkQueue<
     }
     const newGroups = pruneEmptyGroups(groupNode.childGroups);
     rootGroups.delete(group);
-    return {
-      groupValuesEvent: values.length
-        ? { kind: 'GROUP_VALUES', group, values }
-        : undefined,
-      groupSuccessEvent: {
-        kind: 'GROUP_SUCCESS',
-        group,
-        newGroups,
-        newStreams,
-      },
-      newGroups,
-      newStreams,
-    };
+    if (values.length > 0) {
+      groupEvents.push({ kind: 'GROUP_VALUES', group, values });
+    }
+    groupEvents.push({ kind: 'GROUP_SUCCESS', group, newGroups, newStreams });
+    groupsToStart.push(...newGroups);
+    streamsToStart.push(...newStreams);
   }
   function finishGroupFailure(
     group: G,
     groupNode: GroupNode<T, I, G, S>,
     error: unknown,
   ): GroupFailureEvent<G> {
-    removeGroup(group, groupNode);
+    removeGroup(group, groupNode, error);
     return { kind: 'GROUP_FAILURE', group, error };
   }
-  function removeGroup(group: G, groupNode: GroupNode<T, I, G, S>): void {
+  function removeGroup(
+    group: G,
+    groupNode: GroupNode<T, I, G, S>,
+    reason: unknown,
+  ): void {
     rootGroups.delete(group);
     groupNodes.delete(group);
     for (const task of groupNode.tasks) {
       if (task.groups.every((taskGroup) => !groupNodes.has(taskGroup))) {
+        cancelTask(task, reason, ignoreRejection);
         removeTask(task);
       }
     }
     for (const childGroup of groupNode.childGroups) {
       const childGroupState = groupNodes.get(childGroup);
       if (childGroupState) {
-        removeGroup(childGroup, childGroupState);
+        removeGroup(childGroup, childGroupState, reason);
       }
     }
   }
@@ -691,6 +602,6 @@ export function createWorkQueue<
       const groupNode = groupNodes.get(group);
       groupNode?.tasks.delete(task);
     }
-    taskNodes.delete(task);
+    taskResults.delete(task);
   }
 }
