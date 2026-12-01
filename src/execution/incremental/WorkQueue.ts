@@ -196,9 +196,10 @@ export function createWorkQueue<
   let pushGraphEvent!: (e: GraphEvent<T, I, G, S>) => PromiseOrValue<void>;
   let stopGraphEvents!: (err?: unknown) => PromiseOrValue<void>;
 
-  const { newGroups: initialRootGroups, newStreams: initialRootStreams } =
-    maybeIntegrateWork(initialWork);
-  const nonEmptyInitialRootGroups = pruneEmptyGroups(initialRootGroups);
+  const nonEmptyInitialRootGroups = pruneEmptyGroups(
+    addGroupsAndTasks(initialWork),
+  );
+  const initialRootStreams = initialWork?.streams ?? [];
   // Initialize root groups and streams at startup to prepare for cancellation
   // prior to starting the work queue
   for (const group of nonEmptyInitialRootGroups) {
@@ -293,32 +294,27 @@ export function createWorkQueue<
     }
   }
 
-  function maybeIntegrateWork(
+  function addGroupsAndTasks(
     work: Work<T, I, G, S> | undefined,
-    parentTask?: Task<T, I, G, S>,
-  ): NewWork<G, S> {
+  ): ReadonlyArray<G> {
     if (!work) {
-      return { newGroups: [], newStreams: [] };
+      return [];
     }
-    const { groups, tasks, streams } = work;
-    const newGroups = groups ? addGroups(groups, parentTask) : [];
+    const { groups, tasks } = work;
+    const newGroups = groups ? addGroups(groups) : [];
     if (tasks) {
       for (const task of tasks) {
         addTask(task);
       }
     }
-    const newStreams = streams ? addStreams(streams, parentTask) : [];
-    return { newGroups, newStreams };
+    return newGroups;
   }
 
-  function addGroups(
-    originalGroups: ReadonlyArray<G>,
-    parentTask?: Task<T, I, G, S>,
-  ): Array<G> {
+  function addGroups(originalGroups: ReadonlyArray<G>): Array<G> {
     const remainingGroups = new Set(originalGroups);
     const newRootGroups: Array<G> = [];
     for (const group of originalGroups) {
-      addGroup(group, remainingGroups, newRootGroups, parentTask);
+      addGroup(group, remainingGroups, newRootGroups);
     }
     return newRootGroups;
   }
@@ -327,14 +323,13 @@ export function createWorkQueue<
     group: G,
     remainingGroups: Set<G>,
     newRootGroups: Array<G>,
-    parentTask?: Task<T, I, G, S>,
   ): void {
     if (!remainingGroups.delete(group)) {
       return;
     }
     const parent = group.parent;
     if (parent !== undefined) {
-      addGroup(parent, remainingGroups, newRootGroups, parentTask);
+      addGroup(parent, remainingGroups, newRootGroups);
 
       // Discard newly discovered children of removed parents.
       if (!groupNodes.has(parent)) {
@@ -349,9 +344,9 @@ export function createWorkQueue<
     };
     groupNodes.set(group, groupNode);
 
-    if (parentTask === undefined && !parent) {
+    if (!parent) {
       newRootGroups.push(group);
-    } else if (parent) {
+    } else {
       groupNodes.get(parent)?.childGroups.push(group);
     }
   }
@@ -367,20 +362,6 @@ export function createWorkQueue<
         }
       }
     }
-  }
-
-  function addStreams(
-    streams: ReadonlyArray<S>,
-    parentTask?: Task<T, I, G, S>,
-  ): ReadonlyArray<S> {
-    if (!parentTask) {
-      return streams;
-    }
-    const taskNode = taskNodes.get(parentTask);
-    if (taskNode) {
-      taskNode.childStreams.push(...streams);
-    }
-    return [];
   }
 
   function pruneEmptyGroups(
@@ -553,7 +534,10 @@ export function createWorkQueue<
       return [];
     }
     taskNode.value = value;
-    maybeIntegrateWork(work, task);
+    addGroupsAndTasks(work);
+    if (work?.streams) {
+      taskNode.childStreams.push(...work.streams);
+    }
 
     const groupEvents: Array<GroupValuesEvent<T, G> | GroupSuccessEvent<G, S>> =
       [];
@@ -601,9 +585,8 @@ export function createWorkQueue<
       if (!work) {
         continue;
       }
-      const { newGroups: itemNewGroups, newStreams: itemNewStreams } =
-        maybeIntegrateWork(work);
-      const nonEmptyNewGroups = pruneEmptyGroups(itemNewGroups);
+      const nonEmptyNewGroups = pruneEmptyGroups(addGroupsAndTasks(work));
+      const itemNewStreams = work.streams ?? [];
       const groupEvents = startNewWork(nonEmptyNewGroups, itemNewStreams);
       // These groups are newly introduced, so their task outcomes have not yet
       // been processed. Even synchronous task results are queued as graph events.
