@@ -63,7 +63,6 @@ import {
   collectFields,
   collectSubfields as _collectSubfields,
 } from './collectFields.ts';
-import { collectIteratorPromises } from './collectIteratorPromises.ts';
 import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import { createSharedExecutionContext } from './createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
@@ -1115,7 +1114,7 @@ export class Executor<
       if (containsPromise) {
         asyncWorkTracker.addValues(completedResults);
       }
-      asyncWorkTracker.addValues(collectIteratorPromises(iterator));
+      asyncWorkTracker.collectIteratorPromises(iterator);
       throw error;
     }
 
