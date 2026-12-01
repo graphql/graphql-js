@@ -307,8 +307,7 @@ export function getFragmentVariableValues(
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
 ): FragmentVariableValues {
-  const argumentNodes = fragmentSpreadNode.arguments ?? [];
-  const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+  const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
   const sources: ObjMap<FragmentVariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
@@ -424,8 +423,7 @@ export function getArgumentValues(
     return coercedValues;
   }
 
-  const argumentNodes = node.arguments ?? [];
-  const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+  const argNodeMap = getArgumentNodeMap(node.arguments ?? []);
 
   for (const argDef of def.args) {
     const name = argDef.name;
@@ -441,6 +439,16 @@ export function getArgumentValues(
     );
   }
   return coercedValues;
+}
+
+function getArgumentNodeMap<T extends ArgumentNode | FragmentArgumentNode>(
+  argumentNodes: ReadonlyArray<T>,
+): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const node of argumentNodes) {
+    map.set(node.name.value, node);
+  }
+  return map;
 }
 
 /** @internal */
