@@ -5,14 +5,14 @@ import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 
 /** @internal */
 export function createSubsequentResults<T, U extends { hasNext: boolean }>(
-  events: AsyncIterable<T>,
+  workQueue: { events: AsyncIterable<T> },
   handleBatch: (batch: T) => U,
   onFinished: () => void,
   abortSignal: AbortSignal | undefined,
 ): AsyncGenerator<U, void, void> {
   let finished = false;
   const results = withConcurrentAbruptClose(
-    mapAsyncIterable(events, (batch) => {
+    mapAsyncIterable(workQueue.events, (batch) => {
       const result = handleBatch(batch);
       if (!result.hasNext) {
         finish();

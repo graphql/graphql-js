@@ -44,14 +44,14 @@ export class BranchingIncrementalPublisher {
     abortSignal: AbortSignal | undefined,
     onFinished: () => void,
   ): LegacyExperimentalIncrementalExecutionResults {
-    const { initialStreams, events } = createWorkQueue<
+    const workQueue = createWorkQueue<
       ExecutionGroupValue,
       StreamItemValue,
       DeliveryGroup,
       ItemStream
     >(work);
 
-    for (const stream of initialStreams) {
+    for (const stream of workQueue.initialStreams) {
       this._indices.set(stream, stream.initialCount);
     }
 
@@ -60,7 +60,7 @@ export class BranchingIncrementalPublisher {
       : { data, hasNext: true };
 
     const subsequentResults = createSubsequentResults(
-      events,
+      workQueue,
       (batch) => this._handleBatch(batch),
       onFinished,
       abortSignal,
