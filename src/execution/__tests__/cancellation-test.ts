@@ -1379,6 +1379,92 @@ describe('Execute: Cancellation', () => {
     );
   });
 
+  it('closes a discarded list when its deferred group ends', async () => {
+    const pending = promiseWithResolvers<IteratorResult<string>>();
+    const other = promiseWithResolvers<string>();
+    const list = asyncList(() => pending.promise);
+    const returned = spyOnMethod(list, 'return');
+    const result = await experimentalExecuteIncrementally({
+      schema: buildSchema(
+        'type Query { items: [String] required: String! other: String }',
+      ),
+      document: parse('{ ... @defer { items required } ... @defer { other } }'),
+      rootValue: { items: list, required: null, other: other.promise },
+    });
+    assert('subsequentResults' in result);
+    try {
+      await result.subsequentResults.next();
+      expect(returned.callCount).to.equal(1);
+    } finally {
+      pending.resolve({ done: true, value: undefined });
+      other.resolve('ok');
+      await result.subsequentResults.return();
+    }
+  });
+
+  it('closes a discarded async list when the remaining execution finishes', async () => {
+    const ended = promiseWithResolvers<IteratorResult<string>>();
+    const dropped = promiseWithResolvers<IteratorResult<string>>();
+    const failed = promiseWithResolvers<string>();
+    const unused = asyncList(() => dropped.promise);
+    const closed = spyOnMethod(unused, 'return');
+    const other = asyncList(() => ended.promise);
+    const otherReturn = spyOnMethod(other, 'return');
+    const result = execute({
+      schema: buildSchema(
+        'type Query { parent: Parent other: [String] } type Parent { items: [String] required: String! }',
+      ),
+      document: parse('{ parent { items required } other }'),
+      rootValue: {
+        parent: {
+          items: unused,
+          required: failed.promise,
+        },
+        other,
+      },
+    });
+    failed.reject(new Error('required'));
+    await resolveOnNextTick();
+    expect(closed.callCount).to.equal(0);
+    ended.resolve({ done: true, value: undefined });
+    expectJSON(await result).toDeepEqual({
+      data: { parent: null, other: [] },
+      errors: [
+        {
+          message: 'required',
+          locations: [{ line: 1, column: 18 }],
+          path: ['parent', 'required'],
+        },
+      ],
+    });
+    expect(closed.callCount).to.equal(1);
+    expect(otherReturn.callCount).to.equal(0);
+    dropped.reject(new Error('late next'));
+  });
+
+  it('closes an async list returned synchronously by a resolver that aborts', async () => {
+    const controller = new AbortController();
+    const iterator = asyncList(() => {
+      throw new Error('unexpected next');
+    });
+    const returned = spyOnMethod(iterator, 'return');
+    const result = execute({
+      schema,
+      document: parse('{ todo { items } }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        todo: {
+          items() {
+            controller.abort();
+            return iterator;
+          },
+        },
+      },
+    });
+    await expectPromise(result).toRejectWith('This operation was aborted');
+    expect(returned.callCount).to.equal(1);
+  });
+
   describe('tracking lists after null propagation', () => {
     it('tracks a list returned by a late field', () =>
       expectLateListTracked('field'));
