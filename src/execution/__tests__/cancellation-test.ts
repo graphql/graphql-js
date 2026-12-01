@@ -1326,6 +1326,86 @@ describe('Execute: Cancellation', () => {
     });
   });
 
+  it('closes a late list below a nulled parent while an unrelated field is still pending', async () => {
+    const late = promiseWithResolvers<unknown>();
+    const blocker = promiseWithResolvers<string>();
+    const items = asyncList<string>(() =>
+      Promise.resolve({ done: true, value: undefined }),
+    );
+    const next = spyOnMethod(items, 'next');
+    const closed = spyOnMethod(items, 'return');
+    const result = execute({
+      schema: buildSchema(
+        'type Query { branch: Branch blocker: String } type Branch { items: [String] required: String! }',
+      ),
+      document: parse('{ branch { items required } blocker }'),
+      rootValue: { branch: { items: late.promise }, blocker: blocker.promise },
+    });
+
+    late.resolve(items);
+    await setImmediate();
+    blocker.resolve('ok');
+    expectJSON(await result).toDeepEqual({
+      data: { branch: null, blocker: 'ok' },
+      errors: [
+        {
+          message: 'Cannot return null for non-nullable field Branch.required.',
+          locations: [{ line: 1, column: 18 }],
+          path: ['branch', 'required'],
+        },
+      ],
+    });
+    expect(next.callCount).to.equal(0);
+    expect(closed.callCount).to.equal(1);
+  });
+
+  it('skips late object completion when its parent is nulled during type resolution', async () => {
+    const schemaWithChoice = buildSchema(`
+      type Query { branch: Branch blocker: String }
+      type Branch { choice: Choice object: Item required: String! }
+      union Choice = Item
+      type Item { value: String }
+    `);
+    const itemType = schemaWithChoice.getType('Item');
+    assert(itemType instanceof GraphQLObjectType);
+    const typeName = promiseWithResolvers<string>();
+    const matches = promiseWithResolvers<boolean>();
+    const blocker = promiseWithResolvers<string>();
+    const calls: Array<string> = [];
+    const item = { value: () => calls.push('value') };
+    itemType.isTypeOf = () => {
+      calls.push('isTypeOf');
+      return matches.promise;
+    };
+    const result = execute({
+      schema: schemaWithChoice,
+      document: parse(
+        '{ branch { choice { __typename } object { value } required } blocker }',
+      ),
+      typeResolver: () => typeName.promise,
+      rootValue: {
+        branch: { choice: item, object: item },
+        blocker: blocker.promise,
+      },
+    });
+
+    typeName.resolve('Item');
+    matches.resolve(true);
+    await setImmediate();
+    blocker.resolve('ok');
+    expectJSON(await result).toDeepEqual({
+      data: { branch: null, blocker: 'ok' },
+      errors: [
+        {
+          message: 'Cannot return null for non-nullable field Branch.required.',
+          locations: [{ line: 1, column: 51 }],
+          path: ['branch', 'required'],
+        },
+      ],
+    });
+    expect(calls).to.deep.equal(['isTypeOf']);
+  });
+
   it('should stop late sibling object completion after non-null bubbling returns a response', async () => {
     const { promise: boomPromise, reject: rejectBoom } =
       promiseWithResolvers<string>();
