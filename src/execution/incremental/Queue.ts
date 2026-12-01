@@ -46,6 +46,8 @@ interface QueueExecutorOptions<T> {
  * another item is ready, call `stop` when no more values will be produced
  * (optionally supplying an error), register stop-time cleanup via `onStop`,
  * and await `started` when setup should run only after iteration begins.
+ * Once stop is requested, `push` throws and the producer remains responsible
+ * for handling any promise it tried to push.
  * Because `push`, `stop`, and `onStop` are plain functions, executors can
  * hoist them into outside scopes or pass them to helpers. If the executor
  * throws or its returned promise rejects, the queue treats it as `stop(error)`
@@ -303,7 +305,7 @@ export class Queue<T> {
 
   private _push(item: PromiseLike<T> | T): PromiseOrValue<void> {
     if (this._stopRequested) {
-      return;
+      throw new Error('Cannot push after stop has been requested.');
     }
     const maybePushPromise = this._reserve();
     if (isPromiseLike(item)) {
