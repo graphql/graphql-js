@@ -867,10 +867,10 @@ export class IncrementalExecutor<
         onStop((reason) => {
           stopRequested = true;
           currentItem?.abort(reason);
+          for (const executor of activeItems) {
+            executor.abort(reason);
+          }
           if (!sourceExhausted) {
-            for (const executor of activeItems) {
-              executor.abort(reason);
-            }
             if (iterator.isAsync) {
               asyncWorkTracker.closeIterator(iterator.handle);
             } else {
@@ -917,7 +917,7 @@ export class IncrementalExecutor<
             }
             if (iteration.done) {
               sourceExhausted = true;
-              ignoreRejection(stop());
+              stopIfDone();
               return;
             }
 
@@ -936,19 +936,20 @@ export class IncrementalExecutor<
             if (isPromiseLike(streamItemResult)) {
               if (enableEarlyExecution) {
                 activeItems.add(executor);
-                streamItemResult.then(settled, settled);
+                asyncWorkTracker.add(streamItemResult.then(settled, settled));
 
                 function settled(): void {
                   activeItems.delete(executor);
+                  stopIfDone();
                 }
               } else {
+                // The producer itself waits for this item before pulling another.
                 // eslint-disable-next-line no-await-in-loop
                 streamItemResult = await streamItemResult;
               }
             }
             currentItem = undefined;
             if (stopRequested) {
-              ignoreRejection(streamItemResult);
               return;
             }
             const pushResult = push(streamItemResult);
@@ -957,6 +958,13 @@ export class IncrementalExecutor<
               await pushResult;
             }
             index += 1;
+          }
+        }
+
+        // Exhausting the iterator still leaves buffered items cancellable.
+        function stopIfDone(): void {
+          if (sourceExhausted && activeItems.size === 0) {
+            ignoreRejection(stop());
           }
         }
       },
