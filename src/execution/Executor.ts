@@ -1136,12 +1136,12 @@ export class Executor<
   ): boolean {
     if (isPromiseLike(item)) {
       completedResults.push(
-        this.completePromisedListItemValue(
-          item,
+        this.completePromisedValue(
           itemType,
           fieldDetailsList,
           info,
           itemPath,
+          item,
           positionContext,
         ),
       );
@@ -1211,37 +1211,6 @@ export class Executor<
       completedResults.push(null);
     }
     return false;
-  }
-
-  async completePromisedListItemValue(
-    item: PromiseLike<unknown>,
-    itemType: GraphQLOutputType,
-    fieldDetailsList: FieldDetailsList,
-    info: GraphQLResolveInfo,
-    itemPath: Path,
-    positionContext: TPositionContext | undefined,
-  ): Promise<unknown> {
-    try {
-      const resolved = await item;
-      if (this.aborted) {
-        throw new Error('Aborted!');
-      }
-      let completed = this.completeValue(
-        itemType,
-        fieldDetailsList,
-        info,
-        itemPath,
-        resolved,
-        positionContext,
-      );
-      if (isPromiseLike(completed)) {
-        completed = await completed;
-      }
-      return completed;
-    } catch (rawError) {
-      this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
-      return null;
-    }
   }
 
   /**
