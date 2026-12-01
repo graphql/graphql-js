@@ -258,6 +258,8 @@ export function createWorkQueue<
   };
 
   function cancel(reason?: unknown): PromiseOrValue<void> {
+    // Tasks and streams can settle after their consumer has stopped.
+    pushGraphEvent = () => undefined;
     const cancelPromises: Array<Promise<unknown>> = [];
     for (const group of rootGroups) {
       cancelGroup(group, reason, cancelPromises);

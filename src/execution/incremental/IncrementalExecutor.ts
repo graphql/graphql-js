@@ -923,10 +923,11 @@ export class IncrementalExecutor<
             } else {
               // eslint-disable-next-line no-await-in-loop
               streamItemResult = await streamItemResult;
-              if (stopRequested) {
-                return;
-              }
             }
+          }
+          if (stopRequested) {
+            ignoreRejection(streamItemResult);
+            return;
           }
           const pushResult = push(streamItemResult);
           if (isPromise(pushResult)) {
