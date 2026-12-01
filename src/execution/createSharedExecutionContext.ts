@@ -14,7 +14,7 @@ export interface SharedExecutionContext {
 
 /** @internal */
 export function createSharedExecutionContext(
-  abortSignal: AbortSignal | undefined,
+  getAbortSignal: () => AbortSignal | undefined,
 ): SharedExecutionContext {
   const asyncWorkTracker = new AsyncWorkTracker();
   let resolveInfoHelpers: GraphQLResolveInfoHelpers | undefined;
@@ -31,7 +31,7 @@ export function createSharedExecutionContext(
 
   return {
     asyncWorkTracker,
-    getAbortSignal: () => abortSignal,
+    getAbortSignal,
     getAsyncHelpers,
     promiseAll,
   };

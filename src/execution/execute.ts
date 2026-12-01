@@ -1113,8 +1113,9 @@ function executeSubscription(
     );
   }
 
-  const sharedExecutionContext =
-    createSharedExecutionContext(externalAbortSignal);
+  const sharedExecutionContext = createSharedExecutionContext(
+    () => externalAbortSignal,
+  );
   const path = addPath(undefined, responseName, rootType.name);
   const info = buildResolveInfo(
     validatedExecutionArgs,
