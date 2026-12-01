@@ -25,7 +25,7 @@ export function createSharedExecutionContext(
 
   const getAsyncHelpers = (): GraphQLResolveInfoHelpers =>
     (resolveInfoHelpers ??= {
-      promiseAll,
+      promiseAll: (values) => asyncWorkTracker.promiseAll(values),
       track: (maybePromises) => asyncWorkTracker.addValues(maybePromises),
     });
 

@@ -1,3 +1,4 @@
+import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
 import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
@@ -12,7 +13,7 @@ export class AsyncWorkTracker {
     ++this.pendingAsyncWorkCount;
   }
 
-  addValues(values: ReadonlyArray<unknown>): void {
+  addValues(values: Iterable<unknown>): void {
     for (const value of values) {
       if (isPromiseLike(value)) {
         this.add(value);
@@ -29,13 +30,22 @@ export class AsyncWorkTracker {
     return this.waitForPendingAsyncWork();
   }
 
+  // Resolver inputs can change before rejection cleanup runs.
+  promiseAll<T>(values: ReadonlyArray<PromiseLike<T> | T>): Promise<Array<T>> {
+    const pending: Array<unknown> = [];
+    return this.promiseAllTrackOnReject(
+      collectInputs(values, pending),
+      pending,
+    );
+  }
+
+  // Executor-owned arrays can be read directly on rejection.
   promiseAllTrackOnReject<T>(
-    values: ReadonlyArray<PromiseLike<T> | T>,
+    values: Iterable<PromiseLike<T> | T>,
+    trackOnReject: Iterable<unknown> = values,
   ): Promise<Array<T>> {
     const promise = Promise.all(values);
-    promise.then(undefined, () => {
-      this.addValues(values);
-    });
+    promise.catch(() => this.addValues(trackOnReject));
     return promise;
   }
 
@@ -51,5 +61,17 @@ export class AsyncWorkTracker {
       // eslint-disable-next-line no-await-in-loop
       await (this.idle ??= promiseWithResolvers<undefined>()).promise;
     }
+  }
+}
+
+function* collectInputs<T>(
+  values: ReadonlyArray<PromiseLike<T> | T>,
+  pending: Array<unknown>,
+) {
+  for (const value of values) {
+    if (isObjectLike(value) || typeof value === 'function') {
+      pending.push(value);
+    }
+    yield value;
   }
 }

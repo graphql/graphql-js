@@ -8,6 +8,7 @@ import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { AsyncWorkTracker } from '../AsyncWorkTracker.ts';
+import { createSharedExecutionContext } from '../createSharedExecutionContext.ts';
 
 describe('AsyncWorkTracker', () => {
   it('works to track promises', async () => {
@@ -104,6 +105,37 @@ describe('promiseAllTrackOnReject', () => {
 
     expect(tracker.pendingAsyncWorkCount).to.equal(0);
     expect(unhandledRejection).to.equal(null);
+  });
+});
+
+describe('resolver promiseAll', () => {
+  it('tracks the original promises if the resolver changes its inputs', async () => {
+    const { asyncWorkTracker, getAsyncHelpers } = createSharedExecutionContext(
+      () => undefined,
+    );
+    const pending = promiseWithResolvers<number>();
+    const callable = Object.assign(() => undefined, {
+      then: pending.promise.then.bind(pending.promise),
+    });
+    const fault = new Error('failed');
+    const inputs = [1, callable, Promise.reject(fault)];
+    const result = getAsyncHelpers().promiseAll<unknown>(inputs);
+    inputs.length = 0;
+
+    expect(await result.catch((error: unknown) => error)).to.equal(fault);
+    expect(asyncWorkTracker.wait()).to.be.instanceOf(Promise);
+    pending.resolve(1);
+    await asyncWorkTracker.wait();
+  });
+
+  it('preserves the original error when the input array becomes inaccessible', async () => {
+    const tracker = new AsyncWorkTracker();
+    const fault = new Error('first failure');
+    const { proxy, revoke } = Proxy.revocable([Promise.reject(fault)], {});
+    const result = tracker.promiseAll(proxy);
+    revoke();
+    expect(await result.catch((reason: unknown) => reason)).to.equal(fault);
+    expect(tracker.wait()).to.equal(undefined);
   });
 });
 
