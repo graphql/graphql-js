@@ -3536,52 +3536,28 @@ describe('Execute: stream directive (legacy cancellation)', () => {
     expect(deferredAuthorSpy.callCount).to.equal(0);
   });
 
-  it('stops when the stream queue is back-pressured and the consumer cancels', async () => {
-    const document = parse('{ scalarList @stream(initialCount: 0) }');
-    const { promise: reachedCapacity, resolve: resolveReachedCapacity } =
-      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
-      promiseWithResolvers<void>();
-    let count = 0;
-    let done = false;
-    const iterator = {
-      [Symbol.iterator]() {
-        return this;
-      },
-      next() {
-        if (done) {
-          return { value: undefined, done: true };
+  it('stops completing items when the stream queue is back-pressured and the consumer cancels', async () => {
+    const reachedCapacity = promiseWithResolvers<undefined>();
+    let completed = 0;
+    const friend = {
+      name() {
+        if (++completed === 100) {
+          reachedCapacity.resolve(undefined);
         }
-        count += 1;
-        if (count === 100) {
-          resolveReachedCapacity();
-        }
-        if (count > 100) {
-          done = true;
-        }
-        return { value: String(count), done: false };
-      },
-      return() {
-        throw new Error('ignored return error');
+        return 'friend';
       },
     };
-
-    const returnSpy = spyOnMethod(iterator, 'return');
-
     const result = await legacyExecuteIncrementally({
       schema,
-      document,
-      rootValue: {
-        scalarList: () => iterator,
-      },
+      document: parse('{ friendList @stream { name } }'),
+      rootValue: { friendList: Array<typeof friend>(101).fill(friend) },
       enableEarlyExecution: true,
     });
     assert('initialResult' in result);
-
-    await reachedCapacity;
-    await resolveOnNextTick();
+    await reachedCapacity.promise;
     const stream = result.subsequentResults[Symbol.asyncIterator]();
     await expectPromise(stream.return()).toResolve();
-    expect(returnSpy.callCount).to.equal(0);
+    expect(completed).to.equal(100);
   });
 
   it('cancels tasks and streams when aborted before initial execution finishes', async () => {
