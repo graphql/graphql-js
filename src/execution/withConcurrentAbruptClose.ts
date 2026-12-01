@@ -45,7 +45,9 @@ export function withConcurrentAbruptClose<T>(
       return this;
     },
     next() {
-      const result = generator.next();
+      const result = cleanup
+        ? cleanup.then(() => generator.next())
+        : generator.next();
       ignoreRejection(
         result.then((iteration) => {
           if (iteration.done) {
