@@ -179,8 +179,11 @@ export class Queue<T> {
         promiseWithResolvers<void>();
 
       const wrappedBatch = (function* wrapper(): Generator<T> {
-        yield* generator;
-        resolve();
+        try {
+          yield* generator;
+        } finally {
+          resolve();
+        }
       })();
 
       await Promise.all([reducer(wrappedBatch), drained]);
