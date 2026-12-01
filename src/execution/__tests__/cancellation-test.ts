@@ -71,6 +71,22 @@ function subscribeToFoo(foo: unknown, abortSignal?: AbortSignal) {
   });
 }
 
+function asyncList<T>(
+  next: () => Promise<IteratorResult<T>>,
+  onReturn?: () => void,
+) {
+  return {
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    next,
+    return() {
+      onReturn?.();
+      return Promise.resolve({ done: true as const, value: undefined });
+    },
+  };
+}
+
 describe('Execute: Cancellation', () => {
   it('should stop the execution when aborted during object field completion', async () => {
     const abortController = new AbortController();
@@ -974,6 +990,44 @@ describe('Execute: Cancellation', () => {
     await closed.promise;
   });
 
+  it('observes an event delivered by a pending subscription pull after cancellation', async () => {
+    const controller = new AbortController();
+    const pending = promiseWithResolvers<IteratorResult<unknown>>();
+    const late = promiseWithResolvers<unknown>();
+    const cursor = {
+      next() {
+        return pending.promise;
+      },
+      return() {
+        return Promise.resolve({ done: true, value: undefined });
+      },
+    };
+    const source = {
+      [Symbol.asyncIterator]() {
+        return { ...cursor };
+      },
+    };
+    const next = spyOnMethod(cursor, 'next');
+    const returned = spyOnMethod(cursor, 'return');
+    const acquired = spyOnMethod(source, Symbol.asyncIterator);
+    const subscription = subscribeToFoo(source, controller.signal);
+    assert(isAsyncIterable(subscription));
+    const first = subscription.next();
+    controller.abort();
+    await expectPromise(first).toRejectWith('This operation was aborted');
+    await expectPromise(subscription.next()).toRejectWith(
+      'This operation was aborted',
+    );
+    expect(acquired.callCount).to.equal(1);
+    expect(returned.callCount).to.equal(1);
+    expect(next.callCount).to.equal(1);
+    const observed = spyOnMethod(late.promise, 'then');
+    pending.resolve({ done: false, value: late.promise });
+    await resolveOnNextTick();
+    expect(observed.callCount).to.equal(1);
+    late.resolve('event');
+  });
+
   it('skips formatting a discarded subscription resolver result', async () => {
     const controller = new AbortController();
     const source = promiseWithResolvers<unknown>();
@@ -1004,6 +1058,25 @@ describe('Execute: Cancellation', () => {
     });
     source.reject(new Error('late source failure'));
     await resolveOnNextTick();
+  });
+
+  it('closes an already-aborted subscription source without pulling it', async () => {
+    const controller = new AbortController();
+    const iterator = asyncList(() => {
+      throw new Error('unexpected next');
+    });
+    const returned = spyOnMethod(iterator, 'return');
+    const next = spyOnMethod(iterator, 'next');
+    const subscription = subscribeToFoo(() => {
+      controller.abort();
+      return iterator;
+    }, controller.signal);
+    assert(isAsyncIterable(subscription));
+    await expectPromise(subscription.next()).toRejectWith(
+      'This operation was aborted',
+    );
+    expect(returned.callCount).to.equal(1);
+    expect(next.callCount).to.equal(0);
   });
 
   it('should successfully wrap the subscription', async () => {
@@ -1081,6 +1154,20 @@ describe('Execute: Cancellation', () => {
     await expectPromise(subscription.next()).toRejectWith(
       'This operation was aborted',
     );
+  });
+
+  it('keeps a completed subscription closed when its signal aborts later', async () => {
+    const controller = new AbortController();
+    const source = asyncList(() =>
+      Promise.resolve({ done: true, value: undefined }),
+    );
+    const subscription = subscribeToFoo(source, controller.signal);
+    assert(isAsyncIterable(subscription));
+    const done = { done: true, value: undefined };
+    expect(await subscription.next()).to.deep.equal(done);
+
+    controller.abort();
+    expect(await subscription.next()).to.deep.equal(done);
   });
 
   it('should stop the execution when aborted during subscription returned asynchronously', async () => {
