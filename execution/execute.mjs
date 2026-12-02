@@ -313,6 +313,9 @@ function executeSubscription(validatedExecutionArgs) {
         throw new GraphQLError('Schema is not configured to execute subscription operation.', { nodes: operation });
     }
     const { groupedFieldSet } = collectFields(schema, fragments, variableValues, rootType, operation.selectionSet, hideSuggestions);
+    if (groupedFieldSet.size !== 1) {
+        throw new GraphQLError('Subscription must select exactly one top level field.', { nodes: operation.selectionSet });
+    }
     const firstRootField = groupedFieldSet.entries().next().value;
     const [responseName, fieldDetailsList] = firstRootField;
     const firstFieldDetails = fieldDetailsList[0];
