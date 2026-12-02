@@ -4,6 +4,7 @@ export function UniqueArgumentNamesRule(context) {
     return {
         Field: checkArgUniqueness,
         Directive: checkArgUniqueness,
+        FragmentSpread: checkArgUniqueness,
     };
     function checkArgUniqueness(parentNode) {
         const argumentNodes = parentNode.arguments ?? [];

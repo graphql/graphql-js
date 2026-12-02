@@ -4,7 +4,8 @@ import type { ASTValidationContext } from "../ValidationContext.mjs";
 /**
  * Unique variable names
  *
- * A GraphQL operation is only valid if all its variables are uniquely named.
+ * A GraphQL operation or fragment is only valid if all its variables are
+ * uniquely named.
  * @param context - The validation context used while checking the document.
  * @returns A visitor that reports validation errors for this rule.
  * @example
