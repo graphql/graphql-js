@@ -126,6 +126,32 @@ describe('Type System: build schema from introspection', () => {
     });
   });
 
+  it('builds a schema with an empty enum type', () => {
+    const sdl = dedent`
+      type Query {
+        field: Empty
+      }
+
+      enum Empty {}
+    `;
+    const serverSchema = buildSchema(sdl, {
+      experimentalAllowEmptyTypes: true,
+    });
+    const introspection = introspectionFromSchema(serverSchema);
+    const clientSchema = buildClientSchema(introspection, {
+      experimentalAllowEmptyTypes: true,
+    });
+
+    expect(printSchema(clientSchema)).to.equal(sdl);
+    expect(
+      graphqlSync({
+        schema: clientSchema,
+        source: '{ field }',
+        rootValue: { field: null },
+      }),
+    ).to.deep.equal({ data: { field: null } });
+  });
+
   it('builds a schema with an empty input object type', () => {
     const sdl = dedent`
       type Query {

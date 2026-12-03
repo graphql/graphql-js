@@ -166,7 +166,8 @@ export interface ParseOptions {
    * EXPERIMENTAL:
    *
    * If enabled, the parser accepts an empty set of braces as a fields
-   * definition, an input fields definition, or a union's member types, as
+   * definition, an input fields definition, an enum values definition, or a
+   * union's member types, as
    * proposed in
    * https://github.com/graphql/graphql-spec/pull/1228,
    * https://github.com/graphql/graphql-spec/pull/1229 and
@@ -177,6 +178,7 @@ export interface ParseOptions {
    * interface Empty {}
    * input Empty {}
    * union Empty = {}
+   * enum Empty {}
    * ```
    */
   experimentalAllowEmptyTypes?: boolean | undefined;
@@ -1413,9 +1415,25 @@ export class Parser {
    * EnumValuesDefinition : { EnumValueDefinition+ }
    * ```
    *
+   * With `experimentalAllowEmptyTypes`:
+   *
+   * ```
+   * EnumValuesDefinition : { EnumValueDefinition* }
+   * ```
+   *
    * @internal
    */
   parseEnumValuesDefinition(): Array<EnumValueDefinitionNode> | undefined {
+    if (
+      this._options.experimentalAllowEmptyTypes === true &&
+      this.peek(TokenKind.BRACE_L)
+    ) {
+      return this.any(
+        TokenKind.BRACE_L,
+        this.parseEnumValueDefinition,
+        TokenKind.BRACE_R,
+      );
+    }
     return this.optionalMany(
       TokenKind.BRACE_L,
       this.parseEnumValueDefinition,

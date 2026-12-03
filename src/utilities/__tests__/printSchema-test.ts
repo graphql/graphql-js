@@ -608,7 +608,7 @@ describe('Type System Printer', () => {
 
     const schemaText = printSchema(schema);
     expect(schemaText).to.equal(dedent`
-      enum SomeEnum
+      enum SomeEnum {}
 
       input SomeInputObject {}
 

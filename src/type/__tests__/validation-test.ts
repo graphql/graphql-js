@@ -1781,6 +1781,75 @@ describe('Type System: Enum types must be well defined', () => {
     ]);
   });
 
+  it('accepts an Enum type with no values when experimentalAllowEmptyTypes is enabled', () => {
+    const schema = buildSchema(
+      `
+      type Query {
+        field: SomeEnum
+      }
+
+      enum SomeEnum {}
+    `,
+      { experimentalAllowEmptyTypes: true },
+    );
+    expectJSON(validateSchema(schema)).toDeepEqual([]);
+
+    const manualSchema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: new GraphQLEnumType({ name: 'SomeEnum', values: {} }),
+          },
+        },
+      }),
+      experimentalAllowEmptyTypes: true,
+    });
+    expectJSON(validateSchema(manualSchema)).toDeepEqual([]);
+
+    const extendedSchema = extendSchema(
+      schema,
+      parse('enum AnotherEnum {}', { experimentalAllowEmptyTypes: true }),
+    );
+    expectJSON(validateSchema(extendedSchema)).toDeepEqual([]);
+  });
+
+  it('rejects an incomplete Enum type even when experimentalAllowEmptyTypes is enabled', () => {
+    const schema = buildSchema(
+      `
+      type Query {
+        field: SomeEnum
+      }
+
+      enum SomeEnum
+    `,
+      { experimentalAllowEmptyTypes: true },
+    );
+    expectJSON(validateSchema(schema)).toDeepEqual([
+      {
+        message:
+          'Enum type SomeEnum must define a set of values, use "{}" for an empty set.',
+        locations: [{ line: 6, column: 7 }],
+      },
+    ]);
+  });
+
+  it('accepts an incomplete Enum type completed by an empty extension when experimentalAllowEmptyTypes is enabled', () => {
+    const schema = buildSchema(
+      `
+      type Query {
+        field: SomeEnum
+      }
+
+      enum SomeEnum
+
+      extend enum SomeEnum {}
+    `,
+      { experimentalAllowEmptyTypes: true },
+    );
+    expectJSON(validateSchema(schema)).toDeepEqual([]);
+  });
+
   it('rejects an Enum type with incorrectly named values', () => {
     const schema = schemaWithFieldType(
       new GraphQLEnumType({

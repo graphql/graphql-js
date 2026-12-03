@@ -13,8 +13,8 @@ import { reduce } from './reducer.ts';
  * @param ast - The GraphQL AST node to print.
  * @param options - Output configuration.
  * @param options.maxIndentDepth - Maximum indentation depth. Defaults to `Infinity`.
- * @param options.experimentalAllowEmptyTypes - Print an empty set of fields as `{}` and an
- * empty set of union member types as `= {}`. Only a parser with the same option accepts
+ * @param options.experimentalAllowEmptyTypes - Print an empty set of fields or enum values
+ * as `{}` and an empty set of union member types as `= {}`. Only a parser with the same option accepts
  * this syntax. Defaults to `false`.
  * @returns A string representation of the AST.
  * @example
@@ -378,7 +378,7 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
   EnumTypeDefinition: ({ description, name, directives, values }) =>
     join([
       wrap('', description, '\n'),
-      join(['enum', name, join(directives, ' '), block(values)], ' '),
+      join(['enum', name, join(directives, ' '), fieldsBlock(values)], ' '),
     ]),
 
   EnumValueDefinition: ({ description, name, directives }) =>
@@ -451,7 +451,10 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
     ),
 
   EnumTypeExtension: ({ name, directives, values }) =>
-    join(['extend enum', name, join(directives, ' '), block(values)], ' '),
+    join(
+      ['extend enum', name, join(directives, ' '), fieldsBlock(values)],
+      ' ',
+    ),
 
   InputObjectTypeExtension: ({ name, directives, fields }) =>
     join(
@@ -478,8 +481,9 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
     join(['@', name, wrap('(', argumentName, ':)')]),
 };
 
-// Without the experimentalAllowEmptyTypes option, an empty set of fields or
-// member types prints like an absent one, which every parser accepts.
+// Without the experimentalAllowEmptyTypes option, an empty set of fields,
+// member types or enum values prints like an absent one, which every parser
+// accepts.
 const printDocASTReducerWithoutEmptyTypes: Required<ASTReducer<PrintBuffer>> = {
   ...printDocASTReducer,
   ObjectTypeDefinition: withoutEmpty(
@@ -493,6 +497,10 @@ const printDocASTReducerWithoutEmptyTypes: Required<ASTReducer<PrintBuffer>> = {
   UnionTypeDefinition: withoutEmpty(
     printDocASTReducer.UnionTypeDefinition,
     'types',
+  ),
+  EnumTypeDefinition: withoutEmpty(
+    printDocASTReducer.EnumTypeDefinition,
+    'values',
   ),
   InputObjectTypeDefinition: withoutEmpty(
     printDocASTReducer.InputObjectTypeDefinition,
@@ -510,6 +518,10 @@ const printDocASTReducerWithoutEmptyTypes: Required<ASTReducer<PrintBuffer>> = {
     printDocASTReducer.UnionTypeExtension,
     'types',
   ),
+  EnumTypeExtension: withoutEmpty(
+    printDocASTReducer.EnumTypeExtension,
+    'values',
+  ),
   InputObjectTypeExtension: withoutEmpty(
     printDocASTReducer.InputObjectTypeExtension,
     'fields',
@@ -517,7 +529,7 @@ const printDocASTReducerWithoutEmptyTypes: Required<ASTReducer<PrintBuffer>> = {
 };
 
 function withoutEmpty<
-  TKey extends 'fields' | 'types',
+  TKey extends 'fields' | 'types' | 'values',
   TNode extends { readonly [key in TKey]?: Maybe<ReadonlyArray<unknown>> },
 >(
   printNode: (node: TNode) => PrintBuffer,

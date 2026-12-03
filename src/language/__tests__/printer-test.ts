@@ -86,6 +86,8 @@ describe('Printer: Query document', () => {
 
       input EmptyInput {}
 
+      enum EmptyEnum {}
+
       extend type EmptyObject {}
 
       extend interface EmptyInterface {}
@@ -93,6 +95,8 @@ describe('Printer: Query document', () => {
       extend union EmptyUnion = {}
 
       extend input EmptyInput {}
+
+      extend enum EmptyEnum {}
 
       type IncompleteObject
 
@@ -109,10 +113,12 @@ describe('Printer: Query document', () => {
         interface EmptyInterface {}
         union EmptyUnion = {}
         input EmptyInput {}
+        enum EmptyEnum {}
         extend type EmptyObject {}
         extend interface EmptyInterface {}
         extend union EmptyUnion = {}
         extend input EmptyInput {}
+        extend enum EmptyEnum {}
       `,
       { experimentalAllowEmptyTypes: true },
     );
@@ -126,6 +132,8 @@ describe('Printer: Query document', () => {
 
       input EmptyInput
 
+      enum EmptyEnum
+
       extend type EmptyObject
 
       extend interface EmptyInterface
@@ -133,6 +141,8 @@ describe('Printer: Query document', () => {
       extend union EmptyUnion
 
       extend input EmptyInput
+
+      extend enum EmptyEnum
     `);
     expect(print(ast, { experimentalAllowEmptyTypes: false })).to.equal(
       printed,
