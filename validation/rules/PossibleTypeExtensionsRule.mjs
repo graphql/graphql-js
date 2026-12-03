@@ -6,6 +6,7 @@ import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { Kind } from "../../language/kinds.mjs";
 import { isTypeDefinitionNode } from "../../language/predicates.mjs";
 import { isEnumType, isInputObjectType, isInterfaceType, isObjectType, isScalarType, isUnionType, } from "../../type/definition.mjs";
+import { GraphQLOneOfDirective } from "../../type/directives.mjs";
 export function PossibleTypeExtensionsRule(context) {
     const schema = context.getSchema();
     const definedTypes = new Map();
@@ -20,7 +21,13 @@ export function PossibleTypeExtensionsRule(context) {
         InterfaceTypeExtension: checkExtension,
         UnionTypeExtension: checkExtension,
         EnumTypeExtension: checkExtension,
-        InputObjectTypeExtension: checkExtension,
+        InputObjectTypeExtension(node) {
+            checkExtension(node);
+            const oneOf = node.directives?.find((directive) => directive.name.value === GraphQLOneOfDirective.name);
+            if (oneOf) {
+                context.reportError(new GraphQLError('Directive "@oneOf" cannot be used on an input object type extension.', { nodes: oneOf }));
+            }
+        },
     };
     function checkExtension(node) {
         const typeName = node.name.value;

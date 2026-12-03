@@ -5,6 +5,7 @@ import type { SDLValidationContext } from "../ValidationContext.mjs";
  * Possible type extension
  *
  * A type extension is only valid if the type is defined and has the same kind.
+ * Input object extensions cannot apply the @oneOf directive.
  * @param context - The validation context used while checking the document.
  * @returns A visitor that reports validation errors for this rule.
  * @example

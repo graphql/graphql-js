@@ -9,6 +9,7 @@ const GraphQLError_ts_1 = require("../../error/GraphQLError.js");
 const kinds_ts_1 = require("../../language/kinds.js");
 const predicates_ts_1 = require("../../language/predicates.js");
 const definition_ts_1 = require("../../type/definition.js");
+const directives_ts_1 = require("../../type/directives.js");
 function PossibleTypeExtensionsRule(context) {
     const schema = context.getSchema();
     const definedTypes = new Map();
@@ -23,7 +24,13 @@ function PossibleTypeExtensionsRule(context) {
         InterfaceTypeExtension: checkExtension,
         UnionTypeExtension: checkExtension,
         EnumTypeExtension: checkExtension,
-        InputObjectTypeExtension: checkExtension,
+        InputObjectTypeExtension(node) {
+            checkExtension(node);
+            const oneOf = node.directives?.find((directive) => directive.name.value === directives_ts_1.GraphQLOneOfDirective.name);
+            if (oneOf) {
+                context.reportError(new GraphQLError_ts_1.GraphQLError('Directive "@oneOf" cannot be used on an input object type extension.', { nodes: oneOf }));
+            }
+        },
     };
     function checkExtension(node) {
         const typeName = node.name.value;
