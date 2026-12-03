@@ -461,10 +461,9 @@ function collectFieldsImpl(validationContext, parentType, selectionSet, groupedF
         switch (selection.kind) {
             case kinds_ts_1.Kind.FIELD: {
                 const fieldName = selection.name.value;
-                let fieldDef;
-                if ((0, definition_ts_1.isObjectType)(parentType) || (0, definition_ts_1.isInterfaceType)(parentType)) {
-                    fieldDef = parentType.getFields()[fieldName];
-                }
+                const fieldDef = (0, definition_ts_1.isCompositeType)(parentType)
+                    ? validationContext.getSchema().getField(parentType, fieldName)
+                    : undefined;
                 const responseName = selection.alias
                     ? selection.alias.value
                     : fieldName;

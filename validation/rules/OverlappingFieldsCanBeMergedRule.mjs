@@ -3,7 +3,7 @@ import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { isNode } from "../../language/ast.mjs";
 import { Kind } from "../../language/kinds.mjs";
 import { print } from "../../language/printer.mjs";
-import { getNamedType, isInterfaceType, isLeafType, isListType, isNonNullType, isObjectType, } from "../../type/definition.mjs";
+import { getNamedType, isCompositeType, isLeafType, isListType, isNonNullType, isObjectType, } from "../../type/definition.mjs";
 import { typeFromAST } from "../../utilities/typeFromAST.mjs";
 import { validationAbortedError } from "../validationAbortedError.mjs";
 const MAX_CONFLICT_DETAIL_LENGTH = 1000;
@@ -458,10 +458,9 @@ function collectFieldsImpl(validationContext, parentType, selectionSet, groupedF
         switch (selection.kind) {
             case Kind.FIELD: {
                 const fieldName = selection.name.value;
-                let fieldDef;
-                if (isObjectType(parentType) || isInterfaceType(parentType)) {
-                    fieldDef = parentType.getFields()[fieldName];
-                }
+                const fieldDef = isCompositeType(parentType)
+                    ? validationContext.getSchema().getField(parentType, fieldName)
+                    : undefined;
                 const responseName = selection.alias
                     ? selection.alias.value
                     : fieldName;
