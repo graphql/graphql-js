@@ -155,9 +155,5 @@ export function buildSchema(
 ): GraphQLSchema {
   const document = parse(source, options);
 
-  return buildASTSchema(document, {
-    hideSuggestions: options?.hideSuggestions,
-    assumeValidSDL: options?.assumeValidSDL,
-    assumeValid: options?.assumeValid,
-  });
+  return buildASTSchema(document, options);
 }
