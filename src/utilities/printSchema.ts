@@ -214,7 +214,7 @@ function printTypeImpl(type: GraphQLNamedType, allowEmpty: boolean): string {
     return printUnion(type, allowEmpty);
   }
   if (isEnumType(type)) {
-    return printEnum(type);
+    return printEnum(type, allowEmpty);
   }
   if (isInputObjectType(type)) {
     return printInputObject(type, allowEmpty);
@@ -268,7 +268,7 @@ function printUnion(type: GraphQLUnionType, allowEmpty: boolean): string {
   return printDescription(type) + `union ${type.name}` + possibleTypes;
 }
 
-function printEnum(type: GraphQLEnumType): string {
+function printEnum(type: GraphQLEnumType, allowEmpty: boolean): string {
   const values = type
     .getValues()
     .map(
@@ -279,7 +279,9 @@ function printEnum(type: GraphQLEnumType): string {
         printDeprecated(value.deprecationReason),
     );
 
-  return printDescription(type) + `enum ${type}` + printBlock(values);
+  return (
+    printDescription(type) + `enum ${type}` + printBlock(values, allowEmpty)
+  );
 }
 
 function printInputObject(

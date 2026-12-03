@@ -922,8 +922,8 @@ export interface GraphQLSchemaValidationOptions {
    * EXPERIMENTAL:
    *
    * If enabled, object, interface and input object types are allowed to define
-   * no fields, and union types are allowed to define no member types, as
-   * proposed in https://github.com/graphql/graphql-spec/pull/1228,
+   * no fields, union types are allowed to define no member types, and enum
+   * types are allowed to define no values, as proposed in https://github.com/graphql/graphql-spec/pull/1228,
    * https://github.com/graphql/graphql-spec/pull/1229 and
    * https://github.com/graphql/graphql-spec/pull/1249
    *

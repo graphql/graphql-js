@@ -225,6 +225,33 @@ describe('Schema Parser', () => {
     expectJSON(extensionDoc).toDeepNestedProperty('definitions[0].types', []);
   });
 
+  it('parses empty enum values definition with experimentalAllowEmptyTypes', () => {
+    const doc = parse('enum Hello {}', {
+      experimentalAllowEmptyTypes: true,
+    });
+    expectJSON(doc).toDeepNestedProperty('definitions[0].values', []);
+
+    const extensionDoc = parse('extend enum Hello {}', {
+      experimentalAllowEmptyTypes: true,
+    });
+    expectJSON(extensionDoc).toDeepNestedProperty('definitions[0].values', []);
+
+    const incompleteDoc = parse('enum Hello', {
+      experimentalAllowEmptyTypes: true,
+    });
+    expectJSON(incompleteDoc).toDeepNestedProperty(
+      'definitions[0].values',
+      undefined,
+    );
+  });
+
+  it('rejects empty enum values definition by default', () => {
+    expectSyntaxError('enum Hello {}').to.deep.equal({
+      message: 'Syntax Error: Expected Name, found "}".',
+      locations: [{ line: 1, column: 13 }],
+    });
+  });
+
   it('rejects empty union member types by default', () => {
     expectSyntaxError('union Hello = {}').to.deep.equal({
       message: 'Syntax Error: Expected Name, found "{".',

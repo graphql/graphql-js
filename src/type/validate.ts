@@ -220,13 +220,14 @@ function validateRootTypes(context: SchemaValidationContext): void {
 }
 
 // A type defined in SDL is incomplete when neither its definition nor any of
-// its extensions provides a set of fields (or member types), for example
-// `type Foo` without `{}`. Types built without SDL are never incomplete.
+// its extensions provides a set of fields (or member types, or enum values),
+// for example `type Foo` without `{}`. Types built without SDL are never incomplete.
 function isIncomplete(
   type:
     | GraphQLObjectType
     | GraphQLInterfaceType
     | GraphQLUnionType
+    | GraphQLEnumType
     | GraphQLInputObjectType,
 ): boolean {
   const nodes = [type.astNode, ...type.extensionASTNodes].filter(
@@ -234,13 +235,18 @@ function isIncomplete(
   );
   return (
     nodes.length > 0 &&
-    nodes.every(
-      (node) =>
-        (node.kind === Kind.UNION_TYPE_DEFINITION ||
-        node.kind === Kind.UNION_TYPE_EXTENSION
-          ? node.types
-          : node.fields) === undefined,
-    )
+    nodes.every((node) => {
+      switch (node.kind) {
+        case Kind.UNION_TYPE_DEFINITION:
+        case Kind.UNION_TYPE_EXTENSION:
+          return node.types === undefined;
+        case Kind.ENUM_TYPE_DEFINITION:
+        case Kind.ENUM_TYPE_EXTENSION:
+          return node.values === undefined;
+        default:
+          return node.fields === undefined;
+      }
+    })
   );
 }
 
@@ -762,11 +768,20 @@ function validateEnumValues(
 ): void {
   const enumValues = enumType.getValues();
 
+  // Enums must define one or more values, unless empty enum types are
+  // explicitly allowed.
   if (enumValues.length === 0) {
-    context.reportError(
-      `Enum type ${enumType} must define one or more values.`,
-      [enumType.astNode, ...enumType.extensionASTNodes],
-    );
+    if (!context.schema.experimentalAllowEmptyTypes) {
+      context.reportError(
+        `Enum type ${enumType} must define one or more values.`,
+        [enumType.astNode, ...enumType.extensionASTNodes],
+      );
+    } else if (isIncomplete(enumType)) {
+      context.reportError(
+        `Enum type ${enumType} must define a set of values, use "{}" for an empty set.`,
+        [enumType.astNode, ...enumType.extensionASTNodes],
+      );
+    }
   }
 
   for (const enumValue of enumValues) {
