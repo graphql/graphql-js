@@ -122,6 +122,9 @@ function collectConflictsBetweenFragments(validationContext, ruleContext, confli
         byScope.set(scope2, comparedFragmentPairs);
     }
     if (fragment1 === fragment2) {
+        if (areMutuallyExclusive) {
+            return;
+        }
         if (comparedFragmentPairs.has(fragment1, fragment2, false)) {
             return;
         }
