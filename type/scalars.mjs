@@ -86,7 +86,11 @@ export const GraphQLFloat = new GraphQLScalarType({
         if (valueNode.kind !== Kind.FLOAT && valueNode.kind !== Kind.INT) {
             throw new GraphQLError(`Float cannot represent non numeric value: ${print(valueNode)}`, { nodes: valueNode });
         }
-        return parseFloat(valueNode.value);
+        const num = parseFloat(valueNode.value);
+        if (!Number.isFinite(num)) {
+            throw new GraphQLError(`Float cannot represent non-finite value: ${valueNode.value}`, { nodes: valueNode });
+        }
+        return num;
     },
     valueToLiteral(value) {
         const literal = defaultScalarValueToLiteral(value);

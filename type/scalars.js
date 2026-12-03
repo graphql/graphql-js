@@ -90,7 +90,11 @@ exports.GraphQLFloat = new definition_ts_1.GraphQLScalarType({
         if (valueNode.kind !== kinds_ts_1.Kind.FLOAT && valueNode.kind !== kinds_ts_1.Kind.INT) {
             throw new GraphQLError_ts_1.GraphQLError(`Float cannot represent non numeric value: ${(0, printer_ts_1.printForError)(valueNode)}`, { nodes: valueNode });
         }
-        return parseFloat(valueNode.value);
+        const num = parseFloat(valueNode.value);
+        if (!Number.isFinite(num)) {
+            throw new GraphQLError_ts_1.GraphQLError(`Float cannot represent non-finite value: ${valueNode.value}`, { nodes: valueNode });
+        }
+        return num;
     },
     valueToLiteral(value) {
         const literal = (0, valueToLiteral_ts_1.defaultScalarValueToLiteral)(value);
