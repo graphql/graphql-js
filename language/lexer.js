@@ -306,7 +306,7 @@ function readEscapedUnicodeVariableWidth(lexer, position) {
     const body = lexer.source.body;
     let point = 0;
     let size = 3;
-    while (size < 12) {
+    while (position + size < body.length) {
         const code = body.charCodeAt(position + size++);
         if (code === 0x007d) {
             if (size < 5 || !isUnicodeScalarValue(point)) {
@@ -314,12 +314,13 @@ function readEscapedUnicodeVariableWidth(lexer, position) {
             }
             return { value: String.fromCodePoint(point), size };
         }
-        point = (point << 4) | readHexDigit(code);
-        if (point < 0) {
+        const digit = readHexDigit(code);
+        if (digit < 0) {
             break;
         }
+        point = point * 16 + digit;
     }
-    throw (0, syntaxError_ts_1.syntaxError)(lexer.source, position, `Invalid Unicode escape sequence: "${body.slice(position, position + size)}".`);
+    throw (0, syntaxError_ts_1.syntaxError)(lexer.source, position, `Invalid Unicode escape sequence: "${body.slice(position, position + Math.min(size, 12))}".`);
 }
 function readEscapedUnicodeFixedWidth(lexer, position) {
     const body = lexer.source.body;
