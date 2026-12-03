@@ -146,6 +146,27 @@ describe('Execute: Handles mutation execution ordering', () => {
     });
   });
 
+  it('stores serial field results in a null-prototype map by default', () => {
+    const document = parse('mutation { __typename }');
+    const result = executeSync({ schema, document });
+
+    expect(result).to.deep.equal({ data: { __typename: 'Mutation' } });
+    expect(Object.getPrototypeOf(result.data)).to.equal(null);
+  });
+
+  it('stores serial field results in the supplied result map', () => {
+    const document = parse('mutation { __typename }');
+    const map = {};
+    const result = executeSync({
+      schema,
+      document,
+      createResultMap: () => map,
+    });
+
+    expect(result).to.deep.equal({ data: { __typename: 'Mutation' } });
+    expect(result.data).to.equal(map);
+  });
+
   it('does not include illegal mutation fields in output', () => {
     const document = parse('mutation { thisIsIllegalDoNotIncludeMe }');
 
