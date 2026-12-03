@@ -9,24 +9,20 @@ import { specifiedDirectives } from '../type/directives.ts';
 import type { GraphQLSchemaValidationOptions } from '../type/schema.ts';
 import { GraphQLSchema } from '../type/schema.ts';
 
+import type { SDLValidationOptions } from '../validation/validate.ts';
 import { assertValidSDL } from '../validation/validate.ts';
 
 import { extendSchemaImpl } from './extendSchema.ts';
 
-/** Options used when building a schema from SDL or a parsed SDL document. */
-export interface BuildSchemaOptions extends GraphQLSchemaValidationOptions {
+/** Options used when building or extending a schema from SDL. */
+export interface BuildSchemaOptions
+  extends GraphQLSchemaValidationOptions, SDLValidationOptions {
   /**
    * Set to true to assume the SDL is valid.
    *
    * Default: false
    */
   assumeValidSDL?: boolean | undefined;
-  /**
-   * Set to true to omit suggestion text from SDL validation errors.
-   *
-   * Default: false
-   */
-  hideSuggestions?: boolean | undefined;
 }
 
 /**

@@ -68,24 +68,8 @@ import { assertValidSDLExtension } from '../validation/validate.ts';
 
 import { getDirectiveValues } from '../execution/values.ts';
 
+import type { BuildSchemaOptions } from './buildASTSchema.ts';
 import { mapSchemaConfig, SchemaElementKind } from './mapSchemaConfig.ts';
-
-interface Options extends GraphQLSchemaValidationOptions {
-  /**
-   * Set to true to assume the SDL is valid.
-   *
-   * Default: false
-   *
-   * @internal
-   */
-  assumeValidSDL?: boolean | undefined;
-  /**
-   * Set to true to omit suggestion text from SDL validation errors.
-   *
-   * Default: false
-   */
-  hideSuggestions?: boolean | undefined;
-}
 
 /**
  * Produces a new schema given an existing schema and a document which may
@@ -159,7 +143,7 @@ interface Options extends GraphQLSchemaValidationOptions {
 export function extendSchema(
   schema: GraphQLSchema,
   documentAST: DocumentNode,
-  options?: Options,
+  options?: BuildSchemaOptions,
 ): GraphQLSchema {
   assertSchema(schema);
 
@@ -178,7 +162,7 @@ export function extendSchema(
 export function extendSchemaImpl(
   schemaConfig: GraphQLSchemaNormalizedConfig,
   documentAST: DocumentNode,
-  options?: Options,
+  options?: GraphQLSchemaValidationOptions,
 ): GraphQLSchemaNormalizedConfig {
   // Collect the type definitions and extensions found in the document.
   const typeDefs: Array<TypeDefinitionNode> = [];
