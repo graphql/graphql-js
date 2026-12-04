@@ -156,7 +156,7 @@ function createSourceEventStream(validatedExecutionArgs) {
     }
 }
 function validateExecutionArgs(args) {
-    const { schema, document, rootValue, contextValue, variableValues: rawVariableValues, operationName, fieldResolver, typeResolver, subscribeFieldResolver, abortSignal: externalAbortSignal, enableEarlyExecution, hooks, options, } = args;
+    const { schema, document, rootValue, contextValue, variableValues: rawVariableValues, operationName, fieldResolver, typeResolver, subscribeFieldResolver, createResultMap, abortSignal: externalAbortSignal, enableEarlyExecution, hooks, options, } = args;
     (0, index_ts_1.assertValidSchema)(schema);
     let operation;
     const fragmentDefinitions = Object.create(null);
@@ -241,6 +241,7 @@ function validateExecutionArgs(args) {
         fieldResolver: fieldResolver ?? exports.defaultFieldResolver,
         typeResolver: typeResolver ?? exports.defaultTypeResolver,
         subscribeFieldResolver: subscribeFieldResolver ?? exports.defaultFieldResolver,
+        createResultMap,
         hideSuggestions,
         errorPropagation,
         externalAbortSignal: externalAbortSignal ?? undefined,

@@ -198,6 +198,7 @@ class Executor {
             : this.executeFields(rootType, rootValue, undefined, groupedFieldSet, positionContext);
     }
     executeFieldsSerially(parentType, sourceValue, path, groupedFieldSet, positionContext) {
+        const createResultMap = this.validatedExecutionArgs.createResultMap;
         let tracingChannel = (0, diagnostics_ts_1.shouldTrace)(diagnostics_ts_1.resolveChannel)
             ? diagnostics_ts_1.resolveChannel
             : undefined;
@@ -222,10 +223,11 @@ class Executor {
             }
             results[responseName] = result;
             return results;
-        }, Object.create(null));
+        }, createResultMap ? createResultMap() : Object.create(null));
     }
     executeFields(parentType, sourceValue, path, groupedFieldSet, positionContext) {
-        const results = Object.create(null);
+        const createResultMap = this.validatedExecutionArgs.createResultMap;
+        const results = createResultMap ? createResultMap() : Object.create(null);
         let promiseKeys;
         let promises;
         const tracingChannel = (0, diagnostics_ts_1.shouldTrace)(diagnostics_ts_1.resolveChannel)
