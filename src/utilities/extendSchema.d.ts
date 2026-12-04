@@ -24,6 +24,7 @@ interface Options extends GraphQLSchemaValidationOptions {
    * Default: false
    */
   assumeValidSDL?: boolean;
+  hideSuggestions?: boolean | null;
 }
 
 /**
