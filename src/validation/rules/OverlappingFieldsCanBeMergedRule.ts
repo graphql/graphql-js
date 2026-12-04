@@ -1,5 +1,6 @@
 /** @category Validation Rules */
 
+import { AccumulatorMap } from '../../jsutils/AccumulatorMap.ts';
 import { inspect } from '../../jsutils/inspect.ts';
 import type { Maybe } from '../../jsutils/Maybe.ts';
 
@@ -198,7 +199,6 @@ interface ArgumentComparison {
   valuesWithVariables: ReadonlyArray<ValueInfo>;
 }
 type FieldDetailsList = Array<FieldDetails>;
-type GroupedFieldSet = Map<string, FieldDetailsList>;
 interface OverlappingFields {
   responseName: string;
   fieldDetailsList1: FieldDetailsList;
@@ -217,7 +217,7 @@ interface FragmentSpread {
 type FragmentSpreads = ReadonlyArray<FragmentSpread>;
 
 interface CollectFieldsResult {
-  groupedFieldSet: GroupedFieldSet;
+  groupedFieldSet: AccumulatorMap<string, FieldDetails>;
   spreads: ReadonlyArray<FragmentSpreadNode>;
   byScope?: Map<VariableScope | undefined, FragmentSpreads>;
   overlappingFields?: Map<CollectFieldsResult, Array<OverlappingFields>>;
@@ -1151,7 +1151,7 @@ function collectFields(
   }
   let collectFieldsResult = bySelectionSet.get(selectionSet);
   if (!collectFieldsResult) {
-    const groupedFieldSet: GroupedFieldSet = new Map();
+    const groupedFieldSet = new AccumulatorMap<string, FieldDetails>();
     const spreads: Array<FragmentSpreadNode> = [];
     collectFieldsImpl(
       validationContext,
@@ -1189,7 +1189,7 @@ function collectFieldsImpl(
   validationContext: ValidationContext,
   parentType: Maybe<GraphQLNamedType>,
   selectionSet: SelectionSetNode,
-  groupedFieldSet: GroupedFieldSet,
+  groupedFieldSet: AccumulatorMap<string, FieldDetails>,
   fragmentSpreads: Array<FragmentSpreadNode>,
 ): void {
   for (const selection of selectionSet.selections) {
@@ -1203,15 +1203,10 @@ function collectFieldsImpl(
           ? selection.alias.value
           : fieldName;
 
-        let fieldDetailsList = groupedFieldSet.get(responseName);
-        if (fieldDetailsList == null) {
-          fieldDetailsList = [];
-          groupedFieldSet.set(responseName, fieldDetailsList);
-        }
         const streamDirective = selection.directives?.find(
           (directive) => directive.name.value === 'stream',
         );
-        fieldDetailsList.push({
+        groupedFieldSet.add(responseName, {
           parentType,
           node: selection,
           definition: fieldDef,
