@@ -8,6 +8,7 @@ import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { inspect } from '../../jsutils/inspect.ts';
+import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
@@ -180,6 +181,30 @@ describe('Execute: Handles basic execution tasks', () => {
         },
       },
     });
+  });
+
+  it('stores parallel field results in a null-prototype map by default', async () => {
+    const result = await executeThrowingOnIncremental({
+      schema: buildSchema('type Query { value: Int }'),
+      document: parse('{ __proto__: value }'),
+      rootValue: { value: Promise.resolve(42) },
+    });
+
+    expect(result).to.deep.equal({ data: { ['__proto__']: 42 } });
+    expect(Object.getPrototypeOf(result.data)).to.equal(null);
+  });
+
+  it('stores parallel field results in the supplied result map', async () => {
+    const map: ObjMap<unknown> = Object.create(null);
+    const result = await executeThrowingOnIncremental({
+      schema: buildSchema('type Query { value: Int }'),
+      document: parse('{ __proto__: value }'),
+      rootValue: { value: Promise.resolve(42) },
+      createResultMap: () => map,
+    });
+
+    expect(result).to.deep.equal({ data: { ['__proto__']: 42 } });
+    expect(result.data).to.equal(map);
   });
 
   it('merges parallel fragments', () => {

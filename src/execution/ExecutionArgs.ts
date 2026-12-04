@@ -47,6 +47,14 @@ export interface ExecutionArgs {
   enableEarlyExecution?: Maybe<boolean>;
   /** Execution hooks invoked during this operation. */
   hooks?: Maybe<ExecutionHooks>;
+  /**
+   * Creates the result map each time a collected fields map is executed.
+   * Defaults to `Object.create(null)`.
+   *
+   * Return a fresh, empty, mutable object. Use a null prototype to support
+   * arbitrary response names, including `__proto__`, without inherited setters.
+   */
+  createResultMap?: (() => ObjMap<unknown>) | undefined;
   /** Additional execution options. */
   options?: {
     /**
@@ -100,6 +108,8 @@ export interface ValidatedExecutionArgs {
   externalAbortSignal: AbortSignal | undefined;
   /** Whether incremental execution may begin eligible work early. */
   enableEarlyExecution: boolean;
+  /** Optional factory for the map that stores field results by response name. */
+  createResultMap?: (() => ObjMap<unknown>) | undefined;
   /** Execution hooks supplied by the caller. */
   hooks: ExecutionHooks | undefined;
 }
