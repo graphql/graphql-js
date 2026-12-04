@@ -22,14 +22,16 @@ function KnownTypeNamesRule(context) {
                 if (isSDL && standardTypeNames.has(typeName)) {
                     return;
                 }
-                let suggestedTypes = [];
+                let suggestion = '';
                 if (!context.hideSuggestions) {
                     typeNames ??= [
                         ...new Set([...Object.keys(existingTypesMap), ...definedTypeNames]),
                     ];
-                    suggestedTypes = (0, suggestionList_ts_1.suggestionList)(typeName, isSDL ? [...standardTypeNames, ...typeNames] : typeNames);
+                    suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, isSDL ? [...standardTypeNames, ...typeNames] : typeNames));
                 }
-                context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown type "${typeName}".` + (0, didYouMean_ts_1.didYouMean)(suggestedTypes), { nodes: node }));
+                context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown type "${typeName}".` + suggestion, {
+                    nodes: node,
+                }));
             }
         },
     };

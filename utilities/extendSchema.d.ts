@@ -2,16 +2,7 @@
 import type { DocumentNode } from "../language/ast.js";
 import type { GraphQLSchemaNormalizedConfig, GraphQLSchemaValidationOptions } from "../type/schema.js";
 import { GraphQLSchema } from "../type/schema.js";
-interface Options extends GraphQLSchemaValidationOptions {
-    /**
-     * Set to true to assume the SDL is valid.
-     *
-     * Default: false
-     *
-     * @internal
-     */
-    assumeValidSDL?: boolean | undefined;
-}
+import type { BuildSchemaOptions } from "./buildASTSchema.js";
 /**
  * Produces a new schema given an existing schema and a document which may
  * contain GraphQL type extensions and definitions. The original schema will
@@ -81,7 +72,6 @@ interface Options extends GraphQLSchemaValidationOptions {
  * }); // does not throw
  * ```
  */
-export declare function extendSchema(schema: GraphQLSchema, documentAST: DocumentNode, options?: Options): GraphQLSchema;
+export declare function extendSchema(schema: GraphQLSchema, documentAST: DocumentNode, options?: BuildSchemaOptions): GraphQLSchema;
 /** @internal */
-export declare function extendSchemaImpl(schemaConfig: GraphQLSchemaNormalizedConfig, documentAST: DocumentNode, options?: Options): GraphQLSchemaNormalizedConfig;
-export {};
+export declare function extendSchemaImpl(schemaConfig: GraphQLSchemaNormalizedConfig, documentAST: DocumentNode, options?: GraphQLSchemaValidationOptions): GraphQLSchemaNormalizedConfig;

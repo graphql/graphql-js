@@ -12,7 +12,7 @@ import { mapSchemaConfig, SchemaElementKind } from "./mapSchemaConfig.mjs";
 export function extendSchema(schema, documentAST, options) {
     assertSchema(schema);
     if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-        assertValidSDLExtension(documentAST, schema);
+        assertValidSDLExtension(documentAST, schema, options);
     }
     const schemaConfig = schema.toConfig();
     const extendedConfig = extendSchemaImpl(schemaConfig, documentAST, options);

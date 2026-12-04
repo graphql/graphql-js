@@ -16,7 +16,7 @@ const mapSchemaConfig_ts_1 = require("./mapSchemaConfig.js");
 function extendSchema(schema, documentAST, options) {
     (0, schema_ts_1.assertSchema)(schema);
     if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-        (0, validate_ts_1.assertValidSDLExtension)(documentAST, schema);
+        (0, validate_ts_1.assertValidSDLExtension)(documentAST, schema, options);
     }
     const schemaConfig = schema.toConfig();
     const extendedConfig = extendSchemaImpl(schemaConfig, documentAST, options);

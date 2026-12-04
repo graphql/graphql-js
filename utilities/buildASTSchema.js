@@ -9,7 +9,7 @@ const validate_ts_1 = require("../validation/validate.js");
 const extendSchema_ts_1 = require("./extendSchema.js");
 function buildASTSchema(documentAST, options) {
     if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-        (0, validate_ts_1.assertValidSDL)(documentAST);
+        (0, validate_ts_1.assertValidSDL)(documentAST, options);
     }
     const emptySchemaConfig = {
         description: undefined,
@@ -43,9 +43,6 @@ function buildASTSchema(documentAST, options) {
 }
 function buildSchema(source, options) {
     const document = (0, parser_ts_1.parse)(source, options);
-    return buildASTSchema(document, {
-        assumeValidSDL: options?.assumeValidSDL,
-        assumeValid: options?.assumeValid,
-    });
+    return buildASTSchema(document, options);
 }
 //# sourceMappingURL=buildASTSchema.js.map

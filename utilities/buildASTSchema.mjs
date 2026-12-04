@@ -5,7 +5,7 @@ import { assertValidSDL } from "../validation/validate.mjs";
 import { extendSchemaImpl } from "./extendSchema.mjs";
 export function buildASTSchema(documentAST, options) {
     if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-        assertValidSDL(documentAST);
+        assertValidSDL(documentAST, options);
     }
     const emptySchemaConfig = {
         description: undefined,
@@ -39,9 +39,6 @@ export function buildASTSchema(documentAST, options) {
 }
 export function buildSchema(source, options) {
     const document = parse(source, options);
-    return buildASTSchema(document, {
-        assumeValidSDL: options?.assumeValidSDL,
-        assumeValid: options?.assumeValid,
-    });
+    return buildASTSchema(document, options);
 }
 //# sourceMappingURL=buildASTSchema.mjs.map

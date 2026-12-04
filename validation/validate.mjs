@@ -42,23 +42,23 @@ function validateImpl(schema, documentAST, rules, options) {
     }
     return errors;
 }
-export function validateSDL(documentAST, schemaToExtend, rules = specifiedSDLRules) {
+export function validateSDL(documentAST, schemaToExtend, rules = specifiedSDLRules, options) {
     const errors = [];
     const context = new SDLValidationContext(documentAST, schemaToExtend, (error) => {
         errors.push(error);
-    });
+    }, options?.hideSuggestions ?? false);
     const visitors = rules.map((rule) => rule(context));
     visit(documentAST, visitInParallel(visitors));
     return errors;
 }
-export function assertValidSDL(documentAST) {
-    const errors = validateSDL(documentAST);
+export function assertValidSDL(documentAST, options) {
+    const errors = validateSDL(documentAST, undefined, undefined, options);
     if (errors.length !== 0) {
         throw new Error(errors.map((error) => error.message).join('\n\n'));
     }
 }
-export function assertValidSDLExtension(documentAST, schema) {
-    const errors = validateSDL(documentAST, schema);
+export function assertValidSDLExtension(documentAST, schema, options) {
+    const errors = validateSDL(documentAST, schema, undefined, options);
     if (errors.length !== 0) {
         throw new Error(errors.map((error) => error.message).join('\n\n'));
     }

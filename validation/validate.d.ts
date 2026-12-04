@@ -25,6 +25,14 @@ export interface ValidationOptions {
     allowEmptySelectionSets?: boolean | undefined;
 }
 /**
+ * Options used when validating a schema definition or extension.
+ * @internal
+ */
+export interface SDLValidationOptions {
+    /** Set to true to omit suggestion text from SDL validation errors. Defaults to false. */
+    hideSuggestions?: Maybe<boolean>;
+}
+/**
  * Implements the "Validation" section of the spec.
  *
  * Validation runs synchronously, returning an array of encountered errors, or
@@ -96,18 +104,18 @@ export interface ValidationOptions {
  */
 export declare function validate(schema: GraphQLSchema, documentAST: DocumentNode, rules?: ReadonlyArray<ValidationRule>, options?: ValidationOptions): ReadonlyArray<GraphQLError>;
 /** @internal */
-export declare function validateSDL(documentAST: DocumentNode, schemaToExtend?: Maybe<GraphQLSchema>, rules?: ReadonlyArray<SDLValidationRule>): ReadonlyArray<GraphQLError>;
+export declare function validateSDL(documentAST: DocumentNode, schemaToExtend?: Maybe<GraphQLSchema>, rules?: ReadonlyArray<SDLValidationRule>, options?: SDLValidationOptions): ReadonlyArray<GraphQLError>;
 /**
  * Utility function which asserts a SDL document is valid by throwing an error
  * if it is invalid.
  *
  * @internal
  */
-export declare function assertValidSDL(documentAST: DocumentNode): void;
+export declare function assertValidSDL(documentAST: DocumentNode, options?: SDLValidationOptions): void;
 /**
  * Utility function which asserts a SDL document is valid by throwing an error
  * if it is invalid.
  *
  * @internal
  */
-export declare function assertValidSDLExtension(documentAST: DocumentNode, schema: GraphQLSchema): void;
+export declare function assertValidSDLExtension(documentAST: DocumentNode, schema: GraphQLSchema, options?: SDLValidationOptions): void;

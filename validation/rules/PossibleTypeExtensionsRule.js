@@ -52,12 +52,16 @@ function PossibleTypeExtensionsRule(context) {
             }
         }
         else {
-            const allTypeNames = [
-                ...definedTypes.keys(),
-                ...Object.keys(schema?.getTypeMap() ?? {}),
-            ];
+            let suggestion = '';
+            if (!context.hideSuggestions) {
+                const allTypeNames = [
+                    ...definedTypes.keys(),
+                    ...Object.keys(schema?.getTypeMap() ?? {}),
+                ];
+                suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, allTypeNames));
+            }
             context.reportError(new GraphQLError_ts_1.GraphQLError(`Cannot extend type "${typeName}" because it is not defined.` +
-                (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, allTypeNames)), { nodes: node.name }));
+                suggestion, { nodes: node.name }));
         }
     }
 }

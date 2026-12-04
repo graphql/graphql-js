@@ -49,12 +49,16 @@ export function PossibleTypeExtensionsRule(context) {
             }
         }
         else {
-            const allTypeNames = [
-                ...definedTypes.keys(),
-                ...Object.keys(schema?.getTypeMap() ?? {}),
-            ];
+            let suggestion = '';
+            if (!context.hideSuggestions) {
+                const allTypeNames = [
+                    ...definedTypes.keys(),
+                    ...Object.keys(schema?.getTypeMap() ?? {}),
+                ];
+                suggestion = didYouMean(suggestionList(typeName, allTypeNames));
+            }
             context.reportError(new GraphQLError(`Cannot extend type "${typeName}" because it is not defined.` +
-                didYouMean(suggestionList(typeName, allTypeNames)), { nodes: node.name }));
+                suggestion, { nodes: node.name }));
         }
     }
 }

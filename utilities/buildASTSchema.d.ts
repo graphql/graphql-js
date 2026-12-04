@@ -4,8 +4,9 @@ import type { ParseOptions } from "../language/parser.js";
 import type { Source } from "../language/source.js";
 import type { GraphQLSchemaValidationOptions } from "../type/schema.js";
 import { GraphQLSchema } from "../type/schema.js";
-/** Options used when building a schema from SDL or a parsed SDL document. */
-export interface BuildSchemaOptions extends GraphQLSchemaValidationOptions {
+import type { SDLValidationOptions } from "../validation/validate.js";
+/** Options used when building or extending a schema from SDL. */
+export interface BuildSchemaOptions extends GraphQLSchemaValidationOptions, SDLValidationOptions {
     /**
      * Set to true to assume the SDL is valid.
      *

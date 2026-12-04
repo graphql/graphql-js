@@ -90,12 +90,13 @@ export class ASTValidationContext {
     }
 }
 export class SDLValidationContext extends ASTValidationContext {
-    constructor(ast, schema, onError) {
+    constructor(ast, schema, onError, hideSuggestions = false) {
         super(ast, onError);
         this._schema = schema;
+        this._hideSuggestions = hideSuggestions;
     }
     get hideSuggestions() {
-        return false;
+        return this._hideSuggestions;
     }
     get [Symbol.toStringTag]() {
         return 'SDLValidationContext';

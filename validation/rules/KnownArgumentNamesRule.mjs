@@ -58,11 +58,11 @@ export function KnownArgumentNamesOnDirectivesRule(context) {
                 for (const argNode of directiveNode.arguments) {
                     const argName = argNode.name.value;
                     if (!knownArgs.has(argName)) {
-                        const suggestions = context.hideSuggestions
-                            ? []
-                            : suggestionList(argName, [...knownArgs]);
+                        const suggestion = context.hideSuggestions
+                            ? ''
+                            : didYouMean(suggestionList(argName, [...knownArgs]));
                         context.reportError(new GraphQLError(`Unknown argument "${argName}" on directive "@${directiveName}".` +
-                            (context.hideSuggestions ? '' : didYouMean(suggestions)), { nodes: argNode }));
+                            suggestion, { nodes: argNode }));
                     }
                 }
             }
