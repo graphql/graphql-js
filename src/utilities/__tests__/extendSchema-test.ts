@@ -1187,6 +1187,22 @@ describe('extendSchema', () => {
     );
   });
 
+  it('Allows hiding SDL validation suggestions', () => {
+    const schema = buildSchema('type Query { name: String }');
+    const extension = parse('extend type QueryXYZ { other: String }');
+    expect(() =>
+      extendSchema(schema, extension, { hideSuggestions: null }),
+    ).to.throw(
+      'Cannot extend type "QueryXYZ" because it is not defined. Did you mean "Query"?',
+    );
+    expect(() => extendSchema(schema, extension, { hideSuggestions: true }))
+      .to.throw()
+      .with.property(
+        'message',
+        'Cannot extend type "QueryXYZ" because it is not defined.',
+      );
+  });
+
   it('Allows to disable SDL validation', () => {
     const schema = new GraphQLSchema({});
     const extendAST = parse('extend schema @unknown');

@@ -45,6 +45,15 @@ export interface ValidationOptions {
   allowEmptySelectionSets?: boolean | undefined;
 }
 
+/**
+ * Options used when validating a schema definition or extension.
+ * @internal
+ */
+export interface SDLValidationOptions {
+  /** Set to true to omit suggestion text from SDL validation errors. Defaults to false. */
+  hideSuggestions?: Maybe<boolean>;
+}
+
 // Per the specification, descriptions must not affect validation.
 // See https://spec.graphql.org/draft/#sec-Descriptions
 const QueryDocumentKeysToValidate = mapValue(
@@ -194,6 +203,7 @@ export function validateSDL(
   documentAST: DocumentNode,
   schemaToExtend?: Maybe<GraphQLSchema>,
   rules: ReadonlyArray<SDLValidationRule> = specifiedSDLRules,
+  options?: SDLValidationOptions,
 ): ReadonlyArray<GraphQLError> {
   const errors: Array<GraphQLError> = [];
   const context = new SDLValidationContext(
@@ -202,6 +212,7 @@ export function validateSDL(
     (error) => {
       errors.push(error);
     },
+    options?.hideSuggestions ?? false,
   );
 
   const visitors = rules.map((rule) => rule(context));
@@ -215,8 +226,11 @@ export function validateSDL(
  *
  * @internal
  */
-export function assertValidSDL(documentAST: DocumentNode): void {
-  const errors = validateSDL(documentAST);
+export function assertValidSDL(
+  documentAST: DocumentNode,
+  options?: SDLValidationOptions,
+): void {
+  const errors = validateSDL(documentAST, undefined, undefined, options);
   if (errors.length !== 0) {
     throw new Error(errors.map((error) => error.message).join('\n\n'));
   }
@@ -231,8 +245,9 @@ export function assertValidSDL(documentAST: DocumentNode): void {
 export function assertValidSDLExtension(
   documentAST: DocumentNode,
   schema: GraphQLSchema,
+  options?: SDLValidationOptions,
 ): void {
-  const errors = validateSDL(documentAST, schema);
+  const errors = validateSDL(documentAST, schema, undefined, options);
   if (errors.length !== 0) {
     throw new Error(errors.map((error) => error.message).join('\n\n'));
   }

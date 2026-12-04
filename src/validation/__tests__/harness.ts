@@ -158,8 +158,9 @@ export function expectSDLValidationErrors(
   schema: Maybe<GraphQLSchema>,
   rule: SDLValidationRule,
   sdlStr: string,
+  hideSuggestions = false,
 ): any {
   const doc = parse(sdlStr);
-  const errors = validateSDL(doc, schema, [rule]);
+  const errors = validateSDL(doc, schema, [rule], { hideSuggestions });
   return expectJSON(errors);
 }
