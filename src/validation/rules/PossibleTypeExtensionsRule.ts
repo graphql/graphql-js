@@ -95,14 +95,16 @@ export function PossibleTypeExtensionsRule(
         );
       }
     } else {
-      const suggestedTypes = suggestionList(
-        typeName,
-        concatIterables(
-          enumerableKeys(definedTypes),
-          enumerableKeys(schema?.getTypeMap() ?? {}),
-        ),
-        context.suggestionBudget,
-      );
+      const suggestedTypes = context.hideSuggestions
+        ? []
+        : suggestionList(
+            typeName,
+            concatIterables(
+              enumerableKeys(definedTypes),
+              enumerableKeys(schema?.getTypeMap() ?? {}),
+            ),
+            context.suggestionBudget,
+          );
       context.reportError(
         new GraphQLError(
           `Cannot extend type "${typeName}" because it is not defined.` +

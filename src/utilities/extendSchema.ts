@@ -93,6 +93,8 @@ interface Options extends GraphQLSchemaValidationOptions {
    * Default: false
    */
   assumeValidSDL?: boolean;
+  /** Omit suggestions from SDL validation errors. */
+  hideSuggestions?: boolean | null;
 }
 
 /**
@@ -177,7 +179,7 @@ export function extendSchema(
   );
 
   if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-    assertValidSDLExtension(documentAST, schema);
+    assertValidSDLExtension(documentAST, schema, options);
   }
 
   const schemaConfig = schema.toConfig();
