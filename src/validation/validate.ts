@@ -93,7 +93,7 @@ const tooManyValidationErrorsError = new GraphQLError(
  * validate(schema, parse('{ greeting }')); // => []
  *
  * const errors = validate(schema, parse('{ missing }'));
- * errors[0].message; // => 'Cannot query field "missing" on type "Query".'
+ * errors[0].message; // => 'Cannot query field missing on type Query.'
  * ```
  * @example
  * ```ts
@@ -123,7 +123,7 @@ const tooManyValidationErrorsError = new GraphQLError(
  *   { hideSuggestions: true },
  * );
  *
- * hiddenSuggestionErrors[0].message; // => 'Cannot query field "name" on type "Query".'
+ * hiddenSuggestionErrors[0].message; // => 'Cannot query field name on type Query.'
  * ```
  */
 export function validate(
