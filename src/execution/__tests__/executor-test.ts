@@ -968,7 +968,7 @@ describe('Execute: Handles basic execution tasks', () => {
 
     const result = executeSync({ schema, document, operationName });
     expectJSON(result).toDeepEqual({
-      errors: [{ message: 'Unknown operation named "UnknownExample".' }],
+      errors: [{ message: 'Unknown operation named UnknownExample.' }],
     });
   });
 
@@ -1378,7 +1378,7 @@ describe('Execute: Handles basic execution tasks', () => {
       errors: [
         {
           message:
-            'Expected value of type "SpecialType" but got: { value: "bar" }.',
+            'Expected value of type SpecialType but got: { value: "bar" }.',
           locations: [{ line: 1, column: 3 }],
           path: ['specials', 1],
         },
@@ -1576,7 +1576,7 @@ describe('Execute: Handles basic execution tasks', () => {
       errors: [
         {
           message:
-            'Variable "$data" has invalid value: Expected value of type "User" not to include unknown field "wrongArg", found: { email: "", wrongArg: "wrong", wrongArg2: "wrong", wrongArg3: "wrong" }.',
+            'Variable $data has invalid value: Expected value of type User not to include unknown field wrongArg, found: { email: "", wrongArg: "wrong", wrongArg2: "wrong", wrongArg3: "wrong" }.',
           locations: [{ line: 2, column: 17 }],
         },
         {

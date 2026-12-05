@@ -1,7 +1,5 @@
 /** @category Schema Coordinates */
 
-import { inspect } from '../jsutils/inspect.ts';
-
 import type {
   ArgumentCoordinateNode,
   DirectiveArgumentCoordinateNode,
@@ -185,7 +183,7 @@ function resolveMemberCoordinate(
   // 3. Assert: {type} must exist, and must be an Enum, Input Object, Object or Interface type.
   if (!type) {
     throw new Error(
-      `Expected ${inspect(typeName)} to be defined as a type in the schema.`,
+      `Expected ${typeName} to be defined as a type in the schema.`,
     );
   }
   if (
@@ -195,7 +193,7 @@ function resolveMemberCoordinate(
     !isInterfaceType(type)
   ) {
     throw new Error(
-      `Expected ${inspect(typeName)} to be an enum, input object, object or interface type.`,
+      `Expected ${typeName} to be an enum, input object, object or interface type.`,
     );
   }
 
@@ -257,12 +255,12 @@ function resolveArgumentCoordinate(
   // 3. Assert: {type} must exist, and be an Object or Interface type.
   if (type == null) {
     throw new Error(
-      `Expected ${inspect(typeName)} to be defined as a type in the schema.`,
+      `Expected ${typeName} to be defined as a type in the schema.`,
     );
   }
   if (!isObjectType(type) && !isInterfaceType(type)) {
     throw new Error(
-      `Expected ${inspect(typeName)} to be an object type or interface type.`,
+      `Expected ${typeName} to be an object type or interface type.`,
     );
   }
 
@@ -274,7 +272,7 @@ function resolveArgumentCoordinate(
   // 7. Assert: {field} must exist.
   if (field == null) {
     throw new Error(
-      `Expected ${inspect(fieldName)} to exist as a field of type ${inspect(typeName)} in the schema.`,
+      `Expected ${fieldName} to exist as a field of type ${typeName} in the schema.`,
     );
   }
 
@@ -330,7 +328,7 @@ function resolveDirectiveArgumentCoordinate(
   // 3. Assert {directive} must exist.
   if (!directive) {
     throw new Error(
-      `Expected ${inspect(directiveName)} to be defined as a directive in the schema.`,
+      `Expected ${directiveName} to be defined as a directive in the schema.`,
     );
   }
 

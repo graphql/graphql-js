@@ -161,7 +161,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "dogFragment" cannot be spread here as objects of type "Cat" can never be of type "Dog".',
+          'Fragment dogFragment cannot be spread here as objects of type Cat can never be of type Dog.',
         locations: [{ line: 2, column: 51 }],
       },
     ]);
@@ -175,7 +175,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment cannot be spread here as objects of type "Cat" can never be of type "Dog".',
+          'Fragment cannot be spread here as objects of type Cat can never be of type Dog.',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -188,7 +188,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "humanFragment" cannot be spread here as objects of type "Pet" can never be of type "Human".',
+          'Fragment humanFragment cannot be spread here as objects of type Pet can never be of type Human.',
         locations: [{ line: 2, column: 54 }],
       },
     ]);
@@ -201,7 +201,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "humanFragment" cannot be spread here as objects of type "CatOrDog" can never be of type "Human".',
+          'Fragment humanFragment cannot be spread here as objects of type CatOrDog can never be of type Human.',
         locations: [{ line: 2, column: 55 }],
       },
     ]);
@@ -214,7 +214,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "catOrDogFragment" cannot be spread here as objects of type "Human" can never be of type "CatOrDog".',
+          'Fragment catOrDogFragment cannot be spread here as objects of type Human can never be of type CatOrDog.',
         locations: [{ line: 2, column: 52 }],
       },
     ]);
@@ -227,7 +227,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "humanOrAlienFragment" cannot be spread here as objects of type "Pet" can never be of type "HumanOrAlien".',
+          'Fragment humanOrAlienFragment cannot be spread here as objects of type Pet can never be of type HumanOrAlien.',
         locations: [{ line: 2, column: 53 }],
       },
     ]);
@@ -240,7 +240,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "humanOrAlienFragment" cannot be spread here as objects of type "CatOrDog" can never be of type "HumanOrAlien".',
+          'Fragment humanOrAlienFragment cannot be spread here as objects of type CatOrDog can never be of type HumanOrAlien.',
         locations: [{ line: 2, column: 54 }],
       },
     ]);
@@ -253,7 +253,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "intelligentFragment" cannot be spread here as objects of type "Cat" can never be of type "Intelligent".',
+          'Fragment intelligentFragment cannot be spread here as objects of type Cat can never be of type Intelligent.',
         locations: [{ line: 2, column: 54 }],
       },
     ]);
@@ -268,7 +268,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "intelligentFragment" cannot be spread here as objects of type "Pet" can never be of type "Intelligent".',
+          'Fragment intelligentFragment cannot be spread here as objects of type Pet can never be of type Intelligent.',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -282,7 +282,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment cannot be spread here as objects of type "Pet" can never be of type "Intelligent".',
+          'Fragment cannot be spread here as objects of type Pet can never be of type Intelligent.',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -295,7 +295,7 @@ describe('Validate: Possible fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "petFragment" cannot be spread here as objects of type "HumanOrAlien" can never be of type "Pet".',
+          'Fragment petFragment cannot be spread here as objects of type HumanOrAlien can never be of type Pet.',
         locations: [{ line: 2, column: 62 }],
       },
     ]);

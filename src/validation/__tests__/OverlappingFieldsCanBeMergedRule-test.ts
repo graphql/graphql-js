@@ -59,7 +59,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     );
     expect(errors.map((error) => error.message)).to.deep.equal(
       Array(4).fill(
-        'Fields "value" conflict because they return conflicting types "[Int!]!" and "[String!]!". Use different aliases on the fields to fetch both if this was intentional.',
+        'Fields value conflict because they return conflicting types [Int!]! and [String!]!. Use different aliases on the fields to fetch both if this was intentional.',
       ),
     );
   });
@@ -79,7 +79,7 @@ describe('Validate: Overlapping fields can be merged', () => {
       [OverlappingFieldsCanBeMergedRule],
     );
     expect(errors).to.have.lengthOf(1);
-    expect(errors[0].message).to.include('subfields "early" conflict');
+    expect(errors[0].message).to.include('subfields early conflict');
     expect(errors[0].locations).to.have.lengthOf(40);
     expect(
       errors[0].nodes?.filter(
@@ -103,7 +103,7 @@ describe('Validate: Overlapping fields can be merged', () => {
       OverlappingFieldsCanBeMergedRule,
     ]);
     expect(errors.map((error) => error.message)).to.deep.equal([
-      'Spreads "Local" conflict because Local(...) and Local(x: 2) have different fragment arguments.',
+      'Spreads Local conflict because Local(...) and Local(x: 2) have different fragment arguments.',
     ]);
     expect(print(document)).to.include('small words '.repeat(24));
   });
@@ -127,7 +127,7 @@ describe('Validate: Overlapping fields can be merged', () => {
         (error) => error.message,
       ),
     ).to.deep.equal([
-      'Spreads "Local" conflict because Local(x: { list: [null, true, false, 1, 1.5, "text", $outside] }) and Local(x: 0) have different fragment arguments.',
+      'Spreads Local conflict because Local(x: { list: [null, true, false, 1, 1.5, "text", $outside] }) and Local(x: 0) have different fragment arguments.',
     ]);
   });
 
@@ -160,9 +160,7 @@ describe('Validate: Overlapping fields can be merged', () => {
       OverlappingFieldsCanBeMergedRule,
     ]);
     expect(errors).to.have.lengthOf(1);
-    expect(errors[0].message).to.include(
-      '"left" and "right" are different fields',
-    );
+    expect(errors[0].message).to.include('left and right are different fields');
     expect(errors[0].locations).to.have.lengthOf(16);
     expect(
       errors[0].nodes?.filter(
@@ -212,7 +210,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     });
     const errors = validate(schema, document);
     expect(errors.map((error) => error.message)).to.deep.equal([
-      'Fields "field" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+      'Fields field conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
     ]);
     expect(errors[0].locations).to.equal(undefined);
   });
@@ -229,7 +227,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     expect(
       validate(schema, document).map((error) => error.message),
     ).to.deep.equal([
-      'Spreads "Local" conflict because Local and Local(x: 1) have different fragment arguments.',
+      'Spreads Local conflict because Local and Local(x: 1) have different fragment arguments.',
     ]);
   });
 
@@ -248,7 +246,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     expect(
       validate(schema, document).map((error) => error.message),
     ).to.deep.equal([
-      'Fields "field" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+      'Fields field conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
     ]);
   });
 
@@ -328,7 +326,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. See https://github.com/graphql/defer-stream-wg/discussions/100. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. See https://github.com/graphql/defer-stream-wg/discussions/100. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -346,7 +344,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -364,7 +362,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -382,7 +380,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -400,7 +398,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -418,7 +416,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -436,7 +434,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -454,7 +452,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because they have overlapping stream directives. See https://github.com/graphql/defer-stream-wg/discussions/100. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because they have overlapping stream directives. See https://github.com/graphql/defer-stream-wg/discussions/100. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -472,7 +470,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "fido" conflict because "name" and "nickname" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields fido conflict because name and nickname are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -505,7 +503,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "name" conflict because "nickname" and "name" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields name conflict because nickname and name are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -523,7 +521,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields doesKnowCommand conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -541,7 +539,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields doesKnowCommand conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -559,7 +557,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields doesKnowCommand conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -577,7 +575,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields doesKnowCommand conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -595,7 +593,7 @@ describe('Validate: Overlapping fields can be merged', () => {
     `).toDeepEqual([
       {
         message:
-          'Fields "isAtLocation" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields isAtLocation conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -880,7 +878,7 @@ second line"""
     expect(errors).to.have.lengthOf(2);
     for (const error of errors) {
       expect(error.message).to.include(
-        '"missing" and "other" are different fields',
+        'missing and other are different fields',
       );
     }
   });
@@ -911,7 +909,7 @@ second line"""
     expect(
       validate(schema, sharedDocument).map((error) => error.message),
     ).to.deep.equal([
-      'Fields "value" conflict because they return conflicting types "Int" and "String". Use different aliases on the fields to fetch both if this was intentional.',
+      'Fields value conflict because they return conflicting types Int and String. Use different aliases on the fields to fetch both if this was intentional.',
     ]);
   });
 
@@ -930,7 +928,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 7, column: 9 },
           { line: 10, column: 9 },
@@ -965,7 +963,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 18, column: 9 },
           { line: 21, column: 9 },
@@ -973,7 +971,7 @@ second line"""
       },
       {
         message:
-          'Fields "x" conflict because "c" and "a" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields x conflict because c and a are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 14, column: 11 },
           { line: 18, column: 9 },
@@ -981,7 +979,7 @@ second line"""
       },
       {
         message:
-          'Fields "x" conflict because "c" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields x conflict because c and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 14, column: 11 },
           { line: 21, column: 9 },
@@ -1003,7 +1001,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "field" conflict because subfields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields field conflict because subfields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 11 },
@@ -1029,7 +1027,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "field" conflict because subfields "x" conflict because "a" and "b" are different fields and subfields "y" conflict because "c" and "d" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields field conflict because subfields x conflict because a and b are different fields and subfields y conflict because c and d are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 11 },
@@ -1055,7 +1053,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "parent" conflict because "mother" and "father" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields parent conflict because mother and father are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 6, column: 9 },
@@ -1078,7 +1076,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "parent" conflict because subfields "value" conflict because "name" and "mother" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields parent conflict because subfields value conflict because name and mother are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 11 },
@@ -1088,7 +1086,7 @@ second line"""
       },
       {
         message:
-          'Fields "parent" conflict because "mother" and "father" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields parent conflict because mother and father are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 9, column: 9 },
@@ -1096,7 +1094,7 @@ second line"""
       },
       {
         message:
-          'Fields "parent" conflict because "mother" and "father" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields parent conflict because mother and father are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 6, column: 9 },
           { line: 9, column: 9 },
@@ -1114,7 +1112,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "parent" conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields parent conflict because they have overlapping stream directives. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 9 },
@@ -1140,7 +1138,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "field" conflict because subfields "deepField" conflict because subfields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields field conflict because subfields deepField conflict because subfields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 4, column: 11 },
@@ -1173,7 +1171,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "deepField" conflict because subfields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields deepField conflict because subfields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 4, column: 11 },
           { line: 5, column: 13 },
@@ -1212,7 +1210,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "deeperField" conflict because subfields "x" conflict because "a" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields deeperField conflict because subfields x conflict because a and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 12, column: 11 },
           { line: 13, column: 13 },
@@ -1250,7 +1248,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "field" conflict because subfields "y" conflict because "d" and "c" are different fields and subfields "x" conflict because "b" and "a" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields field conflict because subfields y conflict because d and c are different fields and subfields x conflict because b and a are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 18, column: 9 },
@@ -1281,7 +1279,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "x" conflict because "b" and "a" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields x conflict because b and a are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 12, column: 9 },
           { line: 9, column: 9 },
@@ -1393,7 +1391,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "scalar" conflict because they return conflicting types "Int" and "String!". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields scalar conflict because they return conflicting types Int and String!. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 8, column: 17 },
@@ -1445,7 +1443,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "scalar" conflict because they return conflicting types "Int" and "String". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields scalar conflict because they return conflicting types Int and String. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 8, column: 17 },
@@ -1472,7 +1470,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "parent" conflict because they return conflicting types "[Node]" and "Node". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields parent conflict because they return conflicting types [Node] and Node. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 8, column: 17 },
@@ -1531,7 +1529,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "other" conflict because subfields "scalar" conflict because "scalar" and "unrelatedField" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields other conflict because subfields scalar conflict because scalar and unrelatedField are different fields. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 31, column: 13 },
             { line: 39, column: 13 },
@@ -1560,7 +1558,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "scalar" conflict because they return conflicting types "String!" and "String". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields scalar conflict because they return conflicting types String! and String. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 8, column: 17 },
@@ -1591,7 +1589,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "box" conflict because they return conflicting types "[StringBox]" and "StringBox". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields box conflict because they return conflicting types [StringBox] and StringBox. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 10, column: 17 },
@@ -1620,7 +1618,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "box" conflict because they return conflicting types "StringBox" and "[StringBox]". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields box conflict because they return conflicting types StringBox and [StringBox]. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 10, column: 17 },
@@ -1652,7 +1650,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "val" conflict because "scalar" and "unrelatedField" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields val conflict because scalar and unrelatedField are different fields. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 6, column: 19 },
             { line: 7, column: 19 },
@@ -1683,7 +1681,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "box" conflict because subfields "scalar" conflict because they return conflicting types "String" and "Int". Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields box conflict because subfields scalar conflict because they return conflicting types String and Int. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 17 },
             { line: 6, column: 19 },
@@ -1770,7 +1768,7 @@ second line"""
       ).toDeepEqual([
         {
           message:
-            'Fields "edges" conflict because subfields "node" conflict because subfields "id" conflict because "name" and "id" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields edges conflict because subfields node conflict because subfields id conflict because name and id are different fields. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 15 },
             { line: 6, column: 17 },
@@ -1869,7 +1867,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "fragA" conflict because "fragA" and "b" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields fragA conflict because fragA and b are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 3, column: 9 },
           { line: 8, column: 9 },
@@ -1901,7 +1899,7 @@ second line"""
     `).toDeepEqual([
       {
         message:
-          'Fields "fido" conflict because "name" and "nickname" are different fields. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields fido conflict because name and nickname are different fields. Use different aliases on the fields to fetch both if this was intentional.',
         locations: [
           { line: 4, column: 9 },
           { line: 5, column: 9 },
@@ -1979,7 +1977,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "WithArgs" conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
+            'Spreads WithArgs conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
           locations: [
             { line: 3, column: 11 },
             { line: 4, column: 11 },
@@ -2004,7 +2002,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "WithArgs" conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
+            'Spreads WithArgs conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
           locations: [
             { line: 3, column: 11 },
             { line: 4, column: 11 },
@@ -2029,7 +2027,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "WithArgs" conflict because WithArgs(x: $x) and WithArgs(x: $y) have different fragment arguments.',
+            'Spreads WithArgs conflict because WithArgs(x: $x) and WithArgs(x: $y) have different fragment arguments.',
           locations: [
             { line: 3, column: 11 },
             { line: 4, column: 11 },
@@ -2037,7 +2035,7 @@ second line"""
         },
         {
           message:
-            'Spreads "WithArgs" conflict because WithArgs(x: $x) and WithArgs(x: $y) have different fragment arguments.',
+            'Spreads WithArgs conflict because WithArgs(x: $x) and WithArgs(x: $y) have different fragment arguments.',
           locations: [
             { line: 10, column: 11 },
             { line: 11, column: 11 },
@@ -2070,7 +2068,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields a conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 7, column: 11 },
@@ -2094,7 +2092,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields a conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 10, column: 11 },
@@ -2115,7 +2113,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields a conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 7, column: 11 },
@@ -2136,7 +2134,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields a conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 7, column: 11 },
@@ -2157,7 +2155,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields a conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 7, column: 11 },
@@ -2180,7 +2178,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "stringListArgField" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields stringListArgField conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 4, column: 13 },
             { line: 9, column: 11 },
@@ -2203,7 +2201,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "stringListArgField" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields stringListArgField conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 4, column: 13 },
             { line: 9, column: 11 },
@@ -2226,7 +2224,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "complexArgField" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields complexArgField conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 4, column: 13 },
             { line: 9, column: 11 },
@@ -2249,7 +2247,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "complexArgField" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields complexArgField conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 4, column: 13 },
             { line: 9, column: 11 },
@@ -2276,7 +2274,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "Shared" conflict because Shared(size: $value) and Shared(size: $value) have different fragment arguments.',
+            'Spreads Shared conflict because Shared(size: $value) and Shared(size: $value) have different fragment arguments.',
           locations: [
             { line: 7, column: 11 },
             { line: 10, column: 11 },
@@ -2332,7 +2330,7 @@ second line"""
         expect(
           validate(schema, ast).map((error) => error.message),
         ).to.deep.equal([
-          'Fields "child" conflict because subfields "value" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields child conflict because subfields value conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
         ]);
       }
     });
@@ -2356,7 +2354,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "mother" conflict because subfields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields mother conflict because subfields doesKnowCommand conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 13 },
             { line: 13, column: 13 },
@@ -2390,7 +2388,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "WithArgs" conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
+            'Spreads WithArgs conflict because WithArgs(x: 3) and WithArgs(x: 4) have different fragment arguments.',
           locations: [
             {
               column: 15,

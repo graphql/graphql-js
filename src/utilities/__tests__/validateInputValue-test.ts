@@ -56,7 +56,7 @@ describe('validateInputValue', () => {
     it('returns an error for undefined value', () => {
       test(undefined, TestNonNull, [
         {
-          error: 'Expected a value of non-null type "Int!" to be provided.',
+          error: 'Expected a value of non-null type Int! to be provided.',
           path: [],
         },
       ]);
@@ -65,7 +65,7 @@ describe('validateInputValue', () => {
     it('returns an error for null value', () => {
       test(null, TestNonNull, [
         {
-          error: 'Expected value of non-null type "Int!" not to be null.',
+          error: 'Expected value of non-null type Int! not to be null.',
           path: [],
         },
       ]);
@@ -100,7 +100,7 @@ describe('validateInputValue', () => {
       test({ value: undefined }, TestScalar, [
         {
           error:
-            'Expected value of type "TestScalar", found: { value: undefined }.',
+            'Expected value of type TestScalar, found: { value: undefined }.',
           path: [],
         },
       ]);
@@ -111,7 +111,7 @@ describe('validateInputValue', () => {
       test(inputValue, TestScalar, [
         {
           error:
-            'Expected value of type "TestScalar", but encountered error "Some error message."; found: { error: "Some error message." }.',
+            'Expected value of type TestScalar, but encountered error "Some error message."; found: { error: "Some error message." }.',
           path: [],
         },
       ]);
@@ -136,7 +136,7 @@ describe('validateInputValue', () => {
     it('returns an error for unknown enum value', () => {
       test('UNKNOWN', TestEnum, [
         {
-          error: 'Value "UNKNOWN" does not exist in "TestEnum" enum.',
+          error: 'Value "UNKNOWN" does not exist in TestEnum enum.',
           path: [],
         },
       ]);
@@ -146,7 +146,7 @@ describe('validateInputValue', () => {
       test('foo', TestEnum, [
         {
           error:
-            'Value "foo" does not exist in "TestEnum" enum. Did you mean the enum value "FOO"?',
+            'Value "foo" does not exist in TestEnum enum. Did you mean the enum value FOO?',
           path: [],
         },
       ]);
@@ -158,7 +158,7 @@ describe('validateInputValue', () => {
         TestEnum,
         [
           {
-            error: 'Value "foo" does not exist in "TestEnum" enum.',
+            error: 'Value "foo" does not exist in TestEnum enum.',
             path: [],
           },
         ],
@@ -176,7 +176,7 @@ describe('validateInputValue', () => {
       test(new Foo(), TestEnum, [
         {
           error:
-            'Enum "TestEnum" cannot represent non-string value: FOO. Did you mean the enum value "FOO"?',
+            'Enum TestEnum cannot represent non-string value: FOO. Did you mean the enum value FOO?',
           path: [],
         },
       ]);
@@ -186,7 +186,7 @@ describe('validateInputValue', () => {
         TestEnum,
         [
           {
-            error: 'Enum "TestEnum" cannot represent non-string value: FOO.',
+            error: 'Enum TestEnum cannot represent non-string value: FOO.',
             path: [],
           },
         ],
@@ -195,7 +195,7 @@ describe('validateInputValue', () => {
 
       test(123, TestEnum, [
         {
-          error: 'Enum "TestEnum" cannot represent non-string value: 123.',
+          error: 'Enum TestEnum cannot represent non-string value: 123.',
           path: [],
         },
       ]);
@@ -203,7 +203,7 @@ describe('validateInputValue', () => {
       test({ field: 'value' }, TestEnum, [
         {
           error:
-            'Enum "TestEnum" cannot represent non-string value: { field: "value" }.',
+            'Enum TestEnum cannot represent non-string value: { field: "value" }.',
           path: [],
         },
       ]);
@@ -221,7 +221,7 @@ describe('validateInputValue', () => {
       test({}, TestThrowScalar, [
         {
           error:
-            'Expected value of type "TestScalar", but encountered error "Not an error object."; found: {}.',
+            'Expected value of type TestScalar, but encountered error "Not an error object."; found: {}.',
           path: [],
         },
       ]);
@@ -246,7 +246,7 @@ describe('validateInputValue', () => {
       test(123, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to be an object, found: 123.',
+            'Expected value of type TestInputObject to be an object, found: 123.',
           path: [],
         },
       ]);
@@ -278,7 +278,7 @@ describe('validateInputValue', () => {
       test({ bar: 123 }, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to include required field "foo", found: { bar: 123 }.',
+            'Expected value of type TestInputObject to include required field foo, found: { bar: 123 }.',
           path: [],
         },
       ]);
@@ -288,7 +288,7 @@ describe('validateInputValue', () => {
       test({ foo: 123, unknownField: 123 }, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "unknownField", found: { foo: 123, unknownField: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field unknownField, found: { foo: 123, unknownField: 123 }.',
           path: [],
         },
       ]);
@@ -302,7 +302,7 @@ describe('validateInputValue', () => {
       test([{ foo: 123 }, { bar: 456 }], TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to be an object, found: [{ foo: 123 }, { bar: 456 }].',
+            'Expected value of type TestInputObject to be an object, found: [{ foo: 123 }, { bar: 456 }].',
           path: [],
         },
       ]);
@@ -315,7 +315,7 @@ describe('validateInputValue', () => {
         [
           {
             error:
-              'Expected value of type "TestInputObject" to be an object, found: [{ foo: 123 }, { bar: 456 }].',
+              'Expected value of type TestInputObject to be an object, found: [{ foo: 123 }, { bar: 456 }].',
             path: ['nested'],
           },
         ],
@@ -326,7 +326,7 @@ describe('validateInputValue', () => {
       test({ foo: 123, bart: 123 }, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "bart". Did you mean "bar"? Found: { foo: 123, bart: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field bart. Did you mean bar? Found: { foo: 123, bart: 123 }.',
           path: [],
         },
       ]);
@@ -339,7 +339,7 @@ describe('validateInputValue', () => {
         [
           {
             error:
-              'Expected value of type "TestInputObject" not to include unknown field "bart", found: { foo: 123, bart: 123 }.',
+              'Expected value of type TestInputObject not to include unknown field bart, found: { foo: 123, bart: 123 }.',
             path: [],
           },
         ],
@@ -396,7 +396,7 @@ describe('validateInputValue', () => {
       test({ foo: 123, bar: null }, TestInputObject, [
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -410,7 +410,7 @@ describe('validateInputValue', () => {
       test({ bar: null }, TestInputObject, [
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: ['bar'],
         },
       ]);
@@ -437,7 +437,7 @@ describe('validateInputValue', () => {
         },
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -447,7 +447,7 @@ describe('validateInputValue', () => {
       test({ foo: 123, unknownField: 123 }, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "unknownField", found: { foo: 123, unknownField: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field unknownField, found: { foo: 123, unknownField: 123 }.',
           path: [],
         },
       ]);
@@ -457,12 +457,12 @@ describe('validateInputValue', () => {
       test({ bart: 123 }, TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "bart". Did you mean "bar"? Found: { bart: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field bart. Did you mean bar? Found: { bart: 123 }.',
           path: [],
         },
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -475,12 +475,12 @@ describe('validateInputValue', () => {
         [
           {
             error:
-              'Expected value of type "TestInputObject" not to include unknown field "bart", found: { bart: 123 }.',
+              'Expected value of type TestInputObject not to include unknown field bart, found: { bart: 123 }.',
             path: [],
           },
           {
             error:
-              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],
@@ -632,7 +632,7 @@ describe('validateInputLiteral', () => {
     testWithVariables('($var: Int)', { var: null }, '$var', TestNonNull, [
       {
         error:
-          'Expected variable "$var" provided to non-null type "Int!" not to be null.',
+          'Expected variable $var provided to non-null type Int! not to be null.',
         path: [],
       },
     ]);
@@ -648,7 +648,7 @@ describe('validateInputLiteral', () => {
     it('returns an error for null value', () => {
       test('null', TestNonNull, [
         {
-          error: 'Expected value of non-null type "Int!" not to be null.',
+          error: 'Expected value of non-null type Int! not to be null.',
           path: [],
         },
       ]);
@@ -682,7 +682,7 @@ describe('validateInputLiteral', () => {
     it('returns an error for undefined result', () => {
       test('{}', TestScalar, [
         {
-          error: 'Expected value of type "TestScalar", found: {  }.',
+          error: 'Expected value of type TestScalar, found: {  }.',
           path: [],
         },
       ]);
@@ -693,7 +693,7 @@ describe('validateInputLiteral', () => {
       test(inputValue, TestScalar, [
         {
           error:
-            'Expected value of type "TestScalar", but encountered error "Some error message."; found: { error: "Some error message." }.',
+            'Expected value of type TestScalar, but encountered error "Some error message."; found: { error: "Some error message." }.',
           path: [],
         },
       ]);
@@ -711,7 +711,7 @@ describe('validateInputLiteral', () => {
       test('{}', TestThrowScalar, [
         {
           error:
-            'Expected value of type "TestScalar", but encountered error "Not an error object."; found: {  }.',
+            'Expected value of type TestScalar, but encountered error "Not an error object."; found: {  }.',
           path: [],
         },
       ]);
@@ -736,7 +736,7 @@ describe('validateInputLiteral', () => {
     it('returns an error for unknown enum value', () => {
       test('UNKNOWN', TestEnum, [
         {
-          error: 'Value "UNKNOWN" does not exist in "TestEnum" enum.',
+          error: 'Value "UNKNOWN" does not exist in TestEnum enum.',
           path: [],
         },
       ]);
@@ -746,7 +746,7 @@ describe('validateInputLiteral', () => {
       test('foo', TestEnum, [
         {
           error:
-            'Value "foo" does not exist in "TestEnum" enum. Did you mean the enum value "FOO"?',
+            'Value "foo" does not exist in TestEnum enum. Did you mean the enum value FOO?',
           path: [],
         },
       ]);
@@ -758,7 +758,7 @@ describe('validateInputLiteral', () => {
         TestEnum,
         [
           {
-            error: 'Value "foo" does not exist in "TestEnum" enum.',
+            error: 'Value "foo" does not exist in TestEnum enum.',
             path: [],
           },
         ],
@@ -771,7 +771,7 @@ describe('validateInputLiteral', () => {
       test('"FOO"', TestEnum, [
         {
           error:
-            'Enum "TestEnum" cannot represent non-enum value: "FOO". Did you mean the enum value "FOO"?',
+            'Enum TestEnum cannot represent non-enum value: "FOO". Did you mean the enum value FOO?',
           path: [],
         },
       ]);
@@ -781,7 +781,7 @@ describe('validateInputLiteral', () => {
         TestEnum,
         [
           {
-            error: 'Enum "TestEnum" cannot represent non-enum value: "FOO".',
+            error: 'Enum TestEnum cannot represent non-enum value: "FOO".',
             path: [],
           },
         ],
@@ -791,14 +791,14 @@ describe('validateInputLiteral', () => {
 
       test('"UNKNOWN"', TestEnum, [
         {
-          error: 'Enum "TestEnum" cannot represent non-enum value: "UNKNOWN".',
+          error: 'Enum TestEnum cannot represent non-enum value: "UNKNOWN".',
           path: [],
         },
       ]);
 
       test('123', TestEnum, [
         {
-          error: 'Enum "TestEnum" cannot represent non-enum value: 123.',
+          error: 'Enum TestEnum cannot represent non-enum value: 123.',
           path: [],
         },
       ]);
@@ -806,7 +806,7 @@ describe('validateInputLiteral', () => {
       test('{ field: "value" }', TestEnum, [
         {
           error:
-            'Enum "TestEnum" cannot represent non-enum value: { field: "value" }.',
+            'Enum TestEnum cannot represent non-enum value: { field: "value" }.',
           path: [],
         },
       ]);
@@ -834,7 +834,7 @@ describe('validateInputLiteral', () => {
       test('123', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to be an object, found: 123.',
+            'Expected value of type TestInputObject to be an object, found: 123.',
           path: [],
         },
       ]);
@@ -866,7 +866,7 @@ describe('validateInputLiteral', () => {
       test('{ bar: 123 }', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to include required field "foo", found: { bar: 123 }.',
+            'Expected value of type TestInputObject to include required field foo, found: { bar: 123 }.',
           path: [],
         },
       ]);
@@ -876,7 +876,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, unknownField: 123 }', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "unknownField", found: { foo: 123, unknownField: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field unknownField, found: { foo: 123, unknownField: 123 }.',
           path: [],
         },
       ]);
@@ -886,7 +886,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, bart: 123 }', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "bart". Did you mean "bar"? Found: { foo: 123, bart: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field bart. Did you mean bar? Found: { foo: 123, bart: 123 }.',
           path: [],
         },
       ]);
@@ -931,7 +931,7 @@ describe('validateInputLiteral', () => {
       testWithVariables('($var: Int)', {}, '{ foo: $var }', TestInputObject, [
         {
           error:
-            'Expected variable "$var" provided to type "Int!" to provide a runtime value.',
+            'Expected variable $var provided to type Int! to provide a runtime value.',
           path: ['foo'],
         },
       ]);
@@ -946,7 +946,7 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to non-null type "Int!" not to be null.',
+              'Expected variable $var provided to non-null type Int! not to be null.',
             path: ['optional'],
           },
         ],
@@ -1002,7 +1002,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, bar: null }', TestInputObject, [
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -1012,7 +1012,7 @@ describe('validateInputLiteral', () => {
       test('{ bar: null }', TestInputObject, [
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: ['bar'],
         },
       ]);
@@ -1022,7 +1022,7 @@ describe('validateInputLiteral', () => {
       test('123', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" to be an object, found: 123.',
+            'Expected value of type TestInputObject to be an object, found: 123.',
           path: [],
         },
       ]);
@@ -1041,7 +1041,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, unknownField: 123 }', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "unknownField", found: { foo: 123, unknownField: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field unknownField, found: { foo: 123, unknownField: 123 }.',
           path: [],
         },
       ]);
@@ -1051,7 +1051,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, bart: 123 }', TestInputObject, [
         {
           error:
-            'Expected value of type "TestInputObject" not to include unknown field "bart". Did you mean "bar"? Found: { foo: 123, bart: 123 }.',
+            'Expected value of type TestInputObject not to include unknown field bart. Did you mean bar? Found: { foo: 123, bart: 123 }.',
           path: [],
         },
       ]);
@@ -1080,7 +1080,7 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to field "foo" for OneOf input object type "TestInputObject" not to be null.',
+              'Expected variable $var provided to field foo for OneOf input object type TestInputObject not to be null.',
             path: [],
           },
         ],
@@ -1092,12 +1092,12 @@ describe('validateInputLiteral', () => {
       testWithVariables('', {}, '{ foo: 123, bar: $var }', TestInputObject, [
         {
           error:
-            'Expected variable "$var" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
+            'Expected variable $var provided to field bar for OneOf input object type TestInputObject to provide a runtime value.',
           path: [],
         },
         {
           error:
-            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -1110,12 +1110,12 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
+              'Expected variable $var provided to field bar for OneOf input object type TestInputObject to provide a runtime value.',
             path: [],
           },
           {
             error:
-              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],
@@ -1131,12 +1131,12 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$bar" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
+              'Expected variable $bar provided to field bar for OneOf input object type TestInputObject to provide a runtime value.',
             path: [],
           },
           {
             error:
-              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],
@@ -1194,7 +1194,7 @@ describe('validateInputLiteral', () => {
       testWithVariables('($var: Int)', {}, '[1, $var, 3]', TestListNonNull, [
         {
           error:
-            'Expected variable "$var" provided to type "Int!" to provide a runtime value.',
+            'Expected variable $var provided to type Int! to provide a runtime value.',
           path: [1],
         },
       ]);
@@ -1210,7 +1210,7 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to non-null type "Int!" not to be null.',
+              'Expected variable $var provided to non-null type Int! not to be null.',
             path: [1],
           },
         ],

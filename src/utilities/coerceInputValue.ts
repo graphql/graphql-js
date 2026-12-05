@@ -433,7 +433,7 @@ export function coerceDefaultValue(inputValue: InputValue): unknown {
       : coerceInputValue(defaultInput.value, inputValue.type);
     invariant(
       coercedDefaultValue !== undefined,
-      `Expected value of type "${inputValue.type}" to be valid, found: ${inspect(
+      `Expected value of type ${inputValue.type} to be valid, found: ${inspect(
         defaultInput.literal ?? defaultInput.value,
       )}.`,
     );

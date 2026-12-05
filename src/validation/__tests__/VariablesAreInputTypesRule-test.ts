@@ -43,15 +43,15 @@ describe('Validate: Variables are input types', () => {
     `).toDeepEqual([
       {
         locations: [{ line: 2, column: 21 }],
-        message: 'Variable "$a" cannot be non-input type "Dog".',
+        message: 'Variable $a cannot be non-input type Dog.',
       },
       {
         locations: [{ line: 2, column: 30 }],
-        message: 'Variable "$b" cannot be non-input type "[[CatOrDog!]]!".',
+        message: 'Variable $b cannot be non-input type [[CatOrDog!]]!.',
       },
       {
         locations: [{ line: 2, column: 50 }],
-        message: 'Variable "$c" cannot be non-input type "Pet".',
+        message: 'Variable $c cannot be non-input type Pet.',
       },
     ]);
   });
@@ -64,15 +64,15 @@ describe('Validate: Variables are input types', () => {
     `).toDeepEqual([
       {
         locations: [{ line: 2, column: 24 }],
-        message: 'Variable "$a" cannot be non-input type "Dog".',
+        message: 'Variable $a cannot be non-input type Dog.',
       },
       {
         locations: [{ line: 2, column: 33 }],
-        message: 'Variable "$b" cannot be non-input type "[[CatOrDog!]]!".',
+        message: 'Variable $b cannot be non-input type [[CatOrDog!]]!.',
       },
       {
         locations: [{ line: 2, column: 53 }],
-        message: 'Variable "$c" cannot be non-input type "Pet".',
+        message: 'Variable $c cannot be non-input type Pet.',
       },
     ]);
   });

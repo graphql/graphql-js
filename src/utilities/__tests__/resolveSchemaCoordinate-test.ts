@@ -69,11 +69,11 @@ describe('resolveSchemaCoordinate', () => {
     );
 
     expect(() => resolveSchemaCoordinate(schema, 'Unknown.field')).to.throw(
-      'Expected "Unknown" to be defined as a type in the schema.',
+      'Expected Unknown to be defined as a type in the schema.',
     );
 
     expect(() => resolveSchemaCoordinate(schema, 'String.field')).to.throw(
-      'Expected "String" to be an enum, input object, object or interface type.',
+      'Expected String to be an enum, input object, object or interface type.',
     );
   });
 
@@ -128,18 +128,18 @@ describe('resolveSchemaCoordinate', () => {
 
     expect(() =>
       resolveSchemaCoordinate(schema, 'Unknown.field(arg:)'),
-    ).to.throw('Expected "Unknown" to be defined as a type in the schema.');
+    ).to.throw('Expected Unknown to be defined as a type in the schema.');
 
     expect(() =>
       resolveSchemaCoordinate(schema, 'Business.unknown(arg:)'),
     ).to.throw(
-      'Expected "unknown" to exist as a field of type "Business" in the schema.',
+      'Expected unknown to exist as a field of type Business in the schema.',
     );
 
     expect(() =>
       resolveSchemaCoordinate(schema, 'SearchCriteria.name(arg:)'),
     ).to.throw(
-      'Expected "SearchCriteria" to be an object type or interface type.',
+      'Expected SearchCriteria to be an object type or interface type.',
     );
   });
 
@@ -179,7 +179,7 @@ describe('resolveSchemaCoordinate', () => {
     );
 
     expect(() => resolveSchemaCoordinate(schema, '@unknown(arg:)')).to.throw(
-      'Expected "unknown" to be defined as a directive in the schema.',
+      'Expected unknown to be defined as a directive in the schema.',
     );
   });
 });

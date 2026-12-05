@@ -67,7 +67,7 @@ export function DeferStreamDirectiveLabelRule(
         if (labelValue.kind !== Kind.STRING) {
           context.reportError(
             new GraphQLError(
-              `Argument "@${node.name.value}(label:)" must be a static string.`,
+              `Argument @${node.name.value}(label:) must be a static string.`,
               { nodes: node },
             ),
           );
@@ -78,7 +78,7 @@ export function DeferStreamDirectiveLabelRule(
         if (knownLabel != null) {
           context.reportError(
             new GraphQLError(
-              'Value for arguments "defer(label:)" and "stream(label:)" must be unique across all Defer/Stream directive usages.',
+              'Value for arguments defer(label:) and stream(label:) must be unique across all Defer/Stream directive usages.',
               { nodes: [knownLabel, node] },
             ),
           );

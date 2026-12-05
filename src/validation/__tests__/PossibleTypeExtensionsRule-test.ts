@@ -73,7 +73,7 @@ describe('Validate: Possible type extensions', () => {
 
   it('extending unknown type', () => {
     const message =
-      'Cannot extend type "Unknown" because it is not defined. Did you mean "Known"?';
+      'Cannot extend type Unknown because it is not defined. Did you mean Known?';
 
     expectSDLErrors(`
       type Known
@@ -95,7 +95,7 @@ describe('Validate: Possible type extensions', () => {
   });
 
   it('does not consider non-type definitions', () => {
-    const message = 'Cannot extend type "Foo" because it is not defined.';
+    const message = 'Cannot extend type Foo because it is not defined.';
 
     expectSDLErrors(`
       query Foo { __typename }
@@ -135,42 +135,42 @@ describe('Validate: Possible type extensions', () => {
       extend scalar FooInputObject @dummy
     `).toDeepEqual([
       {
-        message: 'Cannot extend non-object type "FooScalar".',
+        message: 'Cannot extend non-object type FooScalar.',
         locations: [
           { line: 2, column: 7 },
           { line: 9, column: 7 },
         ],
       },
       {
-        message: 'Cannot extend non-interface type "FooObject".',
+        message: 'Cannot extend non-interface type FooObject.',
         locations: [
           { line: 3, column: 7 },
           { line: 10, column: 7 },
         ],
       },
       {
-        message: 'Cannot extend non-union type "FooInterface".',
+        message: 'Cannot extend non-union type FooInterface.',
         locations: [
           { line: 4, column: 7 },
           { line: 11, column: 7 },
         ],
       },
       {
-        message: 'Cannot extend non-enum type "FooUnion".',
+        message: 'Cannot extend non-enum type FooUnion.',
         locations: [
           { line: 5, column: 7 },
           { line: 12, column: 7 },
         ],
       },
       {
-        message: 'Cannot extend non-input object type "FooEnum".',
+        message: 'Cannot extend non-input object type FooEnum.',
         locations: [
           { line: 6, column: 7 },
           { line: 13, column: 7 },
         ],
       },
       {
-        message: 'Cannot extend non-scalar type "FooInputObject".',
+        message: 'Cannot extend non-scalar type FooInputObject.',
         locations: [
           { line: 7, column: 7 },
           { line: 14, column: 7 },
@@ -212,7 +212,7 @@ describe('Validate: Possible type extensions', () => {
     `;
 
     const message =
-      'Cannot extend type "Unknown" because it is not defined. Did you mean "Known"?';
+      'Cannot extend type Unknown because it is not defined. Did you mean Known?';
     expectSDLErrors(sdl, schema).toDeepEqual([
       { message, locations: [{ line: 2, column: 21 }] },
       { message, locations: [{ line: 3, column: 19 }] },
@@ -243,27 +243,27 @@ describe('Validate: Possible type extensions', () => {
 
     expectSDLErrors(sdl, schema).toDeepEqual([
       {
-        message: 'Cannot extend non-object type "FooScalar".',
+        message: 'Cannot extend non-object type FooScalar.',
         locations: [{ line: 2, column: 7 }],
       },
       {
-        message: 'Cannot extend non-interface type "FooObject".',
+        message: 'Cannot extend non-interface type FooObject.',
         locations: [{ line: 3, column: 7 }],
       },
       {
-        message: 'Cannot extend non-union type "FooInterface".',
+        message: 'Cannot extend non-union type FooInterface.',
         locations: [{ line: 4, column: 7 }],
       },
       {
-        message: 'Cannot extend non-enum type "FooUnion".',
+        message: 'Cannot extend non-enum type FooUnion.',
         locations: [{ line: 5, column: 7 }],
       },
       {
-        message: 'Cannot extend non-input object type "FooEnum".',
+        message: 'Cannot extend non-input object type FooEnum.',
         locations: [{ line: 6, column: 7 }],
       },
       {
-        message: 'Cannot extend non-scalar type "FooInputObject".',
+        message: 'Cannot extend non-scalar type FooInputObject.',
         locations: [{ line: 7, column: 7 }],
       },
     ]);

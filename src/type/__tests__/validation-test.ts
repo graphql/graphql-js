@@ -523,7 +523,7 @@ describe('Type System: Root types must all be different if provided', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'All root types must be different, "SomeObject" type is used as query and subscription root types.',
+          'All root types must be different, SomeObject type is used as query and subscription root types.',
         locations: [
           { line: 11, column: 16 },
           { line: 13, column: 23 },
@@ -548,7 +548,7 @@ describe('Type System: Root types must all be different if provided', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'All root types must be different, "SomeObject" type is used as query, mutation, and subscription root types.',
+          'All root types must be different, SomeObject type is used as query, mutation, and subscription root types.',
         locations: [
           { line: 7, column: 16 },
           { line: 8, column: 19 },
@@ -2196,15 +2196,15 @@ describe('Type System: Argument default values must be valid', () => {
       },
       {
         message:
-          'Query.field(argWithInvalidPossibleFix:) has invalid default value at .string: Expected value of non-null type "[String]!" not to be null.',
+          'Query.field(argWithInvalidPossibleFix:) has invalid default value at .string: Expected value of non-null type [String]! not to be null.',
       },
       {
         message:
-          'Query.field(argWithoutPossibleFix:) has invalid default value: Expected value of type "TestInput" to include required field "string", found: { enum: "Exotic" }.',
+          'Query.field(argWithoutPossibleFix:) has invalid default value: Expected value of type TestInput to include required field string, found: { enum: "Exotic" }.',
       },
       {
         message:
-          'Query.field(argWithoutPossibleFix:) has invalid default value at .enum: Value "Exotic" does not exist in "TestEnum" enum.',
+          'Query.field(argWithoutPossibleFix:) has invalid default value at .enum: Value "Exotic" does not exist in TestEnum enum.',
       },
     ]);
   });
@@ -2271,15 +2271,15 @@ describe('Type System: Argument default values must be valid', () => {
       },
       {
         message:
-          'Query.field(argWithInvalidPossibleFix:) has invalid default value at .string: Expected value of non-null type "[String]!" not to be null.',
+          'Query.field(argWithInvalidPossibleFix:) has invalid default value at .string: Expected value of non-null type [String]! not to be null.',
       },
       {
         message:
-          'Query.field(argWithoutPossibleFix:) has invalid default value: Expected value of type "TestInput" to include required field "string", found: { enum: "Exotic" }.',
+          'Query.field(argWithoutPossibleFix:) has invalid default value: Expected value of type TestInput to include required field string, found: { enum: "Exotic" }.',
       },
       {
         message:
-          'Query.field(argWithoutPossibleFix:) has invalid default value at .enum: Value "Exotic" does not exist in "TestEnum" enum.',
+          'Query.field(argWithoutPossibleFix:) has invalid default value at .enum: Value "Exotic" does not exist in TestEnum enum.',
       },
     ]);
   });
@@ -3146,7 +3146,7 @@ describe('Objects must adhere to Interface they implement', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Argument "AnotherObject.field(requiredArg:)" must not be required type "String!" if not provided by the Interface field "AnotherInterface.field".',
+          'Argument AnotherObject.field(requiredArg:) must not be required type String! if not provided by the interface field AnotherInterface.field.',
         locations: [
           { line: 13, column: 11 },
           { line: 7, column: 9 },
@@ -3626,7 +3626,7 @@ describe('Interfaces must adhere to Interface they implement', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Argument "ChildInterface.field(requiredArg:)" must not be required type "String!" if not provided by the Interface field "ParentInterface.field".',
+          'Argument ChildInterface.field(requiredArg:) must not be required type String! if not provided by the interface field ParentInterface.field.',
         locations: [
           { line: 13, column: 11 },
           { line: 7, column: 9 },

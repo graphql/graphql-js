@@ -215,7 +215,7 @@ function coerceVariableValues(
           (error, path) => {
             onError(
               new GraphQLError(
-                `Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`,
+                `Variable $${varName} has invalid default value${printPathArray(path)}: ${error.message}`,
                 { nodes: varDefNode },
               ),
             );
@@ -241,7 +241,7 @@ function coerceVariableValues(
         (error, path) => {
           onError(
             new GraphQLError(
-              `Variable "$${varName}" has invalid value${printPathArray(path)}: ${
+              `Variable $${varName} has invalid value${printPathArray(path)}: ${
                 error.message
               }`,
               { nodes: varDefNode, originalError: error },
@@ -473,7 +473,7 @@ function coerceArgument(
       // continue with an invalid argument value.
       throw new GraphQLError(
         // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
-        `${printArgumentOrFragmentVariable(argDef, node)} of required type "${argType}" was not provided.`,
+        `${printArgumentOrFragmentVariable(argDef, node)} of required type ${argType} was not provided.`,
         { nodes: node },
       );
     }
@@ -547,8 +547,8 @@ function printArgumentOrFragmentVariable(
   node: FieldNode | DirectiveNode | FragmentSpreadNode,
 ): string {
   return isArgument(argDef)
-    ? `Argument "${argDef}"`
-    : `Variable "$${argDef.name}" defined by fragment "${node.name.value}"`;
+    ? `Argument ${argDef}`
+    : `Variable $${argDef.name} defined by fragment ${node.name.value}`;
 }
 
 /**

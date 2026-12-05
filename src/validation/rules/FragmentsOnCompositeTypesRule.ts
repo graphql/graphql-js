@@ -61,7 +61,7 @@ export function FragmentsOnCompositeTypesRule(
           const typeStr = print(typeCondition);
           context.reportError(
             new GraphQLError(
-              `Fragment cannot condition on non composite type "${typeStr}".`,
+              `Fragment cannot condition on non composite type ${typeStr}.`,
               { nodes: typeCondition },
             ),
           );
@@ -74,7 +74,7 @@ export function FragmentsOnCompositeTypesRule(
         const typeStr = print(node.typeCondition);
         context.reportError(
           new GraphQLError(
-            `Fragment "${node.name.value}" cannot condition on non composite type "${typeStr}".`,
+            `Fragment ${node.name.value} cannot condition on non composite type ${typeStr}.`,
             { nodes: node.typeCondition },
           ),
         );

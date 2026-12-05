@@ -73,7 +73,7 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
               );
           context.reportError(
             new GraphQLError(
-              `Unknown argument "${argName}" on fragment "${fragmentSignature.definition.name.value}".` +
+              `Unknown argument ${argName} on fragment ${fragmentSignature.definition.name.value}.` +
                 didYouMean(suggestions),
               { nodes: argNode },
             ),
@@ -95,7 +95,7 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
             );
         context.reportError(
           new GraphQLError(
-            `Unknown argument "${argName}" on field "${fieldDef}".` +
+            `Unknown argument ${argName} on field ${fieldDef}.` +
               didYouMean(suggestions),
             { nodes: argNode },
           ),
@@ -148,7 +148,7 @@ export function KnownArgumentNamesOnDirectivesRule(
               : suggestionList(argName, [...knownArgs]);
             context.reportError(
               new GraphQLError(
-                `Unknown argument "${argName}" on directive "@${directiveName}".` +
+                `Unknown argument ${argName} on directive @${directiveName}.` +
                   (context.hideSuggestions ? '' : didYouMean(suggestions)),
                 { nodes: argNode },
               ),

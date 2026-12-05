@@ -83,7 +83,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
           {
             locations: [{ column: 16, line: 2 }],
             message:
-              'Variable "$input" has invalid default value: Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Variable $input has invalid default value: Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           },
         ],
       });
@@ -148,7 +148,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
         errors: [
           {
             message:
-              'Variable "$input" has invalid value at .a: Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Variable $input has invalid value at .a: Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -173,7 +173,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
           {
             locations: [{ column: 16, line: 2 }],
             message:
-              'Variable "$input" has invalid value: Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Variable $input has invalid value: Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           },
         ],
       });
@@ -197,7 +197,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
           {
             locations: [{ column: 16, line: 2 }],
             message:
-              'Variable "$input" has invalid value: Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Variable $input has invalid value: Within OneOf input object type TestInputObject, exactly one field must be specified, and the value for that field must be non-null.',
           },
         ],
       });
@@ -223,7 +223,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
             // A nullable variable in a oneOf field position would be caught at validation-time
             // hence the vague error message here.
             message:
-              'Argument "Query.test(input:)" has invalid value: Expected variable "$a" provided to field "a" for OneOf input object type "TestInputObject" not to be null.',
+              'Argument Query.test(input:) has invalid value: Expected variable $a provided to field a for OneOf input object type TestInputObject not to be null.',
             locations: [{ line: 3, column: 23 }],
             path: ['test'],
           },
@@ -251,7 +251,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
             // A nullable variable in a oneOf field position would be caught at validation-time
             // hence the vague error message here.
             message:
-              'Argument "Query.test(input:)" has invalid value: Expected variable "$a" provided to field "a" for OneOf input object type "TestInputObject" to provide a runtime value.',
+              'Argument Query.test(input:) has invalid value: Expected variable $a provided to field a for OneOf input object type TestInputObject to provide a runtime value.',
             locations: [{ line: 3, column: 23 }],
             path: ['test'],
           },
@@ -277,7 +277,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
         errors: [
           {
             message:
-              'Argument "Query.test(input:)" has invalid value: Expected variable "$b" provided to field "b" for OneOf input object type "TestInputObject" to provide a runtime value.',
+              'Argument Query.test(input:) has invalid value: Expected variable $b provided to field b for OneOf input object type TestInputObject to provide a runtime value.',
             locations: [{ line: 3, column: 23 }],
             path: ['test'],
           },
@@ -308,7 +308,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
             // A nullable variable in a oneOf field position would be caught at validation-time
             // hence the vague error message here.
             message:
-              'Argument "Query.test(input:)" has invalid value: Expected variable "$a" provided to field "a" for OneOf input object type "TestInputObject" not to be null.',
+              'Argument Query.test(input:) has invalid value: Expected variable $a provided to field a for OneOf input object type TestInputObject not to be null.',
             locations: [{ line: 6, column: 23 }],
             path: ['test'],
           },
@@ -339,7 +339,7 @@ describe('Execute: Handles OneOf Input Objects', () => {
             // A nullable variable in a oneOf field position would be caught at validation-time
             // hence the vague error message here.
             message:
-              'Argument "Query.test(input:)" has invalid value: Expected variable "$a" provided to field "a" for OneOf input object type "TestInputObject" to provide a runtime value.',
+              'Argument Query.test(input:) has invalid value: Expected variable $a provided to field a for OneOf input object type TestInputObject to provide a runtime value.',
             locations: [{ line: 6, column: 23 }],
             path: ['test'],
           },

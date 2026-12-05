@@ -791,7 +791,11 @@ export function validateExecutionArgs(
 
   if (!operation) {
     if (operationName != null) {
-      return [new GraphQLError(`Unknown operation named "${operationName}".`)];
+      return [
+        new GraphQLError(
+          `Unknown operation named ${operationName === '' ? '""' : operationName}.`,
+        ),
+      ];
     }
     return [new GraphQLError('Must provide an operation.')];
   }
@@ -1111,7 +1115,7 @@ function executeSubscription(
   const fieldNodes = fieldDetailsList.map((fieldDetails) => fieldDetails.node);
   if (!fieldDef) {
     throw new GraphQLError(
-      `The subscription field "${fieldName}" is not defined.`,
+      `The subscription field ${fieldName} is not defined.`,
       { nodes: fieldNodes },
     );
   }

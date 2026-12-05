@@ -91,11 +91,11 @@ describe('Validate: No unused fragments', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Fragment "Unused1" is never used.',
+        message: 'Fragment Unused1 is never used.',
         locations: [{ line: 22, column: 7 }],
       },
       {
-        message: 'Fragment "Unused2" is never used.',
+        message: 'Fragment Unused2 is never used.',
         locations: [{ line: 25, column: 7 }],
       },
     ]);
@@ -133,11 +133,11 @@ describe('Validate: No unused fragments', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Fragment "Unused1" is never used.',
+        message: 'Fragment Unused1 is never used.',
         locations: [{ line: 22, column: 7 }],
       },
       {
-        message: 'Fragment "Unused2" is never used.',
+        message: 'Fragment Unused2 is never used.',
         locations: [{ line: 26, column: 7 }],
       },
     ]);
@@ -155,7 +155,7 @@ describe('Validate: No unused fragments', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Fragment "foo" is never used.',
+        message: 'Fragment foo is never used.',
         locations: [{ line: 7, column: 7 }],
       },
     ]);

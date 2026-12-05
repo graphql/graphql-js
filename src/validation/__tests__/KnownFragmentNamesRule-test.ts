@@ -55,15 +55,15 @@ describe('Validate: Known fragment names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown fragment "UnknownFragment1".',
+        message: 'Unknown fragment UnknownFragment1.',
         locations: [{ line: 4, column: 14 }],
       },
       {
-        message: 'Unknown fragment "UnknownFragment2".',
+        message: 'Unknown fragment UnknownFragment2.',
         locations: [{ line: 6, column: 16 }],
       },
       {
-        message: 'Unknown fragment "UnknownFragment3".',
+        message: 'Unknown fragment UnknownFragment3.',
         locations: [{ line: 12, column: 12 }],
       },
     ]);

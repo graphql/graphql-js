@@ -87,7 +87,7 @@ import { replaceVariables } from './replaceVariables.ts';
  *   true,
  * );
  *
- * errors; // => ['Expected value of type "ReviewInput" not to include unknown field "rating", found: { rating: "extra field" }.']
+ * errors; // => ['Expected value of type ReviewInput not to include unknown field rating, found: { rating: "extra field" }.']
  * ```
  */
 export function validateInputValue(
@@ -116,7 +116,7 @@ function validateInputValueImpl(
     if (inputValue === undefined) {
       reportInvalidValue(
         onError,
-        `Expected a value of non-null type "${type}" to be provided.`,
+        `Expected a value of non-null type ${type} to be provided.`,
         path,
       );
       return;
@@ -124,7 +124,7 @@ function validateInputValueImpl(
     if (inputValue === null) {
       reportInvalidValue(
         onError,
-        `Expected value of non-null type "${type}" not to be null.`,
+        `Expected value of non-null type ${type} not to be null.`,
         path,
       );
       return;
@@ -168,7 +168,7 @@ function validateInputValueImpl(
     if (!isObjectLike(inputValue) || Array.isArray(inputValue)) {
       reportInvalidValue(
         onError,
-        `Expected value of type "${type}" to be an object, found: ${inspect(
+        `Expected value of type ${type} to be an object, found: ${inspect(
           inputValue,
         )}.`,
         path,
@@ -184,9 +184,9 @@ function validateInputValueImpl(
         if (isRequiredInputField(field)) {
           reportInvalidValue(
             onError,
-            `Expected value of type "${type}" to include required field "${
+            `Expected value of type ${type} to include required field ${
               field.name
-            }", found: ${inspect(inputValue)}.`,
+            }, found: ${inspect(inputValue)}.`,
             path,
           );
         }
@@ -213,7 +213,7 @@ function validateInputValueImpl(
           : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
         reportInvalidValue(
           onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${
+          `Expected value of type ${type} not to include unknown field ${fieldName}${
             suggestion ? `.${suggestion} Found` : ', found'
           }: ${inspect(inputValue)}.`,
           path,
@@ -261,7 +261,7 @@ function validateInputValueImpl(
     if (result === undefined) {
       reportInvalidValue(
         onError,
-        `Expected value of type "${type}"${
+        `Expected value of type ${type}${
           caughtError != null
             ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
             : ', found'
@@ -411,14 +411,14 @@ function validateInputLiteralImpl(
       if (value === undefined) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to type "${type}" to provide a runtime value.`,
+          `Expected variable $${valueNode.name.value} provided to type ${type} to provide a runtime value.`,
           valueNode,
           path,
         );
       } else if (value === null) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to non-null type "${type}" not to be null.`,
+          `Expected variable $${valueNode.name.value} provided to non-null type ${type} not to be null.`,
           valueNode,
           path,
         );
@@ -433,7 +433,7 @@ function validateInputLiteralImpl(
     if (valueNode.kind === Kind.NULL) {
       reportInvalidLiteral(
         context.onError,
-        `Expected value of non-null type "${type}" not to be null.`,
+        `Expected value of non-null type ${type} not to be null.`,
         valueNode,
         path,
       );
@@ -478,7 +478,7 @@ function validateInputLiteralImpl(
     if (valueNode.kind !== Kind.OBJECT) {
       reportInvalidLiteral(
         context.onError,
-        `Expected value of type "${type}" to be an object, found: ${print(
+        `Expected value of type ${type} to be an object, found: ${print(
           valueNode,
         )}.`,
         valueNode,
@@ -496,9 +496,9 @@ function validateInputLiteralImpl(
         if (isRequiredInputField(field)) {
           reportInvalidLiteral(
             context.onError,
-            `Expected value of type "${type}" to include required field "${
+            `Expected value of type ${type} to include required field ${
               field.name
-            }", found: ${print(valueNode)}.`,
+            }, found: ${print(valueNode)}.`,
             valueNode,
             path,
           );
@@ -516,14 +516,14 @@ function validateInputLiteralImpl(
             if (value === undefined) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf input object type "${type}" to provide a runtime value.`,
+                `Expected variable $${variableName} provided to field ${field.name} for OneOf input object type ${type} to provide a runtime value.`,
                 valueNode,
                 path,
               );
             } else if (value === null) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf input object type "${type}" not to be null.`,
+                `Expected variable $${variableName} provided to field ${field.name} for OneOf input object type ${type} not to be null.`,
                 valueNode,
                 path,
               );
@@ -554,7 +554,7 @@ function validateInputLiteralImpl(
           : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
         reportInvalidLiteral(
           context.onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${
+          `Expected value of type ${type} not to include unknown field ${fieldName}${
             suggestion ? `.${suggestion} Found` : ', found'
           }: ${print(valueNode)}.`,
           fieldNode,
@@ -615,7 +615,7 @@ function validateInputLiteralImpl(
     if (result === undefined) {
       reportInvalidLiteral(
         context.onError,
-        `Expected value of type "${type}"${
+        `Expected value of type ${type}${
           caughtError != null
             ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
             : ', found'
@@ -667,5 +667,5 @@ function getCaughtErrorMessage(caughtError: unknown): string {
 }
 
 function getOneOfInputObjectErrorMessage(type: GraphQLInputType): string {
-  return `Within OneOf input object type "${type}", exactly one field must be specified, and the value for that field must be non-null.`;
+  return `Within OneOf input object type ${type}, exactly one field must be specified, and the value for that field must be non-null.`;
 }

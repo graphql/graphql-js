@@ -150,7 +150,7 @@ export function OverlappingFieldsCanBeMergedRule(
       for (const { responseName, reason, fields1, fields2 } of conflicts) {
         validationContext.reportError(
           new GraphQLError(
-            `Fields "${maybeAbbreviate(responseName)}" conflict because ${reason}. Use different aliases on the fields to fetch both if this was intentional.`,
+            `Fields ${maybeAbbreviate(responseName)} conflict because ${reason}. Use different aliases on the fields to fetch both if this was intentional.`,
             { nodes: fields1.concat(fields2) },
           ),
         );
@@ -527,7 +527,7 @@ function collectConflictsBetweenFragments(
     comparedFragmentPairs.add(fragment1, fragment2, false);
     validationContext.reportError(
       new GraphQLError(
-        `Spreads "${maybeAbbreviate(fragmentSpread1.node.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, fragmentSpread1.node)} and ${getFragmentSpreadDescription(ruleContext, fragmentSpread2.node)} have different fragment arguments.`,
+        `Spreads ${maybeAbbreviate(fragmentSpread1.node.name.value)} conflict because ${getFragmentSpreadDescription(ruleContext, fragmentSpread1.node)} and ${getFragmentSpreadDescription(ruleContext, fragmentSpread2.node)} have different fragment arguments.`,
         { nodes: [fragmentSpread1.node, fragmentSpread2.node] },
       ),
     );
@@ -902,7 +902,7 @@ function findConflict(
     if (!sameName) {
       return {
         responseName,
-        reason: `"${maybeAbbreviate(name1)}" and "${maybeAbbreviate(name2)}" are different fields`,
+        reason: `${maybeAbbreviate(name1)} and ${maybeAbbreviate(name2)} are different fields`,
         fields1: [node1],
         fields2: [node2],
       };
@@ -951,7 +951,7 @@ function findConflict(
     const type2String = (fieldInfo2.typeString ??= inspect(type2));
     return {
       responseName,
-      reason: `they return conflicting types "${type1String}" and "${type2String}"`,
+      reason: `they return conflicting types ${type1String} and ${type2String}`,
       fields1: [node1],
       fields2: [node2],
     };
@@ -1459,7 +1459,7 @@ function subfieldConflicts(
     for (const { responseName: name, reason } of conflicts) {
       message +=
         (message === '' ? '' : ' and ') +
-        `subfields "${maybeAbbreviate(name)}" conflict because ${reason}`;
+        `subfields ${maybeAbbreviate(name)} conflict because ${reason}`;
       if (message.length > MAX_CONFLICT_DETAIL_LENGTH) {
         break;
       }

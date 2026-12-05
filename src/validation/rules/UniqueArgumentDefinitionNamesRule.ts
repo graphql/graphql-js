@@ -83,7 +83,7 @@ export function UniqueArgumentDefinitionNamesRule(
       if (argNodes.length > 1) {
         context.reportError(
           new GraphQLError(
-            `Argument "${parentName}(${argName}:)" can only be defined once.`,
+            `Argument ${parentName}(${argName}:) can only be defined once.`,
             { nodes: argNodes.map((node) => node.name) },
           ),
         );

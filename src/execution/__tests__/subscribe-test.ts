@@ -524,7 +524,7 @@ describe('Subscription Initialization Phase', () => {
     expectJSON(result).toDeepEqual({
       errors: [
         {
-          message: 'The subscription field "unknownField" is not defined.',
+          message: 'The subscription field unknownField is not defined.',
           locations: [{ line: 1, column: 16 }],
         },
       ],
@@ -633,7 +633,7 @@ describe('Subscription Initialization Phase', () => {
       errors: [
         {
           message:
-            'Variable "$arg" has invalid value: Int cannot represent non-integer value: "meow"',
+            'Variable $arg has invalid value: Int cannot represent non-integer value: "meow"',
           locations: [{ line: 2, column: 21 }],
         },
       ],

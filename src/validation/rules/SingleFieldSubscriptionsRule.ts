@@ -135,7 +135,7 @@ export function SingleFieldSubscriptionsRule(
             context.reportError(
               new GraphQLError(
                 operationName != null
-                  ? `Subscription "${operationName}" must not use \`@skip\` or \`@include\` directives in the top level selection.`
+                  ? `Subscription ${operationName} must not use \`@skip\` or \`@include\` directives in the top level selection.`
                   : 'Anonymous Subscription must not use `@skip` or `@include` directives in the top level selection.',
                 { nodes: forbiddenDirectiveInstances },
               ),
@@ -146,7 +146,7 @@ export function SingleFieldSubscriptionsRule(
             context.reportError(
               new GraphQLError(
                 operationName != null
-                  ? `Subscription "${operationName}" must select one top level field.`
+                  ? `Subscription ${operationName} must select one top level field.`
                   : 'Anonymous Subscription must select one top level field.',
                 { nodes: node.selectionSet },
               ),
@@ -160,7 +160,7 @@ export function SingleFieldSubscriptionsRule(
             context.reportError(
               new GraphQLError(
                 operationName != null
-                  ? `Subscription "${operationName}" must select only one top level field.`
+                  ? `Subscription ${operationName} must select only one top level field.`
                   : 'Anonymous Subscription must select only one top level field.',
                 { nodes: extraFieldSelections },
               ),
@@ -172,7 +172,7 @@ export function SingleFieldSubscriptionsRule(
               context.reportError(
                 new GraphQLError(
                   operationName != null
-                    ? `Subscription "${operationName}" must not select an introspection top level field.`
+                    ? `Subscription ${operationName} must not select an introspection top level field.`
                     : 'Anonymous Subscription must not select an introspection top level field.',
                   { nodes: toNodes(fieldDetailsList) },
                 ),

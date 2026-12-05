@@ -197,7 +197,7 @@ function validateRootTypes(context: SchemaValidationContext): void {
     if (operationTypes.length > 1) {
       const operationList = andList(operationTypes);
       context.reportError(
-        `All root types must be different, "${rootType}" type is used as ${operationList} root types.`,
+        `All root types must be different, ${rootType} type is used as ${operationList} root types.`,
         operationTypes.map((operationType) =>
           getOperationTypeNode(schema, operationType),
         ),
@@ -623,8 +623,8 @@ function validateTypeImplementsInterface(
         );
         if (!ifaceArg) {
           context.reportError(
-            `Argument "${typeArg}" must not be required type "${typeArg.type}" ` +
-              `if not provided by the Interface field "${ifaceField}".`,
+            `Argument ${typeArg} must not be required type ${typeArg.type} ` +
+              `if not provided by the interface field ${ifaceField}.`,
             [typeArg.astNode, ifaceField.astNode],
           );
         }

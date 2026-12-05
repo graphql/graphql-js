@@ -75,7 +75,7 @@ export function PossibleFragmentSpreadsRule(
         const fragTypeStr = inspect(fragType);
         context.reportError(
           new GraphQLError(
-            `Fragment cannot be spread here as objects of type "${parentTypeStr}" can never be of type "${fragTypeStr}".`,
+            `Fragment cannot be spread here as objects of type ${parentTypeStr} can never be of type ${fragTypeStr}.`,
             { nodes: node },
           ),
         );
@@ -94,7 +94,7 @@ export function PossibleFragmentSpreadsRule(
         const fragTypeStr = inspect(fragType);
         context.reportError(
           new GraphQLError(
-            `Fragment "${fragName}" cannot be spread here as objects of type "${parentTypeStr}" can never be of type "${fragTypeStr}".`,
+            `Fragment ${fragName} cannot be spread here as objects of type ${parentTypeStr} can never be of type ${fragTypeStr}.`,
             { nodes: node },
           ),
         );

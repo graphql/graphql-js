@@ -55,7 +55,7 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
         if (!argumentNameUsed.has(argName)) {
           context.reportError(
             new GraphQLError(
-              `Variable "$${argName}" is never used in fragment "${fragment.name.value}".`,
+              `Variable $${argName} is never used in fragment ${fragment.name.value}.`,
               { nodes: varDef },
             ),
           );
@@ -79,8 +79,8 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
           context.reportError(
             new GraphQLError(
               operation.name
-                ? `Variable "$${variableName}" is never used in operation "${operation.name.value}".`
-                : `Variable "$${variableName}" is never used.`,
+                ? `Variable $${variableName} is never used in operation ${operation.name.value}.`
+                : `Variable $${variableName} is never used.`,
               { nodes: variableDef },
             ),
           );

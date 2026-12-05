@@ -99,7 +99,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root mutation type "MutationRoot".',
+          'Defer directive cannot be used on root mutation type MutationRoot.',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -139,7 +139,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root mutation type "MutationRoot".',
+          'Defer directive cannot be used on root mutation type MutationRoot.',
         locations: [{ line: 3, column: 13 }],
       },
     ]);
@@ -159,7 +159,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root mutation type "MutationRoot".',
+          'Defer directive cannot be used on root mutation type MutationRoot.',
         locations: [{ line: 6, column: 13 }],
       },
     ]);
@@ -191,7 +191,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root subscription type "SubscriptionRoot".',
+          'Defer directive cannot be used on root subscription type SubscriptionRoot.',
         locations: [{ line: 6, column: 13 }],
       },
     ]);
@@ -209,7 +209,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root subscription type "SubscriptionRoot".',
+          'Defer directive cannot be used on root subscription type SubscriptionRoot.',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -226,7 +226,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Defer directive cannot be used on root subscription type "SubscriptionRoot".',
+          'Defer directive cannot be used on root subscription type SubscriptionRoot.',
         locations: [{ line: 3, column: 13 }],
       },
     ]);
@@ -275,7 +275,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Stream directive cannot be used on root mutation type "MutationRoot".',
+          'Stream directive cannot be used on root mutation type MutationRoot.',
         locations: [{ line: 3, column: 27 }],
       },
     ]);
@@ -293,7 +293,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Stream directive cannot be used on root mutation type "MutationRoot".',
+          'Stream directive cannot be used on root mutation type MutationRoot.',
         locations: [{ line: 6, column: 27 }],
       },
     ]);
@@ -308,7 +308,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Stream directive cannot be used on root subscription type "SubscriptionRoot".',
+          'Stream directive cannot be used on root subscription type SubscriptionRoot.',
         locations: [{ line: 3, column: 31 }],
       },
     ]);
@@ -326,7 +326,7 @@ describe('Validate: Defer/Stream directive on root field', () => {
     `).toDeepEqual([
       {
         message:
-          'Stream directive cannot be used on root subscription type "SubscriptionRoot".',
+          'Stream directive cannot be used on root subscription type SubscriptionRoot.',
         locations: [{ line: 6, column: 31 }],
       },
     ]);

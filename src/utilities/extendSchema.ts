@@ -408,7 +408,7 @@ export function extendSchemaImpl(
     function namedTypeFromAST(node: NamedTypeNode): GraphQLNamedType {
       const name = node.name.value;
       const type = getNamedType(name);
-      invariant(type !== undefined, `Unknown type: "${name}".`);
+      invariant(type !== undefined, `Unknown type: ${name}.`);
       return type;
     }
 

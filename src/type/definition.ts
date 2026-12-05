@@ -4324,7 +4324,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     const enumValue = this._valueLookup.get(outputValue);
     if (enumValue === undefined) {
       throw new GraphQLError(
-        `Enum "${this.name}" cannot represent value: ${inspect(outputValue)}`,
+        `Enum ${this.name} cannot represent value: ${inspect(outputValue)}`,
       );
     }
     return enumValue.name;
@@ -4391,7 +4391,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     if (typeof inputValue !== 'string') {
       const valueStr = inspect(inputValue);
       throw new GraphQLError(
-        `Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
+        `Enum ${this.name} cannot represent non-string value: ${valueStr}.` +
           (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
       );
     }
@@ -4399,7 +4399,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     const enumValue = this.getValue(inputValue);
     if (enumValue == null) {
       throw new GraphQLError(
-        `Value "${inputValue}" does not exist in "${this.name}" enum.` +
+        `Value "${inputValue}" does not exist in ${this.name} enum.` +
           (hideSuggestions ? '' : didYouMeanEnumValue(this, inputValue)),
       );
     }
@@ -4474,7 +4474,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     if (valueNode.kind !== Kind.ENUM) {
       const valueStr = print(valueNode);
       throw new GraphQLError(
-        `Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
+        `Enum ${this.name} cannot represent non-enum value: ${valueStr}.` +
           (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
         { nodes: valueNode },
       );
@@ -4484,7 +4484,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     if (enumValue == null) {
       const valueStr = print(valueNode);
       throw new GraphQLError(
-        `Value "${valueStr}" does not exist in "${this.name}" enum.` +
+        `Value "${valueStr}" does not exist in ${this.name} enum.` +
           (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
         { nodes: valueNode },
       );

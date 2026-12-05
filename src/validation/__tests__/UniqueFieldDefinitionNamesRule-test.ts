@@ -85,21 +85,21 @@ describe('Validate: Unique field definition names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Field "SomeObject.foo" can only be defined once.',
+        message: 'Field SomeObject.foo can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 5, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInterface.foo" can only be defined once.',
+        message: 'Field SomeInterface.foo can only be defined once.',
         locations: [
           { line: 9, column: 9 },
           { line: 11, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInputObject.foo" can only be defined once.',
+        message: 'Field SomeInputObject.foo can only be defined once.',
         locations: [
           { line: 15, column: 9 },
           { line: 17, column: 9 },
@@ -166,21 +166,21 @@ describe('Validate: Unique field definition names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Field "SomeObject.foo" can only be defined once.',
+        message: 'Field SomeObject.foo can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 6, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInterface.foo" can only be defined once.',
+        message: 'Field SomeInterface.foo can only be defined once.',
         locations: [
           { line: 10, column: 9 },
           { line: 13, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInputObject.foo" can only be defined once.',
+        message: 'Field SomeInputObject.foo can only be defined once.',
         locations: [
           { line: 17, column: 9 },
           { line: 20, column: 9 },
@@ -213,21 +213,21 @@ describe('Validate: Unique field definition names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Field "SomeObject.foo" can only be defined once.',
+        message: 'Field SomeObject.foo can only be defined once.',
         locations: [
           { line: 4, column: 9 },
           { line: 6, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInterface.foo" can only be defined once.',
+        message: 'Field SomeInterface.foo can only be defined once.',
         locations: [
           { line: 11, column: 9 },
           { line: 13, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInputObject.foo" can only be defined once.',
+        message: 'Field SomeInputObject.foo can only be defined once.',
         locations: [
           { line: 18, column: 9 },
           { line: 20, column: 9 },
@@ -263,21 +263,21 @@ describe('Validate: Unique field definition names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Field "SomeObject.foo" can only be defined once.',
+        message: 'Field SomeObject.foo can only be defined once.',
         locations: [
           { line: 4, column: 9 },
           { line: 7, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInterface.foo" can only be defined once.',
+        message: 'Field SomeInterface.foo can only be defined once.',
         locations: [
           { line: 12, column: 9 },
           { line: 15, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInputObject.foo" can only be defined once.',
+        message: 'Field SomeInputObject.foo can only be defined once.',
         locations: [
           { line: 20, column: 9 },
           { line: 23, column: 9 },
@@ -348,32 +348,32 @@ describe('Validate: Unique field definition names', () => {
     expectSDLErrors(sdl, schema).toDeepEqual([
       {
         message:
-          'Field "SomeObject.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeObject.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 3, column: 9 }],
       },
       {
         message:
-          'Field "SomeInterface.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeInterface.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 6, column: 9 }],
       },
       {
         message:
-          'Field "SomeInputObject.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeInputObject.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 9, column: 9 }],
       },
       {
         message:
-          'Field "SomeObject.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeObject.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 13, column: 9 }],
       },
       {
         message:
-          'Field "SomeInterface.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeInterface.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 16, column: 9 }],
       },
       {
         message:
-          'Field "SomeInputObject.foo" already exists in the schema. It cannot also be defined in this type extension.',
+          'Field SomeInputObject.foo already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 19, column: 9 }],
       },
     ]);
@@ -410,21 +410,21 @@ describe('Validate: Unique field definition names', () => {
 
     expectSDLErrors(sdl, schema).toDeepEqual([
       {
-        message: 'Field "SomeObject.foo" can only be defined once.',
+        message: 'Field SomeObject.foo can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 6, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInterface.foo" can only be defined once.',
+        message: 'Field SomeInterface.foo can only be defined once.',
         locations: [
           { line: 10, column: 9 },
           { line: 13, column: 9 },
         ],
       },
       {
-        message: 'Field "SomeInputObject.foo" can only be defined once.',
+        message: 'Field SomeInputObject.foo can only be defined once.',
         locations: [
           { line: 17, column: 9 },
           { line: 20, column: 9 },

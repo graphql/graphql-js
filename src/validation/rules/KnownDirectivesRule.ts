@@ -81,7 +81,7 @@ export function KnownDirectivesRule(
 
       if (locations == null) {
         context.reportError(
-          new GraphQLError(`Unknown directive "@${name}".`, { nodes: node }),
+          new GraphQLError(`Unknown directive @${name}.`, { nodes: node }),
         );
         return;
       }
@@ -90,7 +90,7 @@ export function KnownDirectivesRule(
       if (candidateLocation != null && !locations.has(candidateLocation)) {
         context.reportError(
           new GraphQLError(
-            `Directive "@${name}" may not be used on ${candidateLocation}.`,
+            `Directive @${name} may not be used on ${candidateLocation}.`,
             { nodes: node },
           ),
         );

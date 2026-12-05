@@ -492,7 +492,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Enum "DogCommand" cannot represent non-enum value: 2.',
+          message: 'Enum DogCommand cannot represent non-enum value: 2.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -507,7 +507,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Enum "DogCommand" cannot represent non-enum value: 1.0.',
+          message: 'Enum DogCommand cannot represent non-enum value: 1.0.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -523,7 +523,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Enum "DogCommand" cannot represent non-enum value: "SIT". Did you mean the enum value "SIT"?',
+            'Enum DogCommand cannot represent non-enum value: "SIT". Did you mean the enum value SIT?',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -541,7 +541,7 @@ describe('Validate: Values of correct type', () => {
         true,
       ).toDeepEqual([
         {
-          message: 'Enum "DogCommand" cannot represent non-enum value: "SIT".',
+          message: 'Enum DogCommand cannot represent non-enum value: "SIT".',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -556,7 +556,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Enum "DogCommand" cannot represent non-enum value: true.',
+          message: 'Enum DogCommand cannot represent non-enum value: true.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -571,7 +571,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Value "JUGGLE" does not exist in "DogCommand" enum.',
+          message: 'Value "JUGGLE" does not exist in DogCommand enum.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -587,7 +587,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Value "sit" does not exist in "DogCommand" enum. Did you mean the enum value "SIT"?',
+            'Value "sit" does not exist in DogCommand enum. Did you mean the enum value SIT?',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -605,7 +605,7 @@ describe('Validate: Values of correct type', () => {
         true,
       ).toDeepEqual([
         {
-          message: 'Value "sit" does not exist in "DogCommand" enum.',
+          message: 'Value "sit" does not exist in DogCommand enum.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -832,7 +832,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Expected value of non-null type "Int!" not to be null.',
+          message: 'Expected value of non-null type Int! not to be null.',
           locations: [{ line: 4, column: 32 }],
         },
       ]);
@@ -946,7 +946,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Expected value of type "ComplexInput" to include required field "requiredField", found: { intField: 4 }.',
+            'Expected value of type ComplexInput to include required field requiredField, found: { intField: 4 }.',
           locations: [{ line: 4, column: 41 }],
         },
       ]);
@@ -982,7 +982,7 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Expected value of non-null type "Boolean!" not to be null.',
+          message: 'Expected value of non-null type Boolean! not to be null.',
           locations: [{ line: 6, column: 29 }],
         },
       ]);
@@ -1001,7 +1001,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Expected value of type "ComplexInput" not to include unknown field "invalidField". Did you mean "intField"? Found: { requiredField: true, invalidField: "value" }.',
+            'Expected value of type ComplexInput not to include unknown field invalidField. Did you mean intField? Found: { requiredField: true, invalidField: "value" }.',
           locations: [{ line: 6, column: 15 }],
         },
       ]);
@@ -1023,7 +1023,7 @@ describe('Validate: Values of correct type', () => {
       ).toDeepEqual([
         {
           message:
-            'Expected value of type "ComplexInput" not to include unknown field "invalidField", found: { requiredField: true, invalidField: "value" }.',
+            'Expected value of type ComplexInput not to include unknown field invalidField, found: { requiredField: true, invalidField: "value" }.',
           locations: [{ line: 6, column: 15 }],
         },
       ]);
@@ -1055,7 +1055,7 @@ describe('Validate: Values of correct type', () => {
       expectJSON(errors).toDeepEqual([
         {
           message:
-            'Expected value of type "Invalid", but encountered error "Invalid scalar is always invalid."; found: 123.',
+            'Expected value of type Invalid, but encountered error "Invalid scalar is always invalid."; found: 123.',
           locations: [{ line: 1, column: 19 }],
         },
       ]);
@@ -1088,7 +1088,7 @@ describe('Validate: Values of correct type', () => {
 
       expectErrorsWithSchema(schema, '{ invalidArg(arg: 123) }').toDeepEqual([
         {
-          message: 'Expected value of type "CustomScalar", found: 123.',
+          message: 'Expected value of type CustomScalar, found: 123.',
           locations: [{ line: 1, column: 19 }],
         },
       ]);
@@ -1148,7 +1148,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Within OneOf input object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type OneOfInput, exactly one field must be specified, and the value for that field must be non-null.',
           locations: [{ line: 4, column: 37 }],
         },
       ]);
@@ -1164,7 +1164,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Within OneOf input object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type OneOfInput, exactly one field must be specified, and the value for that field must be non-null.',
           locations: [{ line: 4, column: 37 }],
         },
       ]);
@@ -1183,7 +1183,7 @@ describe('Validate: Values of correct type', () => {
         `).toDeepEqual([
         {
           message:
-            'Expected value of type "OneOfInput" not to include unknown field "invalidField". Did you mean "intField"? Found: { stringField: "abc", invalidField: 123 }.',
+            'Expected value of type OneOfInput not to include unknown field invalidField. Did you mean intField? Found: { stringField: "abc", invalidField: 123 }.',
           locations: [{ line: 6, column: 17 }],
         },
       ]);
@@ -1261,15 +1261,15 @@ describe('Validate: Values of correct type', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Expected value of non-null type "Int!" not to be null.',
+          message: 'Expected value of non-null type Int! not to be null.',
           locations: [{ line: 3, column: 22 }],
         },
         {
-          message: 'Expected value of non-null type "String!" not to be null.',
+          message: 'Expected value of non-null type String! not to be null.',
           locations: [{ line: 4, column: 25 }],
         },
         {
-          message: 'Expected value of non-null type "Boolean!" not to be null.',
+          message: 'Expected value of non-null type Boolean! not to be null.',
           locations: [{ line: 5, column: 47 }],
         },
       ]);
@@ -1295,7 +1295,7 @@ describe('Validate: Values of correct type', () => {
         },
         {
           message:
-            'Expected value of type "ComplexInput" to be an object, found: "NotVeryComplex".',
+            'Expected value of type ComplexInput to be an object, found: "NotVeryComplex".',
           locations: [{ line: 5, column: 30 }],
         },
       ]);
@@ -1328,7 +1328,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Expected value of type "ComplexInput" to include required field "requiredField", found: { intField: 3 }.',
+            'Expected value of type ComplexInput to include required field requiredField, found: { intField: 3 }.',
           locations: [{ line: 2, column: 55 }],
         },
       ]);

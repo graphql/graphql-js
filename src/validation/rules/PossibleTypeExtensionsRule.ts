@@ -89,7 +89,7 @@ export function PossibleTypeExtensionsRule(
       if (expectedKind !== node.kind) {
         const kindStr = extensionKindToTypeName(node.kind);
         context.reportError(
-          new GraphQLError(`Cannot extend non-${kindStr} type "${typeName}".`, {
+          new GraphQLError(`Cannot extend non-${kindStr} type ${typeName}.`, {
             nodes: defNode ? [defNode, node] : node,
           }),
         );
@@ -102,7 +102,7 @@ export function PossibleTypeExtensionsRule(
 
       context.reportError(
         new GraphQLError(
-          `Cannot extend type "${typeName}" because it is not defined.` +
+          `Cannot extend type ${typeName} because it is not defined.` +
             didYouMean(suggestionList(typeName, allTypeNames)),
           { nodes: node.name },
         ),

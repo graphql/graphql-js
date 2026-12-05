@@ -54,7 +54,7 @@ describe('Validate: Unique directive names', () => {
       directive @foo on SCHEMA
     `).toDeepEqual([
       {
-        message: 'There can be only one directive named "@foo".',
+        message: 'There can be only one directive named @foo.',
         locations: [
           { line: 2, column: 18 },
           { line: 4, column: 18 },
@@ -75,7 +75,7 @@ describe('Validate: Unique directive names', () => {
     expectSDLErrors('directive @skip on SCHEMA', schema).toDeepEqual([
       {
         message:
-          'Directive "@skip" already exists in the schema. It cannot be redefined.',
+          'Directive @skip already exists in the schema. It cannot be redefined.',
         locations: [{ line: 1, column: 12 }],
       },
     ]);
@@ -93,7 +93,7 @@ describe('Validate: Unique directive names', () => {
     expectSDLErrors('directive @foo on SCHEMA', schema).toDeepEqual([
       {
         message:
-          'Directive "@foo" already exists in the schema. It cannot be redefined.',
+          'Directive @foo already exists in the schema. It cannot be redefined.',
         locations: [{ line: 1, column: 12 }],
       },
     ]);

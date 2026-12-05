@@ -188,7 +188,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Enum "Color" cannot represent non-enum value: "GREEN". Did you mean the enum value "GREEN"?',
+            'Enum Color cannot represent non-enum value: "GREEN". Did you mean the enum value GREEN?',
           locations: [{ line: 1, column: 23 }],
         },
       ],
@@ -202,7 +202,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Value "GREENISH" does not exist in "Color" enum. Did you mean the enum value "GREEN"?',
+            'Value "GREENISH" does not exist in Color enum. Did you mean the enum value GREEN?',
           locations: [{ line: 1, column: 23 }],
         },
       ],
@@ -219,7 +219,7 @@ describe('Type System: Enum Values', () => {
     expectJSON(result).toDeepEqual({
       errors: [
         {
-          message: 'Value "GREENISH" does not exist in "Color" enum.',
+          message: 'Value "GREENISH" does not exist in Color enum.',
           locations: [{ line: 1, column: 23 }],
         },
       ],
@@ -233,7 +233,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Value "green" does not exist in "Color" enum. Did you mean the enum value "GREEN" or "RED"?',
+            'Value "green" does not exist in Color enum. Did you mean the enum value GREEN or RED?',
           locations: [{ line: 1, column: 23 }],
         },
       ],
@@ -247,7 +247,7 @@ describe('Type System: Enum Values', () => {
       data: { colorEnum: null },
       errors: [
         {
-          message: 'Enum "Color" cannot represent value: "GREEN"',
+          message: 'Enum Color cannot represent value: "GREEN"',
           locations: [{ line: 1, column: 3 }],
           path: ['colorEnum'],
         },
@@ -261,7 +261,7 @@ describe('Type System: Enum Values', () => {
     expectJSON(result).toDeepEqual({
       errors: [
         {
-          message: 'Enum "Color" cannot represent non-enum value: 1.',
+          message: 'Enum Color cannot represent non-enum value: 1.',
           locations: [{ line: 1, column: 23 }],
         },
       ],
@@ -317,7 +317,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Variable "$color" has invalid value: Enum "Color" cannot represent non-string value: 2.',
+            'Variable $color has invalid value: Enum Color cannot represent non-string value: 2.',
           locations: [{ line: 1, column: 8 }],
         },
       ],
@@ -447,7 +447,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Enum "Complex" cannot represent value: { someRandomValue: 123 }',
+            'Enum Complex cannot represent value: { someRandomValue: 123 }',
           locations: [{ line: 6, column: 9 }],
           path: ['bad'],
         },

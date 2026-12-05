@@ -71,7 +71,7 @@ export function NoUnusedFragmentsRule(
           const fragName = fragmentDef.name.value;
           if (!fragmentNameUsed.has(fragName)) {
             context.reportError(
-              new GraphQLError(`Fragment "${fragName}" is never used.`, {
+              new GraphQLError(`Fragment ${fragName} is never used.`, {
                 nodes: fragmentDef,
               }),
             );

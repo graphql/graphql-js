@@ -136,7 +136,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field meowVolume on type Dog. Did you mean "barkVolume"?',
+          'Cannot query field meowVolume on type Dog. Did you mean barkVolume?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -198,7 +198,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field meowVolume on type Dog. Did you mean "barkVolume"?',
+          'Cannot query field meowVolume on type Dog. Did you mean barkVolume?',
         locations: [{ line: 4, column: 11 }],
       },
     ]);
@@ -212,7 +212,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field mooVolume on type Dog. Did you mean "barkVolume"?',
+          'Cannot query field mooVolume on type Dog. Did you mean barkVolume?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -226,7 +226,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field kawVolume on type Dog. Did you mean "barkVolume"?',
+          'Cannot query field kawVolume on type Dog. Did you mean barkVolume?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -253,7 +253,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field nickname on type Pet. Did you mean to use an inline fragment on "Cat" or "Dog"?',
+          'Cannot query field nickname on type Pet. Did you mean to use an inline fragment on Cat or Dog?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -288,7 +288,7 @@ describe('Validate: Fields on correct type', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot query field name on type CatOrDog. Did you mean to use an inline fragment on "Pet", "Cat", or "Dog"?',
+          'Cannot query field name on type CatOrDog. Did you mean to use an inline fragment on Pet, Cat, or Dog?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -339,7 +339,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(schema, '{ t { f } }').to.equal(
-        'Cannot query field f on type T. Did you mean to use an inline fragment on "A" or "B"?',
+        'Cannot query field f on type T. Did you mean to use an inline fragment on A or B?',
       );
     });
 
@@ -353,7 +353,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(schema, '{ t { f } }').to.equal(
-        'Cannot query field f on type T. Did you mean "y" or "z"?',
+        'Cannot query field f on type T. Did you mean y or z?',
       );
     });
 
@@ -378,7 +378,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(schema, '{ t { f } }').to.equal(
-        'Cannot query field f on type T. Did you mean to use an inline fragment on "A" or "B"?',
+        'Cannot query field f on type T. Did you mean to use an inline fragment on A or B?',
       );
     });
 
@@ -404,7 +404,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(interfaceSchema, '{ t { foo } }').to.equal(
-        'Cannot query field foo on type T. Did you mean to use an inline fragment on "Z", "Y", or "X"?',
+        'Cannot query field foo on type T. Did you mean to use an inline fragment on Z, Y, or X?',
       );
 
       const unionSchema = buildSchema(`
@@ -422,7 +422,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(unionSchema, '{ catOrDog { name } }').to.equal(
-        'Cannot query field name on type CatOrDog. Did you mean to use an inline fragment on "Animal", "Mammal", "Canine", "Dog", or "Feline"?',
+        'Cannot query field name on type CatOrDog. Did you mean to use an inline fragment on Animal, Mammal, Canine, Dog, or Feline?',
       );
     });
 
@@ -440,7 +440,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(schema, '{ t { f } }').to.equal(
-        'Cannot query field f on type T. Did you mean to use an inline fragment on "A", "B", "C", "D", or "E"?',
+        'Cannot query field f on type T. Did you mean to use an inline fragment on A, B, C, D, or E?',
       );
     });
 
@@ -458,7 +458,7 @@ describe('Validate: Fields on correct type', () => {
       `);
 
       expectErrorMessage(schema, '{ t { f } }').to.equal(
-        'Cannot query field f on type T. Did you mean "u", "v", "w", "x", or "y"?',
+        'Cannot query field f on type T. Did you mean u, v, w, x, or y?',
       );
     });
   });
