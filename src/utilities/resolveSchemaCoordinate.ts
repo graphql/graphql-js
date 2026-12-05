@@ -195,7 +195,7 @@ function resolveMemberCoordinate(
     !isInterfaceType(type)
   ) {
     throw new Error(
-      `Expected ${inspect(typeName)} to be an Enum, Input Object, Object or Interface type.`,
+      `Expected ${inspect(typeName)} to be an enum, input object, object or interface type.`,
     );
   }
 

@@ -1328,17 +1328,17 @@ export class Executor<
   ): GraphQLObjectType {
     if (runtimeTypeName == null) {
       throw new GraphQLError(
-        `Abstract type "${returnType}" must resolve to an Object type at runtime for field "${info.parentType}.${info.fieldName}". Either the "${returnType}" type should provide a "resolveType" function or each possible type should provide an "isTypeOf" function.`,
+        `Abstract type "${returnType}" must resolve to an object type at runtime for field "${info.parentType}.${info.fieldName}". Either the "${returnType}" type should provide a "resolveType" function or each possible type should provide an "isTypeOf" function.`,
         { nodes: toNodes(fieldDetailsList) },
       );
     }
 
     if (typeof runtimeTypeName !== 'string') {
       throw new GraphQLError(
-        `Abstract type "${returnType}" must resolve to an Object type at runtime for field "${info.parentType}.${info.fieldName}" with ` +
+        `Abstract type "${returnType}" must resolve to an object type at runtime for field "${info.parentType}.${info.fieldName}" with ` +
           `value ${inspect(result)}, received "${inspect(
             runtimeTypeName,
-          )}", which is not a valid Object type name.`,
+          )}", which is not a valid object type name.`,
       );
     }
 
@@ -1359,7 +1359,7 @@ export class Executor<
 
     if (!schema.isSubType(returnType, runtimeType)) {
       throw new GraphQLError(
-        `Runtime Object type "${runtimeType}" is not a possible type for "${returnType}".`,
+        `Runtime object type "${runtimeType}" is not a possible type for "${returnType}".`,
         { nodes: toNodes(fieldDetailsList) },
       );
     }

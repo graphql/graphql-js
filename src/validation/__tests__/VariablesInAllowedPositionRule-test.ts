@@ -400,7 +400,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+            'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf input object "OneOfInput".',
           locations: [
             { line: 2, column: 16 },
             { line: 4, column: 52 },
@@ -609,7 +609,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf input object "OneOfInput".',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 50 },
@@ -628,7 +628,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf input object "OneOfInput".',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 64 },
@@ -647,7 +647,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf input object "OneOfInput".',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 73 },
@@ -666,7 +666,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf input object "OneOfInput".',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 72 },

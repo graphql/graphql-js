@@ -396,7 +396,7 @@ describe('validateInputValue', () => {
       test({ foo: 123, bar: null }, TestInputObject, [
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -410,7 +410,7 @@ describe('validateInputValue', () => {
       test({ bar: null }, TestInputObject, [
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: ['bar'],
         },
       ]);
@@ -437,7 +437,7 @@ describe('validateInputValue', () => {
         },
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -462,7 +462,7 @@ describe('validateInputValue', () => {
         },
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -480,7 +480,7 @@ describe('validateInputValue', () => {
           },
           {
             error:
-              'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],
@@ -1002,7 +1002,7 @@ describe('validateInputLiteral', () => {
       test('{ foo: 123, bar: null }', TestInputObject, [
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -1012,7 +1012,7 @@ describe('validateInputLiteral', () => {
       test('{ bar: null }', TestInputObject, [
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: ['bar'],
         },
       ]);
@@ -1080,7 +1080,7 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to field "foo" for OneOf Input Object type "TestInputObject" not to be null.',
+              'Expected variable "$var" provided to field "foo" for OneOf input object type "TestInputObject" not to be null.',
             path: [],
           },
         ],
@@ -1092,12 +1092,12 @@ describe('validateInputLiteral', () => {
       testWithVariables('', {}, '{ foo: 123, bar: $var }', TestInputObject, [
         {
           error:
-            'Expected variable "$var" provided to field "bar" for OneOf Input Object type "TestInputObject" to provide a runtime value.',
+            'Expected variable "$var" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
           path: [],
         },
         {
           error:
-            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
           path: [],
         },
       ]);
@@ -1110,12 +1110,12 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$var" provided to field "bar" for OneOf Input Object type "TestInputObject" to provide a runtime value.',
+              'Expected variable "$var" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
             path: [],
           },
           {
             error:
-              'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],
@@ -1131,12 +1131,12 @@ describe('validateInputLiteral', () => {
         [
           {
             error:
-              'Expected variable "$bar" provided to field "bar" for OneOf Input Object type "TestInputObject" to provide a runtime value.',
+              'Expected variable "$bar" provided to field "bar" for OneOf input object type "TestInputObject" to provide a runtime value.',
             path: [],
           },
           {
             error:
-              'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+              'Within OneOf input object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
             path: [],
           },
         ],

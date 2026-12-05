@@ -1148,7 +1148,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Within OneOf Input Object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
           locations: [{ line: 4, column: 37 }],
         },
       ]);
@@ -1164,7 +1164,7 @@ describe('Validate: Values of correct type', () => {
       `).toDeepEqual([
         {
           message:
-            'Within OneOf Input Object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
+            'Within OneOf input object type "OneOfInput", exactly one field must be specified, and the value for that field must be non-null.',
           locations: [{ line: 4, column: 37 }],
         },
       ]);

@@ -171,7 +171,7 @@ export function isScalarType(type: unknown): type is GraphQLScalarType {
  */
 export function assertScalarType(type: unknown): GraphQLScalarType {
   if (!isScalarType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL Scalar type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL scalar type.`);
   }
   return type;
 }
@@ -241,7 +241,7 @@ export function isObjectType(type: unknown): type is GraphQLObjectType {
  */
 export function assertObjectType(type: unknown): GraphQLObjectType {
   if (!isObjectType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL Object type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL object type.`);
   }
   return type;
 }
@@ -404,7 +404,7 @@ export function isInterfaceType(type: unknown): type is GraphQLInterfaceType {
 export function assertInterfaceType(type: unknown): GraphQLInterfaceType {
   if (!isInterfaceType(type)) {
     throw new Error(
-      `Expected ${inspect(type)} to be a GraphQL Interface type.`,
+      `Expected ${inspect(type)} to be a GraphQL interface type.`,
     );
   }
   return type;
@@ -479,7 +479,7 @@ export function isUnionType(type: unknown): type is GraphQLUnionType {
  */
 export function assertUnionType(type: unknown): GraphQLUnionType {
   if (!isUnionType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL Union type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL union type.`);
   }
   return type;
 }
@@ -543,7 +543,7 @@ export function isEnumType(type: unknown): type is GraphQLEnumType {
  */
 export function assertEnumType(type: unknown): GraphQLEnumType {
   if (!isEnumType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL Enum type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL enum type.`);
   }
   return type;
 }
@@ -595,7 +595,7 @@ export function isEnumValue(value: unknown): value is GraphQLEnumValue {
  */
 export function assertEnumValue(value: unknown): GraphQLEnumValue {
   if (!isEnumValue(value)) {
-    throw new Error(`Expected ${inspect(value)} to be a GraphQL Enum value.`);
+    throw new Error(`Expected ${inspect(value)} to be a GraphQL enum value.`);
   }
   return value;
 }
@@ -668,7 +668,7 @@ export function isInputObjectType(
 export function assertInputObjectType(type: unknown): GraphQLInputObjectType {
   if (!isInputObjectType(type)) {
     throw new Error(
-      `Expected ${inspect(type)} to be a GraphQL Input Object type.`,
+      `Expected ${inspect(type)} to be a GraphQL input object type.`,
     );
   }
   return type;
@@ -817,7 +817,7 @@ export function isListType(type: unknown): type is GraphQLList<GraphQLType> {
  */
 export function assertListType(type: unknown): GraphQLList<GraphQLType> {
   if (!isListType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL List type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL list type.`);
   }
   return type;
 }
@@ -919,7 +919,7 @@ export function assertNonNullType(
   type: unknown,
 ): GraphQLNonNull<GraphQLNullableType> {
   if (!isNonNullType(type)) {
-    throw new Error(`Expected ${inspect(type)} to be a GraphQL Non-Null type.`);
+    throw new Error(`Expected ${inspect(type)} to be a GraphQL non-null type.`);
   }
   return type;
 }
@@ -5257,7 +5257,7 @@ export class GraphQLInputField implements GraphQLSchemaElement {
   ) {
     devAssert(
       !('resolve' in config),
-      `${parentType}.${name} field has a resolve property, but Input Types cannot define resolvers.`,
+      `${parentType}.${name} field has a resolve property, but input types cannot define resolvers.`,
     );
 
     this.__kind = inputFieldSymbol;

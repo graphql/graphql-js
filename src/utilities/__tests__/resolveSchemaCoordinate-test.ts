@@ -73,7 +73,7 @@ describe('resolveSchemaCoordinate', () => {
     );
 
     expect(() => resolveSchemaCoordinate(schema, 'String.field')).to.throw(
-      'Expected "String" to be an Enum, Input Object, Object or Interface type.',
+      'Expected "String" to be an enum, input object, object or interface type.',
     );
   });
 

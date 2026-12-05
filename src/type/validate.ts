@@ -182,8 +182,8 @@ function validateRootTypes(context: SchemaValidationContext): void {
         const rootTypeStr = inspect(rootType);
         context.reportError(
           operationType === OperationTypeNode.QUERY
-            ? `${operationTypeStr} root type must be Object type, it cannot be ${rootTypeStr}.`
-            : `${operationTypeStr} root type must be Object type if provided, it cannot be ${rootTypeStr}.`,
+            ? `${operationTypeStr} root type must be object type, it cannot be ${rootTypeStr}.`
+            : `${operationTypeStr} root type must be object type if provided, it cannot be ${rootTypeStr}.`,
           getOperationTypeNode(schema, operationType) ??
             (rootType as any).astNode,
         );
@@ -244,7 +244,7 @@ function validateDirectives(context: SchemaValidationContext): void {
       // Ensure the type is an input type.
       if (!isInputType(arg.type)) {
         context.reportError(
-          `The type of ${arg} must be Input Type ` +
+          `The type of ${arg} must be input type ` +
             `but got: ${inspect(arg.type)}.`,
           arg.astNode,
         );
@@ -491,7 +491,7 @@ function validateFields(
     // Ensure the type is an output type
     if (!isOutputType(field.type)) {
       context.reportError(
-        `The type of ${field} must be Output Type ` +
+        `The type of ${field} must be output type ` +
           `but got: ${inspect(field.type)}.`,
         field.astNode?.type,
       );
@@ -505,7 +505,7 @@ function validateFields(
       // Ensure the type is an input type
       if (!isInputType(arg.type)) {
         context.reportError(
-          `The type of ${arg} must be Input Type but got: ${inspect(arg.type)}.`,
+          `The type of ${arg} must be input type but got: ${inspect(arg.type)}.`,
           arg.astNode?.type,
         );
       }
@@ -530,7 +530,7 @@ function validateInterfaces(
   for (const iface of type.getInterfaces()) {
     if (!isInterfaceType(iface)) {
       context.reportError(
-        `Type ${type} must only implement Interface types, ` +
+        `Type ${type} must only implement interface types, ` +
           `it cannot implement ${inspect(iface)}.`,
         getAllImplementsInterfaceNodes(type, iface),
       );
@@ -694,7 +694,7 @@ function validateUnionMembers(
     includedTypeNames.add(memberType.name);
     if (!isObjectType(memberType)) {
       context.reportError(
-        `Union type ${union} can only include Object types, ` +
+        `Union type ${union} can only include object types, ` +
           `it cannot include ${inspect(memberType)}.`,
         getUnionMemberTypeNodes(union, String(memberType)),
       );
@@ -729,7 +729,7 @@ function validateInputFields(
 
   if (fields.length === 0) {
     context.reportError(
-      `Input Object type ${inputObj} must define one or more fields.`,
+      `Input object type ${inputObj} must define one or more fields.`,
       [inputObj.astNode, ...inputObj.extensionASTNodes],
     );
   }
@@ -742,7 +742,7 @@ function validateInputFields(
     // Ensure the type is an input type
     if (!isInputType(field.type)) {
       context.reportError(
-        `The type of ${field} must be Input Type ` +
+        `The type of ${field} must be input type ` +
           `but got: ${inspect(field.type)}.`,
         field.astNode?.type,
       );
@@ -911,7 +911,7 @@ function detectInputObjectNonFiniteValues(
         const cyclePath = fieldPath.slice(cycleIndex);
         const pathStr = cyclePath.map((p) => p.fieldStr).join(', ');
         context.reportError(
-          `Input Object ${target} cannot be provided a finite value because it references itself through fields: ${pathStr}.`,
+          `Input object ${target} cannot be provided a finite value because it references itself through fields: ${pathStr}.`,
           cyclePath.map((p) => p.astNode),
         );
       }
@@ -1063,7 +1063,7 @@ function createInputObjectDefaultValueCircularRefsValidator(
     const cycleIndex = fieldPathIndex[fieldStr];
     if (cycleIndex !== undefined) {
       context.reportError(
-        `Invalid circular reference. The default value of Input Object field ${fieldStr} references itself${
+        `Invalid circular reference. The default value of input object field ${fieldStr} references itself${
           cycleIndex < fieldPath.length
             ? ` via the default values of: ${fieldPath
                 .slice(cycleIndex)

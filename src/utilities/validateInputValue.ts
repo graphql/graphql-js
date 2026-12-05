@@ -516,14 +516,14 @@ function validateInputLiteralImpl(
             if (value === undefined) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`,
+                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf input object type "${type}" to provide a runtime value.`,
                 valueNode,
                 path,
               );
             } else if (value === null) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`,
+                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf input object type "${type}" not to be null.`,
                 valueNode,
                 path,
               );
@@ -667,5 +667,5 @@ function getCaughtErrorMessage(caughtError: unknown): string {
 }
 
 function getOneOfInputObjectErrorMessage(type: GraphQLInputType): string {
-  return `Within OneOf Input Object type "${type}", exactly one field must be specified, and the value for that field must be non-null.`;
+  return `Within OneOf input object type "${type}", exactly one field must be specified, and the value for that field must be non-null.`;
 }

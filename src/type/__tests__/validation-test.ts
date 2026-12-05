@@ -72,6 +72,32 @@ const SomeInputObjectType = assertInputObjectType(
 
 const SomeDirective = assertDirective(SomeSchema.getDirective('SomeDirective'));
 
+describe('Type System: Error message conventions', () => {
+  it('preserves identifier case when lowercasing schema category names', () => {
+    const schema = buildSchema(dedent`
+      type Query { userName: String }
+      type Input { value: String }
+      input Payload { Object: Input }
+    `);
+
+    expectJSON(validateSchema(schema)).toDeepEqual([
+      {
+        message:
+          'The type of Payload.Object must be input type but got: Input.',
+        locations: [{ line: 3, column: 25 }],
+      },
+    ]);
+    expect(schema.getType('Input')?.name).to.equal('Input');
+    expect(schema.getType('input')).to.equal(undefined);
+    expect(schema.getQueryType()?.getFields().userName.name).to.equal(
+      'userName',
+    );
+    expect(() => assertScalarType(schema.getType('Input'))).to.throw(
+      'Expected Input to be a GraphQL scalar type.',
+    );
+  });
+});
+
 function withModifiers<T extends GraphQLNamedType>(
   type: T,
 ): Array<T | GraphQLList<T> | GraphQLNonNull<T | GraphQLList<T>>> {
@@ -234,7 +260,7 @@ describe('Type System: A Schema must have Object root types', () => {
     `);
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
-        message: 'Query root type must be Object type, it cannot be Query.',
+        message: 'Query root type must be object type, it cannot be Query.',
         locations: [{ line: 2, column: 7 }],
       },
     ]);
@@ -251,7 +277,7 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schemaWithDef)).toDeepEqual([
       {
         message:
-          'Query root type must be Object type, it cannot be SomeInputObject.',
+          'Query root type must be object type, it cannot be SomeInputObject.',
         locations: [{ line: 3, column: 16 }],
       },
     ]);
@@ -270,7 +296,7 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Mutation root type must be Object type if provided, it cannot be Mutation.',
+          'Mutation root type must be object type if provided, it cannot be Mutation.',
         locations: [{ line: 6, column: 7 }],
       },
     ]);
@@ -292,7 +318,7 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schemaWithDef)).toDeepEqual([
       {
         message:
-          'Mutation root type must be Object type if provided, it cannot be SomeInputObject.',
+          'Mutation root type must be object type if provided, it cannot be SomeInputObject.',
         locations: [{ line: 4, column: 19 }],
       },
     ]);
@@ -311,7 +337,7 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Subscription root type must be Object type if provided, it cannot be Subscription.',
+          'Subscription root type must be object type if provided, it cannot be Subscription.',
         locations: [{ line: 6, column: 7 }],
       },
     ]);
@@ -333,7 +359,7 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schemaWithDef)).toDeepEqual([
       {
         message:
-          'Subscription root type must be Object type if provided, it cannot be SomeInputObject.',
+          'Subscription root type must be object type if provided, it cannot be SomeInputObject.',
         locations: [{ line: 4, column: 23 }],
       },
     ]);
@@ -382,17 +408,17 @@ describe('Type System: A Schema must have Object root types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Query root type must be Object type, it cannot be SomeInputObject.',
+          'Query root type must be object type, it cannot be SomeInputObject.',
         locations: [{ line: 3, column: 18 }],
       },
       {
         message:
-          'Mutation root type must be Object type if provided, it cannot be SomeScalar.',
+          'Mutation root type must be object type if provided, it cannot be SomeScalar.',
         locations: [{ line: 3, column: 21 }],
       },
       {
         message:
-          'Subscription root type must be Object type if provided, it cannot be SomeEnum.',
+          'Subscription root type must be object type if provided, it cannot be SomeEnum.',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -775,12 +801,12 @@ describe('Type System: Union types must be valid', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Union type BadUnion can only include Object types, it cannot include String.',
+          'Union type BadUnion can only include object types, it cannot include String.',
         locations: [{ line: 16, column: 11 }],
       },
       {
         message:
-          'Union type BadUnion can only include Object types, it cannot include Int.',
+          'Union type BadUnion can only include object types, it cannot include Int.',
         locations: [{ line: 1, column: 25 }],
       },
     ]);
@@ -804,7 +830,7 @@ describe('Type System: Union types must be valid', () => {
       expectJSON(validateSchema(badSchema)).toDeepEqual([
         {
           message:
-            'Union type BadUnion can only include Object types, ' +
+            'Union type BadUnion can only include object types, ' +
             `it cannot include ${inspect(memberType)}.`,
         },
       ]);
@@ -840,7 +866,7 @@ describe('Type System: Union types must be valid', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Union type BadUnion can only include Object types, it cannot include String.',
+          'Union type BadUnion can only include object types, it cannot include String.',
       },
     ]);
   });
@@ -881,7 +907,7 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object type SomeInputObject must define one or more fields.',
+          'Input object type SomeInputObject must define one or more fields.',
         locations: [
           { line: 6, column: 7 },
           { line: 4, column: 9 },
@@ -926,7 +952,7 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.nonNullSelf.',
+          'Input object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.nonNullSelf.',
         locations: [{ line: 7, column: 9 }],
       },
     ]);
@@ -954,7 +980,7 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.startLoop, AnotherInputObject.nextInLoop, YetAnotherInputObject.closeLoop.',
+          'Input object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.startLoop, AnotherInputObject.nextInLoop, YetAnotherInputObject.closeLoop.',
         locations: [
           { line: 7, column: 9 },
           { line: 11, column: 9 },
@@ -988,7 +1014,7 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.startLoop, AnotherInputObject.closeLoop.',
+          'Input object SomeInputObject cannot be provided a finite value because it references itself through fields: SomeInputObject.startLoop, AnotherInputObject.closeLoop.',
         locations: [
           { line: 7, column: 9 },
           { line: 11, column: 9 },
@@ -996,7 +1022,7 @@ describe('Type System: Input Objects must have fields', () => {
       },
       {
         message:
-          'Input Object AnotherInputObject cannot be provided a finite value because it references itself through fields: AnotherInputObject.startSecondLoop, YetAnotherInputObject.closeSecondLoop.',
+          'Input object AnotherInputObject cannot be provided a finite value because it references itself through fields: AnotherInputObject.startSecondLoop, YetAnotherInputObject.closeSecondLoop.',
         locations: [
           { line: 12, column: 9 },
           { line: 16, column: 9 },
@@ -1004,7 +1030,7 @@ describe('Type System: Input Objects must have fields', () => {
       },
       {
         message:
-          'Input Object YetAnotherInputObject cannot be provided a finite value because it references itself through fields: YetAnotherInputObject.nonNullSelf.',
+          'Input object YetAnotherInputObject cannot be provided a finite value because it references itself through fields: YetAnotherInputObject.nonNullSelf.',
         locations: [{ line: 17, column: 9 }],
       },
     ]);
@@ -1033,7 +1059,7 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
         locations: [
           { line: 7, column: 9 },
           { line: 12, column: 9 },
@@ -1041,7 +1067,7 @@ describe('Type System: Input Objects must have fields', () => {
       },
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.c, C.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.c, C.a.',
         locations: [
           { line: 8, column: 9 },
           { line: 16, column: 9 },
@@ -1182,12 +1208,12 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(invalidSchema)).toDeepEqual([
       {
         message:
-          'Invalid circular reference. The default value of Input Object field A.x references itself.',
+          'Invalid circular reference. The default value of input object field A.x references itself.',
         locations: [{ line: 7, column: 16 }],
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field B.x references itself via the default values of: B2.x, B3.x.',
+          'Invalid circular reference. The default value of input object field B.x references itself via the default values of: B2.x, B3.x.',
         locations: [
           { line: 11, column: 17 },
           { line: 15, column: 17 },
@@ -1196,17 +1222,17 @@ describe('Type System: Input Objects must have fields', () => {
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field C.x references itself.',
+          'Invalid circular reference. The default value of input object field C.x references itself.',
         locations: [{ line: 23, column: 18 }],
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field D.x references itself.',
+          'Invalid circular reference. The default value of input object field D.x references itself.',
         locations: [{ line: 27, column: 16 }],
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field E.x references itself via the default values of: E.y.',
+          'Invalid circular reference. The default value of input object field E.x references itself via the default values of: E.y.',
         locations: [
           { line: 31, column: 16 },
           { line: 32, column: 16 },
@@ -1214,7 +1240,7 @@ describe('Type System: Input Objects must have fields', () => {
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field F2.x references itself.',
+          'Invalid circular reference. The default value of input object field F2.x references itself.',
         locations: [{ line: 40, column: 16 }],
       },
     ]);
@@ -1307,27 +1333,27 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(invalidSchema)).toDeepEqual([
       {
         message:
-          'Invalid circular reference. The default value of Input Object field A.x references itself.',
+          'Invalid circular reference. The default value of input object field A.x references itself.',
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field B.x references itself via the default values of: B2.x, B3.x.',
+          'Invalid circular reference. The default value of input object field B.x references itself via the default values of: B2.x, B3.x.',
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field C.x references itself.',
+          'Invalid circular reference. The default value of input object field C.x references itself.',
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field D.x references itself.',
+          'Invalid circular reference. The default value of input object field D.x references itself.',
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field E.x references itself via the default values of: E.y.',
+          'Invalid circular reference. The default value of input object field E.x references itself via the default values of: E.y.',
       },
       {
         message:
-          'Invalid circular reference. The default value of Input Object field F2.x references itself.',
+          'Invalid circular reference. The default value of input object field F2.x references itself.',
       },
     ]);
   });
@@ -1353,12 +1379,12 @@ describe('Type System: Input Objects must have fields', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of SomeInputObject.badObject must be Input Type but got: SomeObject.',
+          'The type of SomeInputObject.badObject must be input type but got: SomeObject.',
         locations: [{ line: 13, column: 20 }],
       },
       {
         message:
-          'The type of SomeInputObject.badUnion must be Input Type but got: SomeUnion.',
+          'The type of SomeInputObject.badUnion must be input type but got: SomeUnion.',
         locations: [{ line: 14, column: 19 }],
       },
     ]);
@@ -1474,7 +1500,7 @@ describe('Type System: Object fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadObject.badField must be Output Type but got: undefined.',
+          'The type of BadObject.badField must be output type but got: undefined.',
       },
     ]);
   });
@@ -1486,7 +1512,7 @@ describe('Type System: Object fields must have output types', () => {
       const schema = schemaWithObjectField({ type });
       expectJSON(validateSchema(schema)).toDeepEqual([
         {
-          message: `The type of BadObject.badField must be Output Type but got: ${typeStr}.`,
+          message: `The type of BadObject.badField must be output type but got: ${typeStr}.`,
         },
       ]);
     });
@@ -1498,7 +1524,7 @@ describe('Type System: Object fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadObject.badField must be Output Type but got: [function Number].',
+          'The type of BadObject.badField must be output type but got: [function Number].',
       },
       {
         message: 'Expected GraphQL named type but got: [function Number].',
@@ -1519,7 +1545,7 @@ describe('Type System: Object fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of Query.field must be Output Type but got: [SomeInputObject].',
+          'The type of Query.field must be output type but got: [SomeInputObject].',
         locations: [{ line: 3, column: 16 }],
       },
     ]);
@@ -1540,7 +1566,7 @@ describe('Type System: Objects can only implement unique interfaces', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Type BadObject must only implement Interface types, it cannot implement undefined.',
+          'Type BadObject must only implement interface types, it cannot implement undefined.',
       },
     ]);
   });
@@ -1562,7 +1588,7 @@ describe('Type System: Objects can only implement unique interfaces', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Type BadObject must only implement Interface types, it cannot implement SomeInputObject.',
+          'Type BadObject must only implement interface types, it cannot implement SomeInputObject.',
         locations: [{ line: 10, column: 33 }],
       },
     ]);
@@ -1592,7 +1618,7 @@ describe('Type System: Objects can only implement unique interfaces', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Type BadObject must only implement Interface types, it cannot implement SomeInputObject.',
+          'Type BadObject must only implement interface types, it cannot implement SomeInputObject.',
       },
     ]);
   });
@@ -1824,11 +1850,11 @@ describe('Type System: Interface fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadImplementing.badField must be Output Type but got: undefined.',
+          'The type of BadImplementing.badField must be output type but got: undefined.',
       },
       {
         message:
-          'The type of BadInterface.badField must be Output Type but got: undefined.',
+          'The type of BadInterface.badField must be output type but got: undefined.',
       },
     ]);
   });
@@ -1840,10 +1866,10 @@ describe('Type System: Interface fields must have output types', () => {
       const schema = schemaWithInterfaceField({ type });
       expectJSON(validateSchema(schema)).toDeepEqual([
         {
-          message: `The type of BadImplementing.badField must be Output Type but got: ${typeStr}.`,
+          message: `The type of BadImplementing.badField must be output type but got: ${typeStr}.`,
         },
         {
-          message: `The type of BadInterface.badField must be Output Type but got: ${typeStr}.`,
+          message: `The type of BadInterface.badField must be output type but got: ${typeStr}.`,
         },
       ]);
     });
@@ -1855,11 +1881,11 @@ describe('Type System: Interface fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadImplementing.badField must be Output Type but got: [function Number].',
+          'The type of BadImplementing.badField must be output type but got: [function Number].',
       },
       {
         message:
-          'The type of BadInterface.badField must be Output Type but got: [function Number].',
+          'The type of BadInterface.badField must be output type but got: [function Number].',
       },
       {
         message: 'Expected GraphQL named type but got: [function Number].',
@@ -1888,12 +1914,12 @@ describe('Type System: Interface fields must have output types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of SomeInterface.field must be Output Type but got: SomeInputObject.',
+          'The type of SomeInterface.field must be output type but got: SomeInputObject.',
         locations: [{ line: 7, column: 16 }],
       },
       {
         message:
-          'The type of SomeObject.field must be Output Type but got: SomeInputObject.',
+          'The type of SomeObject.field must be output type but got: SomeInputObject.',
         locations: [{ line: 15, column: 16 }],
       },
     ]);
@@ -1960,11 +1986,11 @@ describe('Type System: Arguments must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of @BadDirective(badArg:) must be Input Type but got: undefined.',
+          'The type of @BadDirective(badArg:) must be input type but got: undefined.',
       },
       {
         message:
-          'The type of BadObject.badField(badArg:) must be Input Type but got: undefined.',
+          'The type of BadObject.badField(badArg:) must be input type but got: undefined.',
       },
     ]);
   });
@@ -1976,10 +2002,10 @@ describe('Type System: Arguments must have input types', () => {
       const schema = schemaWithArg({ type });
       expectJSON(validateSchema(schema)).toDeepEqual([
         {
-          message: `The type of @BadDirective(badArg:) must be Input Type but got: ${typeStr}.`,
+          message: `The type of @BadDirective(badArg:) must be input type but got: ${typeStr}.`,
         },
         {
-          message: `The type of BadObject.badField(badArg:) must be Input Type but got: ${typeStr}.`,
+          message: `The type of BadObject.badField(badArg:) must be input type but got: ${typeStr}.`,
         },
       ]);
     });
@@ -1991,11 +2017,11 @@ describe('Type System: Arguments must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of @BadDirective(badArg:) must be Input Type but got: [function Number].',
+          'The type of @BadDirective(badArg:) must be input type but got: [function Number].',
       },
       {
         message:
-          'The type of BadObject.badField(badArg:) must be Input Type but got: [function Number].',
+          'The type of BadObject.badField(badArg:) must be input type but got: [function Number].',
       },
       {
         message: 'Expected GraphQL named type but got: [function Number].',
@@ -2051,7 +2077,7 @@ describe('Type System: Arguments must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of Query.test(arg:) must be Input Type but got: SomeObject.',
+          'The type of Query.test(arg:) must be input type but got: SomeObject.',
         locations: [{ line: 3, column: 19 }],
       },
     ]);
@@ -2299,7 +2325,7 @@ describe('Type System: Input Object fields must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadInputObject.badField must be Input Type but got: undefined.',
+          'The type of BadInputObject.badField must be input type but got: undefined.',
       },
     ]);
   });
@@ -2311,7 +2337,7 @@ describe('Type System: Input Object fields must have input types', () => {
       const schema = schemaWithInputField({ type });
       expectJSON(validateSchema(schema)).toDeepEqual([
         {
-          message: `The type of BadInputObject.badField must be Input Type but got: ${typeStr}.`,
+          message: `The type of BadInputObject.badField must be input type but got: ${typeStr}.`,
         },
       ]);
     });
@@ -2323,7 +2349,7 @@ describe('Type System: Input Object fields must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of BadInputObject.badField must be Input Type but got: [function Number].',
+          'The type of BadInputObject.badField must be input type but got: [function Number].',
       },
       {
         message: 'Expected GraphQL named type but got: [function Number].',
@@ -2348,7 +2374,7 @@ describe('Type System: Input Object fields must have input types', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'The type of SomeInputObject.foo must be Input Type but got: SomeObject.',
+          'The type of SomeInputObject.foo must be input type but got: SomeObject.',
         locations: [{ line: 7, column: 14 }],
       },
     ]);
@@ -2632,7 +2658,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.self.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.self.',
         locations: [{ line: 7, column: 9 }],
       },
     ]);
@@ -2655,7 +2681,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object T cannot be provided a finite value because it references itself through fields: T.self.',
+          'Input object T cannot be provided a finite value because it references itself through fields: T.self.',
         locations: [{ line: 7, column: 9 }],
       },
     ]);
@@ -2725,7 +2751,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
         locations: [
           { line: 7, column: 9 },
           { line: 11, column: 9 },
@@ -2756,7 +2782,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
         locations: [
           { line: 7, column: 9 },
           { line: 12, column: 9 },
@@ -2764,7 +2790,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
       },
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.c, C.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.c, C.a.',
         locations: [
           { line: 8, column: 9 },
           { line: 16, column: 9 },
@@ -2797,7 +2823,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.b, B.a.',
         locations: [
           { line: 9, column: 9 },
           { line: 14, column: 9 },
@@ -2827,7 +2853,7 @@ describe('Type System: OneOf Input Object fields must be nullable', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Input Object A cannot be provided a finite value because it references itself through fields: A.b, B.c, C.a.',
+          'Input object A cannot be provided a finite value because it references itself through fields: A.b, B.c, C.a.',
         locations: [
           { line: 7, column: 9 },
           { line: 11, column: 9 },
@@ -3486,7 +3512,7 @@ describe('Interfaces must adhere to Interface they implement', () => {
     expectJSON(validateSchema(schema)).toDeepEqual([
       {
         message:
-          'Type BadInterface must only implement Interface types, it cannot implement SomeInputObject.',
+          'Type BadInterface must only implement interface types, it cannot implement SomeInputObject.',
         locations: [{ line: 10, column: 41 }],
       },
     ]);
