@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { expectEqualPromisesOrValues } from '../../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectPromise } from '../../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../../__testUtils__/spyOn.ts';
@@ -224,11 +225,28 @@ describe('Queue', () => {
   });
 
   it('should allow the executor to indicate completion prior to any push calls', async () => {
-    const sub = new Queue(({ push, stop }) => {
+    const sub = new Queue(({ stop }) => {
       stop();
-      push(1); // should be ignored
     }).subscribe();
 
+    expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
+  });
+
+  it('throws on a late push while buffered items can still be read', async () => {
+    const item = Promise.resolve(2);
+    const then = spyOnMethod(item, 'then');
+    let pushItem!: () => PromiseOrValue<void>;
+    const queue = new Queue<number>(({ push, stop }) => {
+      pushItem = () => push(item);
+      push(1);
+      stop();
+    });
+
+    expect(queue.isStopped()).to.equal(false);
+    expect(pushItem).to.throw('Cannot push after stop has been requested.');
+    expect(then.callCount).to.equal(0);
+    const sub = queue.subscribe();
+    expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
     expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
   });
 
@@ -250,6 +268,91 @@ describe('Queue', () => {
     await expectPromise(
       expectSingleStop(fixture, [() => stop(stopReason)]),
     ).toRejectWith('Stop!');
+  });
+
+  it('abort releases buffered items while producer cleanup is pending', async () => {
+    const item = promiseWithResolvers<number>();
+    let buffered!: PromiseOrValue<void>;
+    let stopped!: PromiseOrValue<void>;
+    const queue = new Queue<number>(({ push, stop, onStop }) => {
+      onStop(resolveOnNextTick);
+      buffered = push(item.promise);
+      stopped = stop();
+    });
+    const next = queue.subscribe().next();
+
+    expect(queue.abort(new Error('aborted'))).to.equal(stopped);
+    item.resolve(1);
+    await buffered;
+    expect(queue.isStopped()).to.equal(false);
+
+    expect(await next).to.deep.equal({ done: true, value: undefined });
+  });
+
+  it('cancel discards buffered items and preserves the producer error', async () => {
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1);
+      stop(new Error('producer failed'));
+    });
+
+    await queue.cancel();
+    await expectPromise(queue.subscribe().next()).toRejectWith(
+      'producer failed',
+    );
+  });
+
+  it('aborts only unconsumed items after the producer stops', async () => {
+    const pending = promiseWithResolvers<number>();
+    const discarded: Array<[number, unknown]> = [];
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1, recordAbortFor(1));
+      push(pending.promise, recordAbortFor(2));
+      push(3, recordAbortFor(3));
+      stop();
+    });
+    const items = queue.subscribe();
+    expect(await items.next()).to.deep.equal({ done: false, value: [1] });
+
+    const reason = new Error('discard');
+    await queue.abort(reason);
+    pending.resolve(2);
+    await queue.abort(reason);
+
+    expect(discarded).to.deep.equal([
+      [2, reason],
+      [3, reason],
+    ]);
+    expect(await items.next()).to.deep.equal({ done: true, value: undefined });
+
+    function recordAbortFor(value: number) {
+      return {
+        abort(error?: unknown) {
+          discarded.push([value, error]);
+        },
+      };
+    }
+  });
+
+  it('finishes discarding items when an abort closes the queue again', async () => {
+    const discarded: Array<unknown> = [];
+    const reason = new Error('discard');
+    const queue = new Queue<number>(({ push }) => {
+      push(1, {
+        abort() {
+          queue.abort(new Error('second discard'));
+          throw new Error('cleanup failed');
+        },
+      });
+      push(2, {
+        abort(error) {
+          discarded.push(error);
+        },
+      });
+    });
+
+    await queue.abort(reason);
+    expect(discarded).to.deep.equal([reason]);
+    await expectPromise(queue.subscribe().next()).toRejectWith('discard');
   });
 
   it('onStop fires with queue.cancel()', async () => {
@@ -488,6 +591,22 @@ describe('Queue', () => {
     await expectPromise(sub.next()).toRejectWith('Oops');
   });
 
+  it('reports an executor failure even when its reason is undefined', async () => {
+    const queues = [
+      new Queue(fail),
+      new Queue(() => Promise.resolve().then(fail)),
+    ];
+    const reasons = queues.map((queue) =>
+      expectPromise(queue.subscribe().next()).toReject(),
+    );
+    expect(await expectEqualPromisesOrValues(reasons)).to.equal(undefined);
+
+    function fail(): never {
+      // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error
+      throw undefined;
+    }
+  });
+
   it('should skip payloads when reduced to undefined, skipping first async payload', async () => {
     const sub = new Queue<number>(async ({ push }) => {
       for (let i = 1; i <= 14; i += 1) {
@@ -559,16 +678,55 @@ describe('Queue', () => {
     expect(results).to.deep.equal([1, 2]);
   });
 
+  it('continues forEachBatch when the reducer closes a batch after one item', async () => {
+    const queue = new Queue<number>(async ({ push, stop }) => {
+      await push(1);
+      await push(2);
+      stop();
+    });
+    const values: Array<number> = [];
+    await queue.forEachBatch((batch) => {
+      const first = batch.next();
+      invariant(!first.done);
+      values.push(first.value);
+      batch.return();
+    });
+    expect(values).to.deep.equal([1, 2]);
+  });
+
   it('forEachBatch rejects when the reducer throws', async () => {
-    const queue = new Queue<number>(({ push }) => {
+    const error = new Error('Oops');
+    const reasons: Array<unknown> = [];
+    const queue = new Queue<number>(({ push, onStop }) => {
+      onStop((reason) => {
+        reasons.push(reason);
+      });
       push(1);
     });
 
     await expectPromise(
       queue.forEachBatch(() => {
-        throw new Error('Oops');
+        throw error;
       }),
-    ).toRejectWith('Oops');
+    ).toRejectWith(error.message);
+    expect(reasons).to.deep.equal([error]);
+    expect(queue.isStopped()).to.equal(true);
+  });
+
+  it('next() rejects when the reducer throws after the producer calls stop()', async () => {
+    let released = false;
+    const queue = new Queue<number>(async ({ push, stop }) => {
+      const buffered = push(1);
+      stop();
+      await buffered;
+      released = true;
+    });
+    const sub = queue.subscribe(() => {
+      throw new Error('cannot process batch');
+    });
+
+    await expectPromise(sub.next()).toRejectWith('cannot process batch');
+    expect(released).to.equal(true);
   });
 
   it('should condense pushes reduced into the same batch', async () => {
@@ -596,6 +754,18 @@ describe('Queue', () => {
       done: false,
       value: [1, 2, 3, 4],
     });
+  });
+
+  it('finishes when a reducer takes the last item without reading past it', async () => {
+    const queue = new Queue<number>(({ push, stop }) => {
+      push(1);
+      push(2);
+      stop();
+    });
+    const sub = queue.subscribe((batch) => batch.next().value);
+    expect(await sub.next()).to.deep.equal({ done: false, value: 1 });
+    expect(await sub.next()).to.deep.equal({ done: false, value: 2 });
+    expect(await sub.next()).to.deep.equal({ done: true, value: undefined });
   });
 
   it('exposes capacity controllers for fine-grained backpressure', async () => {
@@ -764,21 +934,30 @@ describe('Queue', () => {
 
   it('should abort on errored promise with a pending next', async () => {
     let reject!: (reason: unknown) => void;
-    const sub = new Queue(({ push }) => {
+    let released = false;
+    const queue = new Queue(async ({ push }) => {
       push(1);
       const { promise, reject: _reject } = promiseWithResolvers<number>();
       reject = _reject;
       push(promise);
-      push(3);
-    }).subscribe();
+      await push(3);
+      released = true;
+    });
+    const sub = queue.subscribe();
 
     expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
 
     const nextPromise = sub.next();
+    expect(released).to.equal(false);
 
     reject(new Error('Oops'));
 
     await expectPromise(nextPromise).toRejectWith('Oops');
+    expect(released).to.equal(true);
+    expect(await queue.subscribe().next()).to.deep.equal({
+      done: true,
+      value: undefined,
+    });
   });
 
   it('should abort on errored promise without pending next', async () => {
@@ -811,6 +990,25 @@ describe('Queue', () => {
     expect(await sub.next()).to.deep.equal({ done: false, value: [1] });
 
     await expectPromise(sub.next()).toRejectWith('Oops');
+  });
+
+  it('should abort on errored promise while stop() cleanup is pending', async () => {
+    let released = false;
+    const queue = new Queue<number>(async ({ push, stop, onStop }) => {
+      onStop(resolveOnNextTick);
+      push(Promise.reject(new Error('item failed')));
+      const buffered = push(2);
+      stop(new Error('producer failed'));
+      await buffered;
+      released = true;
+    });
+
+    await expectPromise(queue.subscribe().next()).toRejectWith('item failed');
+    expect(released).to.equal(true);
+    expect(await queue.subscribe().next()).to.deep.equal({
+      done: true,
+      value: undefined,
+    });
   });
 
   it('should resolve push promise when an item is consumed', async () => {

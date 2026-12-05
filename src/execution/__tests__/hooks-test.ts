@@ -4,7 +4,7 @@ import { assert, expect } from 'chai';
 
 import { expectPromise } from '../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
-import { spyOn } from '../../__testUtils__/spyOn.ts';
+import { spyOn, spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { isPromise } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -103,6 +103,26 @@ describe('Execute: Hooks', () => {
     });
     await hooksFinished;
     expect(calls).to.deep.equal(['asyncWork']);
+  });
+
+  it('observes a rejected promise returned by an async hook', async () => {
+    const finished = promiseWithResolvers<undefined>();
+    const observed = spyOnMethod(finished.promise, 'then');
+    const result = execute({
+      schema: executeHookSchema,
+      document: parse('{ test }'),
+      hooks: {
+        // Exercise JavaScript callers which supply an async callback.
+        // eslint-disable-next-line @typescript-eslint/no-misused-promises
+        asyncWorkFinished() {
+          return finished.promise;
+        },
+      },
+    });
+    expect(result).to.deep.equal({ data: { test: 'ok' } });
+    expect(observed.callCount).to.equal(1);
+    finished.reject(new Error('hook failed'));
+    await resolveOnNextTick();
   });
 
   it('runs post execution hooks synchronously when no async work is tracked', () => {
@@ -493,6 +513,101 @@ describe('Execute: Hooks', () => {
     resolveReturnFinished({ value: undefined, done: true });
     await asyncWorkFinished;
     await asyncWorkObserved;
+  });
+
+  it('waits for source cleanup when a stream closes before its first pull', async () => {
+    const cleanup = promiseWithResolvers<IteratorResult<string>>();
+    const finished = promiseWithResolvers<undefined>();
+    const hook = spyOn(() => finished.resolve(undefined));
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { items @stream } }'),
+      rootValue: {
+        todo: {
+          items: {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next() {
+              throw new Error('unexpected pull');
+            },
+            return: () => cleanup.promise,
+          },
+        },
+      },
+      hooks: { asyncWorkFinished: hook },
+    });
+    assert('initialResult' in result);
+    await result.subsequentResults.return();
+    expect(hook.callCount).to.equal(0);
+    cleanup.resolve({ done: true, value: undefined });
+    await finished.promise;
+    expect(hook.callCount).to.equal(1);
+  });
+
+  it('waits for a running deferred resolver after the consumer closes delivery', async () => {
+    const items = promiseWithResolvers<ReadonlyArray<string>>();
+    const started = promiseWithResolvers<undefined>();
+    const finished = promiseWithResolvers<undefined>();
+    const hook = spyOn(() => finished.resolve(undefined));
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { id ... @defer { items } } }'),
+      enableEarlyExecution: true,
+      rootValue: {
+        todo: {
+          id: '1',
+          items() {
+            started.resolve(undefined);
+            return items.promise;
+          },
+        },
+      },
+      hooks: { asyncWorkFinished: hook },
+    });
+    assert('initialResult' in result);
+    await started.promise;
+    await result.subsequentResults.return();
+    expect(hook.callCount).to.equal(0);
+    items.resolve(['late']);
+    await finished.promise;
+    expect(hook.callCount).to.equal(1);
+  });
+
+  it('waits for a deferred resolver that cancels before returning its promise', async () => {
+    const controller = new AbortController();
+    const items = promiseWithResolvers<ReadonlyArray<string>>();
+    const finished = promiseWithResolvers<undefined>();
+    const events: Array<string> = [];
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationHookSchema,
+      document: parse('{ todo { id ... @defer { items } } }'),
+      abortSignal: controller.signal,
+      rootValue: {
+        todo: {
+          id: '1',
+          items() {
+            controller.abort();
+            events.push('returned');
+            return items.promise;
+          },
+        },
+      },
+      hooks: {
+        asyncWorkFinished() {
+          events.push('finished');
+          finished.resolve(undefined);
+        },
+      },
+    });
+    assert('initialResult' in result);
+    const next = result.subsequentResults.next().catch(() => undefined);
+    await resolveOnNextTick();
+    expect(events).to.deep.equal(['returned']);
+    items.resolve(['late']);
+    await next;
+    await finished.promise;
+    expect(events).to.deep.equal(['returned', 'finished']);
   });
 
   it('fires asyncWorkFinished after all incremental payloads are delivered', async () => {

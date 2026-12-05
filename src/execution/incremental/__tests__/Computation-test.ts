@@ -7,6 +7,7 @@ import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
 import { spyOn } from '../../../__testUtils__/spyOn.ts';
 
 import { isPromise } from '../../../jsutils/isPromise.ts';
+import { promiseWithResolvers } from '../../../jsutils/promiseWithResolvers.ts';
 
 import { Computation } from '../Computation.ts';
 
@@ -122,14 +123,15 @@ describe('Computation', () => {
     expect(onAbortSpy.callCount).to.equal(0);
   });
 
-  it('cannot be aborted after running synchronously', () => {
+  it('runs cleanup once and keeps a completed result', () => {
     const onAbortSpy = spyOn(() => undefined);
     const computation = new Computation(() => ({ value: 123 }), onAbortSpy);
 
     computation.prime();
     abortIgnoringCleanup(computation);
+    abortIgnoringCleanup(computation);
     expect(computation.result()).to.deep.equal({ value: 123 });
-    expect(onAbortSpy.callCount).to.equal(0);
+    expect(onAbortSpy.callCount).to.equal(1);
   });
 
   it('cannot be aborted after erroring synchronously', () => {
@@ -194,6 +196,17 @@ describe('Computation', () => {
     resolveCleanup();
     await abortResult;
     expect(abortSettled).to.equal(true);
+  });
+
+  it('keeps the abort reason after pending work settles', async () => {
+    const pending = promiseWithResolvers<number>();
+    const computation = new Computation(() => pending.promise);
+    const reason = new Error('cancelled');
+    computation.prime();
+    abortIgnoringCleanup(computation, reason);
+    pending.resolve(1);
+    await pending.promise;
+    expect(() => computation.result()).to.throw(reason);
   });
 
   it('can be aborted with a provided reason before running', () => {

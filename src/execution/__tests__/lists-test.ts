@@ -7,6 +7,7 @@ import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
 import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
+import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { parse } from '../../language/parser.ts';
 
@@ -88,7 +89,7 @@ describe('Execute: Accepts any iterable as list value', () => {
     });
   });
 
-  it('Does not call iterator `return` when iteration throws', () => {
+  it('Calls iterator `return` when iteration throws', () => {
     let nextCalls = 0;
     const listField = {
       [Symbol.iterator]() {
@@ -117,8 +118,8 @@ describe('Execute: Accepts any iterable as list value', () => {
         },
       ],
     });
-    expect(nextCalls).to.equal(2);
-    expect(returnSpy.callCount).to.equal(0);
+    expect(nextCalls).to.equal(1);
+    expect(returnSpy.callCount).to.equal(1);
   });
 });
 
@@ -131,7 +132,7 @@ describe('Execute: Handles abrupt completion in synchronous iterables', () => {
     });
   }
 
-  it('drains the iterator when `next` throws', async () => {
+  it('closes the iterator when `next` throws', async () => {
     let nextCalls = 0;
 
     const listField: IterableIterator<string> = {
@@ -164,8 +165,8 @@ describe('Execute: Handles abrupt completion in synchronous iterables', () => {
         },
       ],
     });
-    expect(nextCalls).to.equal(3);
-    expect(returnSpy.callCount).to.equal(0);
+    expect(nextCalls).to.equal(2);
+    expect(returnSpy.callCount).to.equal(1);
   });
 
   it('drains the iterator when a null bubbles up from a non-null item', async () => {
@@ -203,7 +204,7 @@ describe('Execute: Handles abrupt completion in synchronous iterables', () => {
     expect(returnSpy.callCount).to.equal(0);
   });
 
-  it('handles iterator errors with later pending promises without calling `return`', async () => {
+  it('observes a yielded promise when the next pull throws', async () => {
     let unhandledRejection: unknown = null;
     const unhandledRejectionListener = (reason: unknown) => {
       unhandledRejection = reason;
@@ -220,13 +221,10 @@ describe('Execute: Handles abrupt completion in synchronous iterables', () => {
       next(): IteratorResult<number | Promise<never>> {
         nextCalls++;
         if (nextCalls === 1) {
-          return { done: false, value: 1 };
+          return { done: false, value: laterPromise };
         }
         if (nextCalls === 2) {
           throw new Error('bad');
-        }
-        if (nextCalls === 3) {
-          return { done: false, value: laterPromise };
         }
         return { done: true, value: undefined };
       },
@@ -254,8 +252,8 @@ describe('Execute: Handles abrupt completion in synchronous iterables', () => {
     // eslint-disable-next-line no-undef
     process.removeListener('unhandledRejection', unhandledRejectionListener);
 
-    expect(nextCalls).to.equal(4);
-    expect(returnSpy.callCount).to.equal(0);
+    expect(nextCalls).to.equal(2);
+    expect(returnSpy.callCount).to.equal(1);
     expect(unhandledRejection).to.equal(null);
   });
 
@@ -359,6 +357,45 @@ describe('Execute: Accepts async iterables as list value', () => {
       document: parse('{ listField { index } }'),
     });
   }
+
+  it('closes the list when a non-null item fails during the next pull', async () => {
+    const pending = promiseWithResolvers<IteratorResult<unknown>>();
+    const secondPull = promiseWithResolvers<undefined>();
+    const item = promiseWithResolvers<string>();
+    let pulls = 0;
+    const listField = {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next() {
+        if (++pulls === 1) {
+          return Promise.resolve({ done: false, value: item.promise });
+        }
+        secondPull.resolve(undefined);
+        return pending.promise;
+      },
+      return() {
+        return Promise.resolve({ done: true, value: undefined });
+      },
+    };
+    const returned = spyOnMethod(listField, 'return');
+    const result = complete({ listField }, '[String!]');
+    await secondPull.promise;
+    item.reject(new Error('item failed'));
+    const response = await result;
+    expect(returned.callCount).to.equal(1);
+    pending.resolve({ done: true, value: undefined });
+    expectJSON(response).toDeepEqual({
+      data: { listField: null },
+      errors: [
+        {
+          message: 'item failed',
+          locations: [{ line: 1, column: 3 }],
+          path: ['listField', 0],
+        },
+      ],
+    });
+  });
 
   it('Accepts an AsyncGenerator function as a List value', async () => {
     async function* listField() {

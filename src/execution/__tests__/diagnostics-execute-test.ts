@@ -238,7 +238,7 @@ describe('execute diagnostics channel', () => {
     );
   });
 
-  it('emits once for executeSync via experimentalExecuteIncrementally', async () => {
+  it('emits start and end once for executeSync', async () => {
     const document = parse('{ sync }');
 
     await expectEvents(

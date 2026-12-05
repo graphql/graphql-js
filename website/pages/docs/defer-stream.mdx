@@ -141,9 +141,12 @@ query Feed {
 
 `initialCount` is non-null and defaults to `0`.
 
-Resolvers may return normal iterables, promises, or async iterables for list
-fields. Async iterables are especially useful with `@stream` because the
-executor can complete list items as they become available.
+A list resolver can return a synchronous iterable, an async iterable, or a
+promise for either. With `@stream`, GraphQL.js starts completing each initial
+item of a synchronous list as it reads it. When it reaches `initialCount`, it
+reads the rest of the finite source so it can observe promises before those
+items are delivered. GraphQL.js pulls async iterables as execution proceeds.
+Use a subscription for an open-ended sequence of events.
 
 ## Early execution
 

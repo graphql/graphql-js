@@ -247,6 +247,7 @@ function validateInputValueImpl(
 
     let result;
     let caughtError: unknown;
+    let originalError: GraphQLError | undefined;
 
     try {
       result = type.coerceInputValue(inputValue, hideSuggestions);
@@ -256,6 +257,7 @@ function validateInputValueImpl(
         return;
       }
       caughtError = error;
+      originalError = ensureGraphQLError(error);
     }
 
     if (result === undefined) {
@@ -267,7 +269,7 @@ function validateInputValueImpl(
             : ', found'
         }: ${inspect(inputValue)}.`,
         path,
-        ensureGraphQLError(caughtError),
+        originalError,
       );
     }
   }
@@ -593,6 +595,7 @@ function validateInputLiteralImpl(
 
     let result;
     let caughtError: unknown;
+    let originalError: GraphQLError | undefined;
     try {
       result = type.coerceInputLiteral
         ? type.coerceInputLiteral(
@@ -610,6 +613,7 @@ function validateInputLiteralImpl(
         return;
       }
       caughtError = error;
+      originalError = ensureGraphQLError(error);
     }
 
     if (result === undefined) {
@@ -622,7 +626,7 @@ function validateInputLiteralImpl(
         }: ${print(valueNode)}.`,
         valueNode,
         path,
-        ensureGraphQLError(caughtError),
+        originalError,
       );
     }
   }

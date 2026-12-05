@@ -216,7 +216,7 @@ function coerceVariableValues(
             onError(
               new GraphQLError(
                 `Variable $${varName} has invalid default value${printPathArray(path)}: ${error.message}`,
-                { nodes: varDefNode },
+                { nodes: varDefNode, originalError: error },
               ),
             );
           },
@@ -307,8 +307,7 @@ export function getFragmentVariableValues(
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
 ): FragmentVariableValues {
-  const argumentNodes = fragmentSpreadNode.arguments ?? [];
-  const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+  const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
   const sources: ObjMap<FragmentVariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
@@ -424,8 +423,7 @@ export function getArgumentValues(
     return coercedValues;
   }
 
-  const argumentNodes = node.arguments ?? [];
-  const argNodeMap = new Map(argumentNodes.map((arg) => [arg.name.value, arg]));
+  const argNodeMap = getArgumentNodeMap(node.arguments ?? []);
 
   for (const argDef of def.args) {
     const name = argDef.name;
@@ -441,6 +439,16 @@ export function getArgumentValues(
     );
   }
   return coercedValues;
+}
+
+function getArgumentNodeMap<T extends ArgumentNode | FragmentArgumentNode>(
+  argumentNodes: ReadonlyArray<T>,
+): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const node of argumentNodes) {
+    map.set(node.name.value, node);
+  }
+  return map;
 }
 
 /** @internal */
@@ -462,7 +470,7 @@ function coerceArgument(
   ): never => {
     throw new GraphQLError(
       `${printArgumentOrFragmentVariable(argDef, node)} has invalid default value${printPathArray(path)}: ${error.message}`,
-      { nodes: node },
+      { nodes: node, originalError: error },
     );
   };
 
@@ -525,11 +533,17 @@ function coerceArgument(
       valueNode,
       argType,
       (error, path) => {
-        // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
-        error.message = `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(
-          path,
-        )}: ${error.message}`;
-        throw error;
+        throw new GraphQLError(
+          // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
+          `${printArgumentOrFragmentVariable(argDef, node)} has invalid value${printPathArray(path)}: ${error.message}`,
+          {
+            nodes: error.nodes,
+            source: error.source,
+            positions: error.positions,
+            path: error.path,
+            originalError: error,
+          },
+        );
       },
       variableValues,
       fragmentVariableValues,

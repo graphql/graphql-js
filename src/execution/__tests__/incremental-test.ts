@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { expect } from 'chai';
 
@@ -16,7 +17,9 @@ import {
 } from '../../type/index.ts';
 import { GraphQLSchema } from '../../type/schema.ts';
 
-import { execute } from '../execute.ts';
+import { buildSchema } from '../../utilities/buildASTSchema.ts';
+
+import { execute, executeSync } from '../execute.ts';
 
 describe('Original execute errors on experimental @defer and @stream directives', () => {
   it('errors when using original execute with schemas including experimental @defer directive', () => {
@@ -125,6 +128,18 @@ describe('Original execute errors on experimental @defer and @stream directives'
     );
   });
 
+  it('observes stored promises when executeSync discards a stream', async () => {
+    const item = Promise.reject(new Error('discarded item'));
+    expect(() =>
+      executeSync({
+        schema: buildSchema('type Query { items: [String] }'),
+        document: parse('{ items @stream }'),
+        rootValue: { items: [item] },
+      }),
+    ).to.throw('failed to complete synchronously');
+    await setImmediate();
+  });
+
   it('original execute function throws error if anything is streamed and everything else is sync', () => {
     const schema = new GraphQLSchema({
       query: new GraphQLObjectType({
@@ -162,6 +177,18 @@ describe('Original execute errors on experimental @defer and @stream directives'
     ).to.throw(
       'Executing this GraphQL operation would unexpectedly produce multiple payloads (due to @defer or @stream directive)',
     );
+  });
+
+  it('observes a list discarded by the single-payload executor', async () => {
+    const item = Promise.reject(new Error('discarded item'));
+    expect(() =>
+      execute({
+        schema: buildSchema('type Query { items: [String] }'),
+        document: parse('{ items @stream }'),
+        rootValue: { items: [item] },
+      }),
+    ).to.throw('unexpectedly produce multiple payloads');
+    await setImmediate();
   });
   it('original execute function resolves to error if anything is streamed and something else is async', async () => {
     const schema = new GraphQLSchema({

@@ -24,8 +24,17 @@ function expectValid(queryStr: string) {
   expectErrors(queryStr).toDeepEqual([]);
 }
 
-function expectSDLErrors(sdlStr: string, schema?: GraphQLSchema) {
-  return expectSDLValidationErrors(schema, KnownTypeNamesRule, sdlStr);
+function expectSDLErrors(
+  sdlStr: string,
+  schema?: GraphQLSchema,
+  hideSuggestions = false,
+) {
+  return expectSDLValidationErrors(
+    schema,
+    KnownTypeNamesRule,
+    sdlStr,
+    hideSuggestions,
+  );
 }
 
 function expectValidSDL(sdlStr: string, schema?: GraphQLSchema) {
@@ -254,6 +263,19 @@ describe('Validate: Known type names', () => {
         {
           message: 'Unknown type N. Did you mean A or B?',
           locations: [{ line: 24, column: 25 }],
+        },
+      ]);
+    });
+
+    it('unknown type references inside SDL (no suggestions)', () => {
+      expectSDLErrors(
+        'type Query { name: Strings }',
+        undefined,
+        true,
+      ).toDeepEqual([
+        {
+          message: 'Unknown type Strings.',
+          locations: [{ line: 1, column: 20 }],
         },
       ]);
     });

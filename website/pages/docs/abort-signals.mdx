@@ -50,22 +50,17 @@ and subscription streams. In v16, GraphQL.js had no standard way to ask that
 work to stop. In v17, GraphQL.js uses `AbortSignal` as its JavaScript runtime
 API for cancellation.
 
-GraphQL.js v17 uses the same resolver-scoped signal for internal cancellation
-and external request cancellation. Resolvers read that shared signal with
-`info.getAbortSignal()` and pass it to downstream APIs that support
-cancellation.
+Field resolvers share one `AbortSignal` when executing a query, a mutation,
+or a single subscription event. Creating and tracking a signal for each
+response path would add overhead even to successful executions. GraphQL.js
+aborts the shared signal when that execution finishes or the caller cancels
+it. The subscription's `subscribe` resolver receives the caller's signal
+through `info.getAbortSignal()` if one was supplied.
 
 Abort signals are cooperative. They let GraphQL.js and resolvers pass a
 cancellation request to downstream work, but JavaScript cannot force an
 arbitrary promise, database driver, HTTP client, or async iterator to stop. The
 downstream API has to accept the signal and honor it.
-
-GraphQL.js does not currently provide fine-grained per-field or per-branch
-abort signals. Resolvers in an operation share one resolver `AbortSignal`. For
-internally cancelled portions of an operation, GraphQL.js aborts that shared
-signal when the result that will actually be returned has finished, notifying
-pending resolver work together. An external abort also aborts the same shared
-resolver signal. This coarseness may change in future versions.
 
 ## Using the signal in resolvers
 
@@ -93,15 +88,12 @@ const Query = new GraphQLObjectType({
 });
 ```
 
-As noted, this signal can be triggered by GraphQL.js itself. For example,
-suppose a query selects `user { profile recommendations }`, `profile` is
-non-null, and the `recommendations` resolver starts a slow downstream request.
-If `profile` throws and the error bubbles so that `user` becomes `null`, the
-`recommendations` result can no longer appear in the response. GraphQL.js does
-not currently create a separate signal for that one sibling branch. Instead,
-when the response that will actually be returned has finished, GraphQL.js
-aborts the shared resolver signal, so any still-pending resolver work that
-honors the signal can stop together.
+Suppose a query selects `user { recommendations profile }` and GraphQL.js
+starts reading an async iterable for `recommendations`. If the non-null
+`profile` field fails and `user` becomes `null`, GraphQL.js calls the
+iterator's `return()` if available. A list at another root field can keep
+running. A downstream request that relies on the shared resolver signal
+receives the abort when the operation finishes or the caller cancels it.
 
 For work that does not accept `AbortSignal`, check the signal before starting
 and again between expensive steps. This is useful even for synchronous chunks:
@@ -225,9 +217,9 @@ This helps avoid expensive resolver work after the client is already gone.
 
 ## Handling aborted execution
 
-GraphQL.js rejects with `AbortedGraphQLExecutionError` when execution is
-aborted after it has started. The error exposes the best partial result
-GraphQL.js can still produce.
+When a running operation is aborted, `execute()` throws
+`AbortedGraphQLExecutionError` if execution is synchronous or rejects with
+that error if execution is asynchronous. The error exposes the partial result.
 
 ```js
 import { AbortedGraphQLExecutionError, execute } from 'graphql';
@@ -259,6 +251,12 @@ An abort can stop GraphQL.js from producing more response data before every
 tracked async task has settled. Cleanup can continue after the response
 boundary, especially when resolvers use async iterators or when downstream
 libraries perform their own shutdown work.
+
+When GraphQL.js discards a finite synchronous list, it reads the remaining
+items until the iterator finishes or throws. It tracks promises yielded by the
+list and any nested synchronous lists. For an unfinished async list iterator,
+it calls `return()` when available and tracks promises from any item yielded
+by a pending `next()`.
 
 Use the experimental `asyncWorkFinished` execution hook when a host needs to
 observe that boundary. See [Execution Hooks](/docs/execution-hooks) for

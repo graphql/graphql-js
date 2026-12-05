@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { assert, expect } from 'chai';
 
+import { expectEqualPromisesOrValues } from '../../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../../__testUtils__/expectJSON.ts';
 import { expectPromise } from '../../../__testUtils__/expectPromise.ts';
 import { resolveOnNextTick } from '../../../__testUtils__/resolveOnNextTick.ts';
@@ -189,6 +191,47 @@ async function completeAsync(
   }
   // eslint-disable-next-line @typescript-eslint/await-thenable
   return Promise.all(promises);
+}
+
+async function completeStreamWithStoredPromises(enableEarlyExecution: boolean) {
+  const item = promiseWithResolvers<string>();
+  const initialItem = promiseWithResolvers<Array<string>>();
+  const row = promiseWithResolvers<Array<string>>();
+  const result = complete(
+    parse('{ scalarListList @stream(initialCount: 1) }'),
+    {
+      scalarListList: [
+        initialItem.promise,
+        // Fill the eager queue before either promised row is pulled.
+        ...Array<null>(100).fill(null),
+        row.promise,
+        Promise.resolve(new Set([item.promise]).values()),
+      ].values(),
+    },
+    enableEarlyExecution,
+  );
+  await resolveOnNextTick();
+  row.reject(new Error('stored row'));
+  item.reject(new Error('stored item'));
+  await setImmediate();
+  initialItem.resolve(['first']);
+  return result;
+}
+
+function completeStreamWithIterationError(initialCount: number) {
+  const document = parse(
+    `{ scalarList @stream(initialCount: ${initialCount}) }`,
+  );
+  const rootValue = {
+    *scalarList() {
+      yield 'first';
+      throw new Error('iteration failed');
+    },
+  };
+  return expectEqualPromisesOrValues([
+    complete(document, rootValue),
+    complete(document, rootValue, true),
+  ]);
 }
 
 describe('Execute: stream directive (legacy)', () => {
@@ -463,6 +506,104 @@ describe('Execute: stream directive (legacy)', () => {
       },
     ]);
   });
+  it('finishes incremental execution once when the consumer returns after the final payload', async () => {
+    let finishes = 0;
+    const result = await legacyExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream }'),
+      rootValue: { scalarList: ['item'] },
+      hooks: {
+        asyncWorkFinished() {
+          ++finishes;
+        },
+      },
+    });
+    assert('initialResult' in result);
+    for await (const patch of result.subsequentResults) {
+      if (!patch.hasNext) {
+        break;
+      }
+    }
+    await resolveOnNextTick();
+    expect(finishes).to.equal(1);
+  });
+
+  it('finishes incremental execution when the caller aborts before publication', async () => {
+    const controller = new AbortController();
+    const finished = promiseWithResolvers<undefined>();
+    expect(() =>
+      legacyExecuteIncrementally({
+        schema: cancellationSchema,
+        document: parse('{ scalarList @stream blocker }'),
+        rootValue: {
+          scalarList: ['item'],
+          blocker() {
+            controller.abort(new Error('caller stopped'));
+          },
+        },
+        abortSignal: controller.signal,
+        hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+      }),
+    ).to.throw('caller stopped');
+    await finished.promise;
+  });
+
+  describe('stored promises that reject before stream delivery', () => {
+    const expected = [
+      { data: { scalarListList: [['first']] }, hasNext: true },
+      {
+        incremental: [
+          { path: ['scalarListList', 1], items: Array<null>(100).fill(null) },
+        ],
+        hasNext: true,
+      },
+      {
+        incremental: [
+          {
+            path: ['scalarListList', 101],
+            items: [null],
+            errors: [
+              {
+                message: 'stored row',
+                locations: [{ line: 1, column: 3 }],
+                path: ['scalarListList', 101],
+              },
+            ],
+          },
+        ],
+        hasNext: true,
+      },
+      {
+        incremental: [
+          {
+            path: ['scalarListList', 102],
+            items: [[null]],
+            errors: [
+              {
+                message: 'stored item',
+                locations: [{ line: 1, column: 3 }],
+                path: ['scalarListList', 102, 0],
+              },
+            ],
+          },
+        ],
+        hasNext: false,
+      },
+    ];
+
+    it('reports errors at their item positions during lazy execution', async () => {
+      expectJSON(await completeStreamWithStoredPromises(false)).toDeepEqual(
+        expected,
+      );
+    });
+
+    it('reports errors at their item positions during early execution', async () => {
+      expectJSON(await completeStreamWithStoredPromises(true)).toDeepEqual(
+        expected,
+      );
+    });
+  });
+
   it('Does not execute early if not specified', async () => {
     const document = parse(`
       query {
@@ -522,6 +663,42 @@ describe('Execute: stream directive (legacy)', () => {
       },
     ]);
     expect(order).to.deep.equal([0, 1, 2]);
+  });
+  it('delivers ready eager items together while a later item is pending', async () => {
+    const first = promiseWithResolvers<string>();
+    const second = promiseWithResolvers<string>();
+    const last = promiseWithResolvers<string>();
+    const result = await legacyExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream }'),
+      rootValue: { scalarList: [first.promise, second.promise, last.promise] },
+      enableEarlyExecution: true,
+    });
+    assert('initialResult' in result);
+    expectJSON(result.initialResult).toDeepEqual({
+      data: { scalarList: [] },
+      hasNext: true,
+    });
+
+    const next = result.subsequentResults.next();
+    first.resolve('apple');
+    second.resolve('banana');
+    expectJSON(await next).toDeepEqual({
+      value: {
+        incremental: [{ items: ['apple', 'banana'], path: ['scalarList', 0] }],
+        hasNext: true,
+      },
+      done: false,
+    });
+
+    last.resolve('coconut');
+    expectJSON(await result.subsequentResults.next()).toDeepEqual({
+      value: {
+        incremental: [{ items: ['coconut'], path: ['scalarList', 2] }],
+        hasNext: false,
+      },
+      done: false,
+    });
   });
   it('Executes early if specified', async () => {
     const document = parse(`
@@ -1009,6 +1186,33 @@ describe('Execute: stream directive (legacy)', () => {
       },
     });
   });
+  describe('list iteration errors', () => {
+    const errors = [
+      {
+        message: 'iteration failed',
+        locations: [{ line: 1, column: 3 }],
+        path: ['scalarList'],
+      },
+    ];
+
+    it('reports an error reached in the initial payload', async () => {
+      expectJSON(await completeStreamWithIterationError(2)).toDeepEqual({
+        data: { scalarList: null },
+        errors,
+      });
+    });
+
+    it('reports an error reached in a subsequent payload', async () => {
+      expectJSON(await completeStreamWithIterationError(1)).toDeepEqual([
+        { data: { scalarList: ['first'] }, hasNext: true },
+        {
+          incremental: [{ items: null, path: ['scalarList'], errors }],
+          hasNext: false,
+        },
+      ]);
+    });
+  });
+
   it('Handles error thrown in async iterable after initialCount is reached', async () => {
     const document = parse(`
       query {
@@ -3070,6 +3274,30 @@ describe('Execute: stream directive (legacy)', () => {
 });
 
 describe('Execute: stream directive (legacy cancellation)', () => {
+  it('reads the finite synchronous source before its stream is cancelled', async () => {
+    let pulls = 0;
+    const source = {
+      [Symbol.iterator]() {
+        return this;
+      },
+      next() {
+        ++pulls;
+        return pulls <= 3
+          ? { done: false, value: 'item' }
+          : { done: true, value: undefined };
+      },
+    };
+    const response = await legacyExecuteIncrementally({
+      schema,
+      document: parse('{ scalarList @stream(initialCount: 1) }'),
+      rootValue: { scalarList: source },
+    });
+    assert('initialResult' in response);
+    expect(pulls).to.equal(4);
+    await response.subsequentResults[Symbol.asyncIterator]().return();
+    expect(pulls).to.equal(4);
+  });
+
   it('should stop streamed execution when aborted', async () => {
     const abortController = new AbortController();
     const document = parse(`
@@ -3458,52 +3686,28 @@ describe('Execute: stream directive (legacy cancellation)', () => {
     expect(deferredAuthorSpy.callCount).to.equal(0);
   });
 
-  it('stops when the stream queue is back-pressured and the consumer cancels', async () => {
-    const document = parse('{ scalarList @stream(initialCount: 0) }');
-    const { promise: reachedCapacity, resolve: resolveReachedCapacity } =
-      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
-      promiseWithResolvers<void>();
-    let count = 0;
-    let done = false;
-    const iterator = {
-      [Symbol.iterator]() {
-        return this;
-      },
-      next() {
-        if (done) {
-          return { value: undefined, done: true };
+  it('stops completing items when the stream queue is back-pressured and the consumer cancels', async () => {
+    const reachedCapacity = promiseWithResolvers<undefined>();
+    let completed = 0;
+    const friend = {
+      name() {
+        if (++completed === 100) {
+          reachedCapacity.resolve(undefined);
         }
-        count += 1;
-        if (count === 100) {
-          resolveReachedCapacity();
-        }
-        if (count > 100) {
-          done = true;
-        }
-        return { value: String(count), done: false };
-      },
-      return() {
-        throw new Error('ignored return error');
+        return 'friend';
       },
     };
-
-    const returnSpy = spyOnMethod(iterator, 'return');
-
     const result = await legacyExecuteIncrementally({
       schema,
-      document,
-      rootValue: {
-        scalarList: () => iterator,
-      },
+      document: parse('{ friendList @stream { name } }'),
+      rootValue: { friendList: Array<typeof friend>(101).fill(friend) },
       enableEarlyExecution: true,
     });
     assert('initialResult' in result);
-
-    await reachedCapacity;
-    await resolveOnNextTick();
+    await reachedCapacity.promise;
     const stream = result.subsequentResults[Symbol.asyncIterator]();
     await expectPromise(stream.return()).toResolve();
-    expect(returnSpy.callCount).to.equal(0);
+    expect(completed).to.equal(100);
   });
 
   it('cancels tasks and streams when aborted before initial execution finishes', async () => {

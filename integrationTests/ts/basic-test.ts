@@ -1,4 +1,7 @@
-import type { ExecutionResult } from 'graphql/execution';
+import type {
+  ExecutionResult,
+  FormattedIncrementalStreamResult,
+} from 'graphql/execution';
 
 import { graphqlSync } from 'graphql';
 import { GraphQLString, GraphQLSchema, GraphQLObjectType } from 'graphql/type';
@@ -32,3 +35,8 @@ const result: ExecutionResult = graphqlSync({
   `,
   variableValues: { who: 'Dolly' },
 });
+
+const streamedNames: FormattedIncrementalStreamResult = {
+  id: '0',
+  items: ['Dolly'],
+};

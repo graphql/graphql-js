@@ -1,5 +1,6 @@
 /** @category Request Pipeline */
 
+import { ignoreRejection } from './jsutils/ignoreRejection.ts';
 import { isPromiseLike } from './jsutils/isPromise.ts';
 import type { PromiseOrValue } from './jsutils/PromiseOrValue.ts';
 
@@ -10,14 +11,15 @@ import type { DocumentNode } from './language/ast.ts';
 import type { ParseOptions } from './language/parser.ts';
 import type { Source } from './language/source.ts';
 
-import type { GraphQLSchema } from './type/schema.ts';
 import { validateSchema } from './type/validate.ts';
 
 import type { ValidationOptions } from './validation/validate.ts';
 import type { ValidationRule } from './validation/ValidationContext.ts';
 
+import { execute, executeSyncImpl } from './execution/execute.ts';
 import type { ExecutionArgs } from './execution/ExecutionArgs.ts';
 import type { ExecutionResult } from './execution/Executor.ts';
+import { SYNC_EXECUTION_ERROR } from './execution/SynchronousExecutor.ts';
 
 import type { GraphQLHarness } from './harness.ts';
 import { defaultHarness } from './harness.ts';
@@ -161,9 +163,29 @@ export interface GraphQLArgs
  * ```
  * @category Request Pipeline
  */
-export function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
-  // Always return a Promise for a consistent API.
-  return new Promise((resolve) => resolve(graphqlImpl(args)));
+export async function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
+  const harness = args.harness ?? defaultHarness;
+  const { schema } = args;
+  let document = parseRequest(args, harness);
+  if (isPromiseLike(document)) {
+    try {
+      document = await document;
+    } catch (syntaxError) {
+      return { errors: [ensureGraphQLError(syntaxError)] };
+    }
+  }
+  if (!('kind' in document)) {
+    return document;
+  }
+
+  let errors = harness.validate(schema, document, args.rules, args);
+  if (isPromiseLike(errors)) {
+    errors = await errors;
+  }
+  if (errors.length > 0) {
+    return { errors };
+  }
+  return harness.execute({ ...args, document });
 }
 
 /**
@@ -219,78 +241,43 @@ export function graphql(args: GraphQLArgs): Promise<ExecutionResult> {
  * @category Request Pipeline
  */
 export function graphqlSync(args: GraphQLArgs): ExecutionResult {
-  const result = graphqlImpl(args);
-
-  // Assert that the execution was synchronous.
-  if (isPromiseLike(result)) {
-    throw new Error('GraphQL execution failed to complete synchronously.');
+  const harness = args.harness ?? defaultHarness;
+  const document = requireSynchronous(parseRequest(args, harness));
+  if (!('kind' in document)) {
+    return document;
+  }
+  const errors = requireSynchronous(
+    harness.validate(args.schema, document, args.rules, args),
+  );
+  if (errors.length > 0) {
+    return { errors };
   }
 
-  return result;
+  const executionArgs = { ...args, document };
+  return harness.execute === execute
+    ? executeSyncImpl(executionArgs, true)
+    : requireSynchronous(harness.execute(executionArgs));
 }
 
-function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
-  const harness = args.harness ?? defaultHarness;
-  const { schema, source } = args;
-
-  // Validate Schema
-  const schemaValidationErrors = validateSchema(schema);
-  if (schemaValidationErrors.length > 0) {
-    return { errors: schemaValidationErrors };
+function requireSynchronous<T>(value: PromiseOrValue<T>): T {
+  if (isPromiseLike(value)) {
+    ignoreRejection(value);
+    throw new Error(SYNC_EXECUTION_ERROR);
   }
+  return value;
+}
 
-  // Parse
-  let document;
+function parseRequest(
+  args: GraphQLArgs,
+  harness: GraphQLHarness,
+): PromiseOrValue<DocumentNode> | { errors: ReadonlyArray<GraphQLError> } {
+  const errors = validateSchema(args.schema);
+  if (errors.length > 0) {
+    return { errors };
+  }
   try {
-    document = harness.parse(source, args);
+    return harness.parse(args.source, args);
   } catch (syntaxError) {
     return { errors: [ensureGraphQLError(syntaxError)] };
   }
-
-  if (isPromiseLike(document)) {
-    return document.then(
-      (resolvedDocument) =>
-        validateAndExecute(harness, args, schema, resolvedDocument),
-      (syntaxError: unknown) => ({ errors: [ensureGraphQLError(syntaxError)] }),
-    );
-  }
-
-  return validateAndExecute(harness, args, schema, document);
-}
-
-function validateAndExecute(
-  harness: GraphQLHarness,
-  args: GraphQLArgs,
-  schema: GraphQLSchema,
-  document: DocumentNode,
-): PromiseOrValue<ExecutionResult> {
-  // Validate
-  const validationResult = harness.validate(schema, document, args.rules, args);
-
-  if (isPromiseLike(validationResult)) {
-    return validationResult.then((resolvedValidationResult) =>
-      checkValidationAndExecute(
-        harness,
-        args,
-        resolvedValidationResult,
-        document,
-      ),
-    );
-  }
-
-  return checkValidationAndExecute(harness, args, validationResult, document);
-}
-
-function checkValidationAndExecute(
-  harness: GraphQLHarness,
-  args: GraphQLArgs,
-  validationResult: ReadonlyArray<GraphQLError>,
-  document: DocumentNode,
-): PromiseOrValue<ExecutionResult> {
-  if (validationResult.length > 0) {
-    return { errors: validationResult };
-  }
-
-  // Execute
-  return harness.execute({ ...args, document });
 }

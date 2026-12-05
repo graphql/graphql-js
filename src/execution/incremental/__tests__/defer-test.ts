@@ -4301,6 +4301,25 @@ describe('Execute: defer directive', () => {
     );
   });
 
+  it('reports cancellation on the next pull even after cleanup has finished', async () => {
+    const controller = new AbortController();
+    const result = await experimentalExecuteIncrementally({
+      schema: cancellationSchema,
+      document: parse('{ ... @defer { scalarList } }'),
+      abortSignal: controller.signal,
+    });
+    assert('initialResult' in result);
+    controller.abort(new Error('delivery cancelled'));
+    await resolveOnNextTick();
+
+    const iterator = result.subsequentResults[Symbol.asyncIterator]();
+    await expectPromise(iterator.next()).toRejectWith('delivery cancelled');
+    expect(await iterator.next()).to.deep.equal({
+      done: true,
+      value: undefined,
+    });
+  });
+
   it('cancels pending deferred execution groups', async () => {
     const abortController = new AbortController();
     const { promise: slowPromise } = promiseWithResolvers<unknown>();

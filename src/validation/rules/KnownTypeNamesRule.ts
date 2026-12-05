@@ -78,21 +78,22 @@ export function KnownTypeNamesRule(
           return;
         }
 
-        let suggestedTypes: Array<string> = [];
+        let suggestion = '';
         if (!context.hideSuggestions) {
           typeNames ??= [
             ...new Set([...Object.keys(existingTypesMap), ...definedTypeNames]),
           ];
-          suggestedTypes = suggestionList(
-            typeName,
-            isSDL ? [...standardTypeNames, ...typeNames] : typeNames,
+          suggestion = didYouMean(
+            suggestionList(
+              typeName,
+              isSDL ? [...standardTypeNames, ...typeNames] : typeNames,
+            ),
           );
         }
         context.reportError(
-          new GraphQLError(
-            `Unknown type ${typeName}.` + didYouMean(suggestedTypes),
-            { nodes: node },
-          ),
+          new GraphQLError(`Unknown type ${typeName}.` + suggestion, {
+            nodes: node,
+          }),
         );
       }
     },

@@ -378,6 +378,9 @@ describe('Execute: Handles inputs', () => {
             },
           ],
         });
+        expect(TestFaultyScalarGraphQLError.message).to.equal(
+          'FaultyScalarErrorMessage',
+        );
       });
     });
 
@@ -490,6 +493,22 @@ describe('Execute: Handles inputs', () => {
               message:
                 'Variable $input has invalid default value: String cannot represent a non string value: 123',
               locations: [{ line: 1, column: 8 }],
+            },
+          ],
+        });
+      });
+
+      it('preserves scalar error extensions on a variable default', () => {
+        const result = executeQuery(
+          'query ($v: FaultyScalar = 1) { fieldWithObjectInput(input: { c: "ok", e: $v }) }',
+        );
+        expectJSON(result).toDeepEqual({
+          errors: [
+            {
+              message:
+                'Variable $v has invalid default value: FaultyScalarErrorMessage',
+              locations: [{ line: 1, column: 8 }],
+              extensions: { code: 'FaultyScalarErrorExtensionCode' },
             },
           ],
         });
@@ -631,7 +650,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable $input has invalid value at .e: Argument TestType.fieldWithObjectInput(input:) has invalid value at .e: FaultyScalarErrorMessage',
+                'Variable $input has invalid value at .e: FaultyScalarErrorMessage',
               locations: [{ line: 2, column: 16 }],
               extensions: { code: 'FaultyScalarErrorExtensionCode' },
             },
@@ -1604,6 +1623,23 @@ describe('Execute: Handles inputs', () => {
             message:
               'Variable $value defined by fragment a has invalid default value: String cannot represent a non string value: 123',
             locations: [{ line: 1, column: 9 }],
+          },
+        ],
+      });
+    });
+
+    it('preserves scalar error extensions on a fragment variable default', () => {
+      const result = executeQueryWithFragmentArguments(
+        'query { ...F } fragment F($v: FaultyScalar = 1) on TestType { fieldWithObjectInput(input: { c: "ok", e: $v }) }',
+      );
+      expectJSON(result).toDeepEqual({
+        data: null,
+        errors: [
+          {
+            message:
+              'Variable $v defined by fragment F has invalid default value: FaultyScalarErrorMessage',
+            locations: [{ line: 1, column: 9 }],
+            extensions: { code: 'FaultyScalarErrorExtensionCode' },
           },
         ],
       });

@@ -4,17 +4,56 @@ import { expect } from 'chai';
 
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 
+import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
+
 import { parse } from '../../language/parser.ts';
 
+import type { GraphQLResolveInfo } from '../../type/definition.ts';
 import { GraphQLObjectType } from '../../type/definition.ts';
+import { GraphQLStreamDirective } from '../../type/directives.ts';
 import { GraphQLString } from '../../type/scalars.ts';
 import { GraphQLSchema } from '../../type/schema.ts';
 
 import { validate } from '../../validation/validate.ts';
 
+import { buildSchema } from '../../utilities/buildASTSchema.ts';
+
 import { graphqlSync } from '../../graphql.ts';
 
 import { execute, executeSync } from '../execute.ts';
+
+async function expectPendingMutationAborted(
+  executeSynchronously: typeof executeSync | typeof graphqlSync,
+) {
+  const pending = promiseWithResolvers<string>();
+  const finished = promiseWithResolvers<undefined>();
+  let resolverSignal: AbortSignal | undefined;
+  let nextFieldCalled = false;
+  const source = 'mutation { first second }';
+  expect(() =>
+    executeSynchronously({
+      schema: buildSchema(
+        'type Query { noop: String } type Mutation { first: String second: String }',
+      ),
+      source,
+      document: parse(source),
+      rootValue: {
+        first(_args: unknown, _context: unknown, info: GraphQLResolveInfo) {
+          resolverSignal = info.getAbortSignal();
+          return pending.promise;
+        },
+        second() {
+          nextFieldCalled = true;
+        },
+      },
+      hooks: { asyncWorkFinished: () => finished.resolve(undefined) },
+    }),
+  ).to.throw('GraphQL execution failed to complete synchronously.');
+  expect(resolverSignal?.aborted).to.equal(true);
+  pending.resolve('done');
+  await finished.promise;
+  expect(nextFieldCalled).to.equal(false);
+}
 
 describe('Execute: synchronously when possible', () => {
   const schema = new GraphQLSchema({
@@ -91,6 +130,32 @@ describe('Execute: synchronously when possible', () => {
     expect(await result).to.deep.equal({
       data: { syncField: 'rootValue', asyncField: 'rootValue' },
     });
+  });
+
+  describe('aborting an asynchronous mutation during synchronous execution', () => {
+    it('aborts pending work before executeSync throws', () =>
+      expectPendingMutationAborted(executeSync));
+
+    it('aborts pending work before graphqlSync throws', () =>
+      expectPendingMutationAborted(graphqlSync));
+  });
+
+  it('preserves the schema policy of each synchronous entry point', () => {
+    const streamSchema = new GraphQLSchema({
+      ...schema.toConfig(),
+      directives: [GraphQLStreamDirective],
+    });
+    const source = '{ syncField }';
+    expect(
+      executeSync({
+        schema: streamSchema,
+        document: parse(source),
+        rootValue: 'ok',
+      }),
+    ).to.deep.equal({ data: { syncField: 'ok' } });
+    expect(() => graphqlSync({ schema: streamSchema, source })).to.throw(
+      'The provided schema unexpectedly contains experimental directives',
+    );
   });
 
   describe('executeSync', () => {

@@ -8,8 +8,17 @@ import { PossibleTypeExtensionsRule } from '../rules/PossibleTypeExtensionsRule.
 
 import { expectSDLValidationErrors } from './harness.ts';
 
-function expectSDLErrors(sdlStr: string, schema?: GraphQLSchema) {
-  return expectSDLValidationErrors(schema, PossibleTypeExtensionsRule, sdlStr);
+function expectSDLErrors(
+  sdlStr: string,
+  schema?: GraphQLSchema,
+  hideSuggestions = false,
+) {
+  return expectSDLValidationErrors(
+    schema,
+    PossibleTypeExtensionsRule,
+    sdlStr,
+    hideSuggestions,
+  );
 }
 
 function expectValidSDL(sdlStr: string, schema?: GraphQLSchema) {
@@ -44,6 +53,28 @@ describe('Validate: Possible type extensions', () => {
       extend enum FooEnum @dummy
       extend input FooInputObject @dummy
     `);
+  });
+
+  it('rejects @oneOf on an input object extension', () => {
+    const extension = 'extend input Choice @oneOf';
+    const error = {
+      message:
+        'Directive @oneOf cannot be used on an input object type extension.',
+      locations: [{ line: 1, column: 21 }],
+    };
+    expectSDLErrors(`${extension}\ninput Choice { a: Int }`).toDeepEqual([
+      error,
+    ]);
+    expectSDLErrors(
+      extension,
+      buildSchema('input Choice { a: Int }'),
+    ).toDeepEqual([error]);
+  });
+
+  it('allows adding fields to an input object defined with @oneOf', () => {
+    expectValidSDL(
+      'input Choice @oneOf { a: Int } extend input Choice { b: Int }',
+    );
   });
 
   it('many extensions per type', () => {
@@ -91,6 +122,22 @@ describe('Validate: Possible type extensions', () => {
       { message, locations: [{ line: 7, column: 20 }] },
       { message, locations: [{ line: 8, column: 19 }] },
       { message, locations: [{ line: 9, column: 20 }] },
+    ]);
+  });
+
+  it('extending unknown type (no suggestions)', () => {
+    expectSDLErrors(
+      `
+      type Known
+      extend type Unknown @dummy
+    `,
+      undefined,
+      true,
+    ).toDeepEqual([
+      {
+        message: 'Cannot extend type Unknown because it is not defined.',
+        locations: [{ line: 3, column: 19 }],
+      },
     ]);
   });
 

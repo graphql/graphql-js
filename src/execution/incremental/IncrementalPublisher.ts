@@ -6,9 +6,7 @@ import { pathToArray } from '../../jsutils/Path.ts';
 import { ensureGraphQLError } from '../../error/ensureGraphQLError.ts';
 import type { GraphQLError } from '../../error/GraphQLError.ts';
 
-import { mapAsyncIterable } from '../mapAsyncIterable.ts';
-import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
-
+import { createSubsequentResults } from './createSubsequentResults.ts';
 import type {
   CompletedResult,
   DeliveryGroup,
@@ -52,40 +50,29 @@ export class IncrementalPublisher {
     errors: ReadonlyArray<GraphQLError>,
     work: IncrementalWork,
     abortSignal: AbortSignal | undefined,
-    onFinished: () => void,
+    onFinished: (reason?: unknown) => void,
   ): ExperimentalIncrementalExecutionResults {
-    const { initialGroups, initialStreams, events } = createWorkQueue<
+    const workQueue = createWorkQueue<
       ExecutionGroupValue,
       StreamItemValue,
       DeliveryGroup,
       ItemStream
     >(work);
 
-    function abort(): void {
-      subsequentResults.throw(abortSignal?.reason).catch(() => {
-        // Ignore errors
-      });
-    }
-
-    if (abortSignal) {
-      abortSignal.addEventListener('abort', abort);
-    }
-    const onWorkQueueFinished = () => {
-      onFinished();
-      abortSignal?.removeEventListener('abort', abort);
-    };
-
-    const pending = this._toPendingResults(initialGroups, initialStreams);
+    const pending = this._toPendingResults(
+      workQueue.initialGroups,
+      workQueue.initialStreams,
+    );
 
     const initialResult: InitialIncrementalExecutionResult = errors.length
       ? { errors, data, pending, hasNext: true }
       : { data, pending, hasNext: true };
 
-    const subsequentResults = withConcurrentAbruptClose(
-      mapAsyncIterable(events, (batch) =>
-        this._handleBatch(batch, onWorkQueueFinished),
-      ),
-      () => onWorkQueueFinished(),
+    const subsequentResults = createSubsequentResults(
+      workQueue,
+      (batch) => this._handleBatch(batch),
+      onFinished,
+      abortSignal,
     );
 
     return {
@@ -143,7 +130,6 @@ export class IncrementalPublisher {
         ItemStream
       >
     >,
-    onWorkQueueFinished: (() => void) | undefined,
   ): SubsequentIncrementalExecutionResult {
     const context: SubsequentIncrementalExecutionResultContext = {
       pending: [],
@@ -153,7 +139,7 @@ export class IncrementalPublisher {
     };
 
     for (const event of batch) {
-      this._handleWorkQueueEvent(event, context, onWorkQueueFinished);
+      this._handleWorkQueueEvent(event, context);
     }
 
     const { incremental, completed, pending, hasNext } = context;
@@ -180,7 +166,6 @@ export class IncrementalPublisher {
       ItemStream
     >,
     context: SubsequentIncrementalExecutionResultContext,
-    onWorkQueueFinished: (() => void) | undefined,
   ): void {
     switch (event.kind) {
       case 'GROUP_VALUES': {
@@ -268,7 +253,6 @@ export class IncrementalPublisher {
         break;
       }
       case 'WORK_QUEUE_TERMINATION': {
-        onWorkQueueFinished?.();
         context.hasNext = false;
         break;
       }

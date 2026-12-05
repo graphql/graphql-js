@@ -1,5 +1,6 @@
 /** @category Execution */
 
+import { ignoreRejection } from '../jsutils/ignoreRejection.ts';
 import { inspect } from '../jsutils/inspect.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
@@ -13,7 +14,6 @@ import { GraphQLError } from '../error/GraphQLError.ts';
 import { locatedError } from '../error/locatedError.ts';
 
 import type {
-  FieldNode,
   FragmentDefinitionNode,
   OperationDefinitionNode,
 } from '../language/ast.ts';
@@ -56,6 +56,11 @@ import { getVariableSignature } from './getVariableSignature.ts';
 import type { ExperimentalIncrementalExecutionResults } from './incremental/IncrementalExecutor.ts';
 import { IncrementalExecutor } from './incremental/IncrementalExecutor.ts';
 import { mapAsyncIterable } from './mapAsyncIterable.ts';
+import { returnIteratorCatchingErrors } from './returnIteratorCatchingErrors.ts';
+import {
+  SYNC_EXECUTION_ERROR,
+  SynchronousExecutor,
+} from './SynchronousExecutor.ts';
 import { getArgumentValues, getVariableValues } from './values.ts';
 
 const UNEXPECTED_EXPERIMENTAL_DIRECTIVES =
@@ -69,9 +74,8 @@ export type RootSelectionSetExecutor = (
 /**
  * Implements the "Executing requests" section of the GraphQL specification.
  *
- * Returns either a synchronous ExecutionResult (if all encountered resolvers
- * are synchronous), or a Promise of an ExecutionResult that will eventually be
- * resolved and never rejected.
+ * Returns an ExecutionResult for synchronous execution or a promise for one
+ * when execution is asynchronous.
  *
  * If the schema is invalid, an error will be thrown immediately. GraphQL
  * request errors, including missing operations and variable coercion errors,
@@ -82,6 +86,10 @@ export type RootSelectionSetExecutor = (
  * are omitted; sibling fields continue to execute. Errors from fields of
  * non-null type may propagate to the nearest nullable parent, which can be the
  * entire response data.
+ *
+ * If a running operation is aborted, synchronous execution throws an
+ * `AbortedGraphQLExecutionError` and asynchronous execution rejects with it.
+ * Its `abortedResult` holds the partial result or a promise for it.
  *
  * This function does not support incremental delivery (`@defer` and `@stream`).
  * Use `experimentalExecuteIncrementally` to execute operations with
@@ -111,11 +119,19 @@ export type RootSelectionSetExecutor = (
  * ```
  */
 export function execute(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
+  return executeWithTracing(args, executeRootSelectionSet, true);
+}
+
+function executeWithTracing<T>(
+  args: ExecutionArgs,
+  executeRoot: (validated: ValidatedExecutionArgs) => T,
+  singlePayloadSchema?: true,
+): ExecutionResult | T {
   if (!shouldTrace(executeChannel)) {
-    return executeImpl(args);
+    return executeImpl(args, executeRoot, singlePayloadSchema);
   }
   return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    executeImpl(args),
+    executeImpl(args, executeRoot, singlePayloadSchema),
   );
 }
 
@@ -148,19 +164,19 @@ function buildOperationContextFromArgs(
   };
 }
 
-function executeImpl(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
-  if (args.schema.getDirective('defer') || args.schema.getDirective('stream')) {
+function executeImpl<T>(
+  args: ExecutionArgs,
+  executeRoot: (validated: ValidatedExecutionArgs) => T,
+  singlePayloadSchema?: true,
+): ExecutionResult | T {
+  if (
+    singlePayloadSchema &&
+    (args.schema.getDirective('defer') || args.schema.getDirective('stream'))
+  ) {
     throw new Error(UNEXPECTED_EXPERIMENTAL_DIRECTIVES);
   }
-
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return executeRootSelectionSet(validatedExecutionArgs);
+  const validated = validateExecutionArgs(args);
+  return 'schema' in validated ? executeRoot(validated) : { errors: validated };
 }
 
 /**
@@ -200,54 +216,14 @@ function executeImpl(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
 export function experimentalExecuteIncrementally(
   args: ExecutionArgs,
 ): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  if (!shouldTrace(executeChannel)) {
-    return experimentalExecuteIncrementallyImpl(args);
-  }
-  return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    experimentalExecuteIncrementallyImpl(args),
-  );
-}
-
-function experimentalExecuteIncrementallyImpl(
-  args: ExecutionArgs,
-): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  // If the request cannot produce valid execution arguments, return a
-  // "Response" with only errors.
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return experimentalExecuteRootSelectionSet(validatedExecutionArgs);
+  return executeWithTracing(args, experimentalExecuteRootSelectionSet);
 }
 
 /** @internal */
 export function executeIgnoringIncremental(
   args: ExecutionArgs,
 ): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  if (!shouldTrace(executeChannel)) {
-    return executeIgnoringIncrementalImpl(args);
-  }
-  return traceMixed(executeChannel, buildOperationContextFromArgs(args), () =>
-    executeIgnoringIncrementalImpl(args),
-  );
-}
-
-function executeIgnoringIncrementalImpl(
-  args: ExecutionArgs,
-): PromiseOrValue<ExecutionResult | ExperimentalIncrementalExecutionResults> {
-  // If the request cannot produce valid execution arguments, return a
-  // "Response" with only errors.
-  const validatedExecutionArgs = validateExecutionArgs(args);
-
-  // Return early errors if execution context failed.
-  if (!('schema' in validatedExecutionArgs)) {
-    return { errors: validatedExecutionArgs };
-  }
-
-  return executeRootSelectionSetIgnoringIncremental(validatedExecutionArgs);
+  return executeWithTracing(args, executeRootSelectionSetIgnoringIncremental);
 }
 
 /**
@@ -361,14 +337,29 @@ export function executeRootSelectionSetIgnoringIncremental(
  * ```
  */
 export function executeSync(args: ExecutionArgs): ExecutionResult {
-  const result = experimentalExecuteIncrementally(args);
+  return executeSyncImpl(args);
+}
 
-  // Assert that the execution was synchronous.
-  if (isPromise(result) || 'initialResult' in result) {
-    throw new Error('GraphQL execution failed to complete synchronously.');
+/** @internal */
+export function executeSyncImpl(
+  args: ExecutionArgs,
+  singlePayloadSchema?: true,
+): ExecutionResult {
+  return executeWithTracing(args, executeRoot, singlePayloadSchema);
+
+  function executeRoot(validated: ValidatedExecutionArgs): ExecutionResult {
+    const executor = singlePayloadSchema
+      ? new ExecutorThrowingOnIncremental(validated)
+      : new SynchronousExecutor(validated);
+    const result = executor.executeRootSelectionSet();
+    if (isPromise(result)) {
+      ignoreRejection(result);
+      const reason = new Error(SYNC_EXECUTION_ERROR);
+      executor.abort(reason);
+      throw reason;
+    }
+    return result;
   }
-
-  return result;
 }
 
 /**
@@ -735,6 +726,7 @@ export function validateExecutionArgs(
     fieldResolver,
     typeResolver,
     subscribeFieldResolver,
+    createResultMap,
     abortSignal: externalAbortSignal,
     enableEarlyExecution,
     hooks,
@@ -860,6 +852,7 @@ export function validateExecutionArgs(
     fieldResolver: fieldResolver ?? defaultFieldResolver,
     typeResolver: typeResolver ?? defaultTypeResolver,
     subscribeFieldResolver: subscribeFieldResolver ?? defaultFieldResolver,
+    createResultMap,
     hideSuggestions,
     errorPropagation,
     externalAbortSignal: externalAbortSignal ?? undefined,
@@ -1060,15 +1053,11 @@ export function mapSourceToResponseEvent(
     return rootSelectionSetExecutor(perEventExecutionArgs);
   }
 
-  const externalAbortSignal = validatedExecutionArgs.externalAbortSignal;
-  if (externalAbortSignal) {
-    const generator = mapAsyncIterable(sourceEventStream, mapFn);
-    return {
-      ...generator,
-      next: () => cancellablePromise(generator.next(), externalAbortSignal),
-    };
-  }
-  return mapAsyncIterable(sourceEventStream, mapFn);
+  return mapAsyncIterable(
+    sourceEventStream,
+    mapFn,
+    validatedExecutionArgs.externalAbortSignal,
+  );
 }
 
 function executeSubscription(
@@ -1102,6 +1091,13 @@ function executeSubscription(
     hideSuggestions,
   );
 
+  if (groupedFieldSet.size !== 1) {
+    throw new GraphQLError(
+      'Subscription must select exactly one top level field.',
+      { nodes: operation.selectionSet },
+    );
+  }
+
   const firstRootField = groupedFieldSet.entries().next().value as [
     string,
     FieldDetailsList,
@@ -1120,8 +1116,9 @@ function executeSubscription(
     );
   }
 
-  const sharedExecutionContext =
-    createSharedExecutionContext(externalAbortSignal);
+  const sharedExecutionContext = createSharedExecutionContext(
+    () => externalAbortSignal,
+  );
   const path = addPath(undefined, responseName, rootType.name);
   const info = buildResolveInfo(
     validatedExecutionArgs,
@@ -1136,6 +1133,8 @@ function executeSubscription(
   try {
     // Implements the "ResolveFieldEventStream" algorithm from GraphQL specification.
     // It differs from "ResolveFieldValue" due to providing a different `resolveFn`.
+
+    externalAbortSignal?.throwIfAborted();
 
     // Build a JS object of arguments from the field.arguments AST, using the
     // variables scope to fulfill any variable references.
@@ -1158,23 +1157,38 @@ function executeSubscription(
     const result = resolveFn(rootValue, args, contextValue, info);
 
     if (isPromiseLike(result)) {
-      const promisedResult = Promise.resolve(result);
-      const promise = externalAbortSignal
-        ? cancellablePromise(promisedResult, externalAbortSignal)
-        : promisedResult;
-      return promise
-        .then(assertEventStream)
-        .then(undefined, (error: unknown) => {
-          throw locatedError(
-            error,
-            toNodes(fieldDetailsList),
-            pathToArray(path),
-          );
-        });
+      return resolvePromisedEventStream(result, externalAbortSignal).then(
+        undefined,
+        (error: unknown) => {
+          throw locatedError(error, fieldNodes, pathToArray(path));
+        },
+      );
     }
     return assertEventStream(result);
   } catch (error) {
     throw locatedError(error, fieldNodes, pathToArray(path));
+  }
+}
+
+function resolvePromisedEventStream(
+  result: PromiseLike<unknown>,
+  abortSignal: AbortSignal | undefined,
+): Promise<AsyncIterable<unknown>> {
+  const promisedResult = Promise.resolve(result);
+  const promise = abortSignal
+    ? cancellablePromise(promisedResult, abortSignal)
+    : promisedResult;
+  return promise.then(assertEventStream, (error: unknown) => {
+    if (abortSignal?.aborted) {
+      ignoreRejection(promisedResult.then(closeEventStream));
+    }
+    throw error;
+  });
+}
+
+function closeEventStream(result: unknown): PromiseOrValue<void> {
+  if (isAsyncIterable(result)) {
+    return returnIteratorCatchingErrors(result[Symbol.asyncIterator]());
   }
 }
 
@@ -1192,8 +1206,4 @@ function assertEventStream(result: unknown): AsyncIterable<unknown> {
   }
 
   return result;
-}
-
-function toNodes(fieldDetailsList: FieldDetailsList): ReadonlyArray<FieldNode> {
-  return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
 }

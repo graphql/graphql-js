@@ -27,7 +27,7 @@ import type {
 } from '../../type/definition.ts';
 import {
   getNamedType,
-  isInterfaceType,
+  isCompositeType,
   isLeafType,
   isListType,
   isNonNullType,
@@ -521,6 +521,11 @@ function collectConflictsBetweenFragments(
   }
 
   if (fragment1 === fragment2) {
+    // Spreads below mutually exclusive parent fields are never collected for
+    // the same object, so their fragment arguments may differ.
+    if (areMutuallyExclusive) {
+      return;
+    }
     if (comparedFragmentPairs.has(fragment1, fragment2, false)) {
       return;
     }
@@ -1237,10 +1242,9 @@ function collectFieldsImpl(
     switch (selection.kind) {
       case Kind.FIELD: {
         const fieldName = selection.name.value;
-        let fieldDef;
-        if (isObjectType(parentType) || isInterfaceType(parentType)) {
-          fieldDef = parentType.getFields()[fieldName];
-        }
+        const fieldDef = isCompositeType(parentType)
+          ? validationContext.getSchema().getField(parentType, fieldName)
+          : undefined;
         const responseName = selection.alias
           ? selection.alias.value
           : fieldName;

@@ -1,24 +1,25 @@
-import { invariant } from '../../jsutils/invariant.ts';
-import { isPromise, isPromiseLike } from '../../jsutils/isPromise.ts';
+import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
+import { isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
 import { withConcurrentAbruptClose } from '../withConcurrentAbruptClose.ts';
 
-type Settled<T> =
-  | { status: 'fulfilled'; value: T }
-  | { status: 'rejected'; reason: unknown };
+interface Rejected {
+  status: 'rejected';
+  reason: unknown;
+}
+
+type Settled<T> = { status: 'fulfilled'; value: T } | Rejected;
+
+interface Abortable {
+  abort: (reason?: unknown) => void;
+}
 
 interface ItemEntry<T> {
-  kind: 'item';
+  abortable?: Abortable | undefined;
   settled?: Settled<T>;
 }
-
-interface StopEntry {
-  kind: 'stop';
-}
-
-type Entry<T> = ItemEntry<T> | StopEntry;
 
 interface BatchRequest<T> {
   resolve: (generator: Generator<T> | undefined) => void;
@@ -26,7 +27,10 @@ interface BatchRequest<T> {
 }
 
 interface QueueExecutorOptions<T> {
-  push: (item: PromiseLike<T> | T) => PromiseOrValue<void>;
+  push: (
+    item: PromiseLike<T> | T,
+    abortable?: Abortable,
+  ) => PromiseOrValue<void>;
   stop: (reason?: unknown) => PromiseOrValue<void>;
   onStop: (cleanup: (reason?: unknown) => PromiseOrValue<void>) => void;
   started: Promise<void>;
@@ -45,10 +49,12 @@ interface QueueExecutorOptions<T> {
  * another item is ready, call `stop` when no more values will be produced
  * (optionally supplying an error), register stop-time cleanup via `onStop`,
  * and await `started` when setup should run only after iteration begins.
+ * Once stop is requested, `push` throws and the producer remains responsible
+ * for handling any promise it tried to push.
  * Because `push`, `stop`, and `onStop` are plain functions, executors can
  * hoist them into outside scopes or pass them to helpers. If the executor
- * throws or its returned promise rejects, the queue treats it as `stop(error)`
- * and propagates the failure.
+ * throws or its returned promise rejects, the queue propagates the failure
+ * to the consumer.
  *
  * The `initialCapacity` argument (default `1`) governs backpressure. Capacity
  * is the maximum number of buffered items allowed before a push must wait.
@@ -79,9 +85,9 @@ interface QueueExecutorOptions<T> {
  */
 export class Queue<T> {
   private _capacity: number;
-  private _backlog = 0;
   private _waiters: Array<() => void> = [];
-  private _entries: Array<Entry<T>> = [];
+  private _entries: Array<ItemEntry<T>> = [];
+  private _stopOutcome: 'stop' | Rejected | undefined;
   private _isStopped = false;
   private _stopRequested = false;
   private _stopCleanupCallbacks: Array<
@@ -112,19 +118,16 @@ export class Queue<T> {
     try {
       const result = executor({
         push: this._push.bind(this),
-        stop: this._stop.bind(this),
+        stop: (reason) =>
+          this._stop(reason === undefined ? undefined : { reason }),
         onStop: this._onStop.bind(this),
         started,
       });
       if (isPromiseLike(result)) {
-        result.then(undefined, this._stop.bind(this));
+        result.then(undefined, (reason: unknown) => this._stop({ reason }));
       }
-    } catch (error) {
-      const stopped = this._stop(error);
-      if (isPromise(stopped)) {
-        /* node:coverage ignore next */
-        stopped.catch(() => undefined);
-      }
+    } catch (reason) {
+      ignoreRejection(this._stop({ reason }));
     }
   }
 
@@ -143,9 +146,6 @@ export class Queue<T> {
   }
 
   cancel(): PromiseOrValue<void> {
-    if (this._stopRequested) {
-      return this._stopCompletion;
-    }
     return this._terminate(undefined, () => {
       this._isStopped = true;
       this._batchRequests.forEach((request) => request.resolve(undefined));
@@ -154,21 +154,14 @@ export class Queue<T> {
   }
 
   abort(reason?: unknown): PromiseOrValue<void> {
-    if (this._stopRequested) {
-      return this._stopCompletion;
-    }
     return this._terminate(reason, () => {
       this._isStopped = true;
       if (this._batchRequests.size) {
-        this._batchRequests.forEach((request) => request.reject(reason));
-        this._batchRequests.clear();
+        this._rejectBatchRequests(reason);
         return;
       }
       // save rejection for later batch requests
-      this._entries.push({
-        kind: 'item',
-        settled: { status: 'rejected', reason },
-      });
+      this._stopOutcome = { status: 'rejected', reason };
     });
   }
 
@@ -181,8 +174,11 @@ export class Queue<T> {
         promiseWithResolvers<void>();
 
       const wrappedBatch = (function* wrapper(): Generator<T> {
-        yield* generator;
-        resolve();
+        try {
+          yield* generator;
+        } finally {
+          resolve();
+        }
       })();
 
       await Promise.all([reducer(wrappedBatch), drained]);
@@ -213,27 +209,19 @@ export class Queue<T> {
   }
 
   private _flush(): void {
-    while (this._waiters.length > 0 && this._backlog < this._capacity) {
+    while (this._waiters.length > 0 && this._entries.length < this._capacity) {
       this._waiters.shift()?.();
     }
   }
 
   private _reserve(): PromiseOrValue<void> {
-    this._backlog += 1;
-    if (this._backlog < this._capacity) {
+    if (this._entries.length + 1 < this._capacity) {
       return undefined;
     }
     // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
     const { promise, resolve } = promiseWithResolvers<void>();
     this._waiters.push(resolve);
     return promise;
-  }
-
-  private _release(): void {
-    if (this._backlog > 0) {
-      this._backlog -= 1;
-    }
-    this._flush();
   }
 
   private _onStop(cleanup: (reason?: unknown) => PromiseOrValue<void>): void {
@@ -249,25 +237,21 @@ export class Queue<T> {
     reason: unknown,
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
-    this._stopRequested = true;
-    const cleanupPromises = this._stopCleanupCallbacks.flatMap(
-      (cleanupCallback): Array<Promise<unknown>> => {
-        try {
-          const result = cleanupCallback(reason);
-          return isPromiseLike(result) ? [result] : [];
-        } catch {
-          // ignore errors
-          return [];
+    const cleanupPromises: Array<Promise<void>> = [];
+    for (const cleanup of this._stopCleanupCallbacks) {
+      try {
+        const result = cleanup(reason);
+        if (isPromiseLike(result)) {
+          cleanupPromises.push(result);
         }
-      },
-    );
-    const cleanup =
-      cleanupPromises.length > 0
-        ? Promise.allSettled(cleanupPromises).then(() => undefined)
-        : undefined;
-    if (isPromise(cleanup)) {
-      this._stopCompletion = cleanup
-        .then(afterCleanup, afterCleanup)
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+    if (cleanupPromises.length > 0) {
+      this._stopCompletion = Promise.allSettled(cleanupPromises)
+        .then(afterCleanup)
+        // Let pending pulls settle before callers resume from stop().
         .then(() => undefined);
       return this._stopCompletion;
     }
@@ -281,17 +265,24 @@ export class Queue<T> {
   ): AsyncGenerator<U, void, void> {
     this._resolveStarted();
     let nextBatch: Generator<T> | undefined;
-    // eslint-disable-next-line no-await-in-loop
-    while ((nextBatch = await this._waitForNextBatch())) {
-      let reduced = reducer(nextBatch);
-      if (isPromiseLike(reduced)) {
-        // eslint-disable-next-line no-await-in-loop
-        reduced = await reduced;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      while ((nextBatch = await this._waitForNextBatch())) {
+        let reduced = reducer(nextBatch);
+        if (isPromiseLike(reduced)) {
+          // eslint-disable-next-line no-await-in-loop
+          reduced = await reduced;
+        }
+        if (reduced === undefined) {
+          continue;
+        }
+        yield reduced;
       }
-      if (reduced === undefined) {
-        continue;
+    } catch (error) {
+      if (!this._isStopped) {
+        await this._fail(error);
       }
-      yield reduced;
+      throw error;
     }
   }
 
@@ -304,13 +295,16 @@ export class Queue<T> {
     return promise;
   }
 
-  private _push(item: PromiseLike<T> | T): PromiseOrValue<void> {
+  private _push(
+    item: PromiseLike<T> | T,
+    abortable?: Abortable,
+  ): PromiseOrValue<void> {
     if (this._stopRequested) {
-      return;
+      throw new Error('Cannot push after stop has been requested.');
     }
     const maybePushPromise = this._reserve();
     if (isPromiseLike(item)) {
-      const entry: ItemEntry<T> = { kind: 'item' };
+      const entry: ItemEntry<T> = { abortable };
       this._entries.push(entry);
       item.then(
         (resolved) => {
@@ -324,7 +318,7 @@ export class Queue<T> {
       );
     } else {
       this._entries.push({
-        kind: 'item',
+        abortable,
         settled: { status: 'fulfilled', value: item },
       });
       this._deliverBatchIfReady();
@@ -336,44 +330,52 @@ export class Queue<T> {
     reason: unknown,
     afterCleanup: () => void,
   ): PromiseOrValue<void> {
-    for (const entry of this._entries) {
-      if (entry.kind === 'item') {
-        this._release();
+    if (this._stopRequested) {
+      if (this._entries.length > 0) {
+        this._discardEntries(reason);
+        this._deliverBatchIfReady();
       }
+      return this._stopCompletion;
     }
-    this._entries.length = 0;
+    this._stopRequested = true;
+    this._discardEntries(reason);
     return this._runStopCleanup(reason, afterCleanup);
   }
 
-  private _stop(reason?: unknown): PromiseOrValue<void> {
+  private _discardEntries(reason: unknown): void {
+    const entries = this._entries;
+    this._entries = [];
+    this._flush();
+    for (const entry of entries) {
+      try {
+        entry.abortable?.abort(reason);
+      } catch {
+        // Ignore cleanup errors, as with onStop callbacks.
+      }
+    }
+  }
+
+  private _stop(failure?: { reason: unknown }): PromiseOrValue<void> {
     if (this._stopRequested) {
       return this._stopCompletion;
     }
-    const stopCompletion = this._runStopCleanup(reason, () => {
-      if (reason === undefined) {
-        if (this._entries.length === 0) {
-          this._isStopped = true;
-          this._deliverBatchIfReady();
-          return;
-        }
-
-        this._entries.push({ kind: 'stop' });
-        this._deliverBatchIfReady();
+    this._stopRequested = true;
+    const stopCompletion = this._runStopCleanup(failure?.reason, () => {
+      // A queued item may have already failed during cleanup.
+      if (this._isStopped) {
         return;
       }
-
-      this._entries.push({
-        kind: 'item',
-        settled: { status: 'rejected', reason },
-      });
-      this._entries.push({ kind: 'stop' });
+      if (failure !== undefined) {
+        this._stopOutcome = { status: 'rejected', reason: failure.reason };
+      } else if (this._entries.length === 0) {
+        this._isStopped = true;
+      } else {
+        this._stopOutcome = 'stop';
+      }
       this._deliverBatchIfReady();
     });
 
-    if (isPromise(stopCompletion)) {
-      /* node:coverage ignore next */
-      stopCompletion.catch(() => undefined);
-    }
+    ignoreRejection(stopCompletion);
     return stopCompletion;
   }
 
@@ -381,49 +383,57 @@ export class Queue<T> {
     if (!this._batchRequests.size) {
       return;
     }
-    const headEntry = this._entries[0];
+    const settled = this._peekSettled();
     const requests = this._batchRequests;
-    if (headEntry !== undefined) {
-      // stop sentinel always follows other work
-      invariant(headEntry.kind !== 'stop');
-
-      const settled = headEntry.settled;
-      if (settled !== undefined) {
-        if (settled.status === 'fulfilled') {
-          this._batchRequests = new Set();
-          requests.forEach((request) => request.resolve(this._drainBatch()));
-          return;
-        }
-        this._entries.shift();
-        this._release();
-        this._isStopped = true;
+    if (settled !== undefined) {
+      if (settled.status === 'fulfilled') {
         this._batchRequests = new Set();
-        requests.forEach((request) => request.reject(settled.reason));
+        requests.forEach((request) => request.resolve(this._drainBatch()));
+        return;
       }
+      ignoreRejection(this._fail(settled.reason));
     } else if (this._isStopped) {
       this._batchRequests = new Set();
       requests.forEach((request) => request.resolve(undefined));
     }
   }
 
+  private _fail(reason: unknown): PromiseOrValue<void> {
+    if (!this._stopRequested) {
+      return this.abort(reason);
+    }
+    this._isStopped = true;
+    this._stopOutcome = undefined;
+    this._discardEntries(reason);
+    this._rejectBatchRequests(reason);
+  }
+
+  private _rejectBatchRequests(reason: unknown): void {
+    this._batchRequests.forEach((request) => request.reject(reason));
+    this._batchRequests.clear();
+  }
+
   private *_drainBatch(): Generator<T> {
     while (true) {
-      const entry = this._entries[0];
-      if (entry === undefined) {
-        return;
-      }
-      if (entry.kind === 'stop') {
-        this._isStopped = true;
-        this._entries.shift();
-        return;
-      }
-      const settled = entry.settled;
-      if (settled === undefined || settled.status === 'rejected') {
+      const settled = this._peekSettled();
+      if (settled?.status !== 'fulfilled') {
         return;
       }
       this._entries.shift();
-      this._release();
+      this._flush();
       yield settled.value;
     }
+  }
+
+  private _peekSettled(): Settled<T> | undefined {
+    const item = this._entries[0];
+    if (item !== undefined) {
+      return item.settled;
+    }
+    if (this._stopOutcome === 'stop') {
+      this._isStopped = true;
+      return;
+    }
+    return this._stopOutcome;
   }
 }

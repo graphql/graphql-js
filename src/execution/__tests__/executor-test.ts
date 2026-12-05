@@ -5,8 +5,10 @@ import { assert, expect } from 'chai';
 import { expectEqualPromisesOrValues } from '../../__testUtils__/expectEqualPromisesOrValues.ts';
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 import { resolveOnNextTick } from '../../__testUtils__/resolveOnNextTick.ts';
+import { spyOnMethod } from '../../__testUtils__/spyOn.ts';
 
 import { inspect } from '../../jsutils/inspect.ts';
+import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
 
@@ -179,6 +181,30 @@ describe('Execute: Handles basic execution tasks', () => {
         },
       },
     });
+  });
+
+  it('stores parallel field results in a null-prototype map by default', async () => {
+    const result = await executeThrowingOnIncremental({
+      schema: buildSchema('type Query { value: Int }'),
+      document: parse('{ __proto__: value }'),
+      rootValue: { value: Promise.resolve(42) },
+    });
+
+    expect(result).to.deep.equal({ data: { ['__proto__']: 42 } });
+    expect(Object.getPrototypeOf(result.data)).to.equal(null);
+  });
+
+  it('stores parallel field results in the supplied result map', async () => {
+    const map: ObjMap<unknown> = Object.create(null);
+    const result = await executeThrowingOnIncremental({
+      schema: buildSchema('type Query { value: Int }'),
+      document: parse('{ __proto__: value }'),
+      rootValue: { value: Promise.resolve(42) },
+      createResultMap: () => map,
+    });
+
+    expect(result).to.deep.equal({ data: { ['__proto__']: 42 } });
+    expect(result.data).to.equal(map);
   });
 
   it('merges parallel fragments', () => {
@@ -1171,61 +1197,6 @@ describe('Execute: Handles basic execution tasks', () => {
     });
   });
 
-  it('awaits promise-like values returned by coerceOutputValue', async () => {
-    // A non-native thenable whose `then` also returns a non-native thenable,
-    // so that only `isPromiseLike` (not `isPromise`) recognizes the result.
-    const thenable = <T>(promise: Promise<T>): PromiseLike<T> => ({
-      then: (onFulfilled, onRejected) =>
-        thenable(promise.then(onFulfilled, onRejected)),
-    });
-    const thenableScalar = new GraphQLScalarType({
-      name: 'ThenableScalar',
-      coerceOutputValue: () => thenable(Promise.resolve('C')),
-    });
-    const schema = new GraphQLSchema({
-      query: new GraphQLObjectType({
-        name: 'Query',
-        fields: {
-          before: { type: GraphQLString },
-          thenable: { type: thenableScalar },
-          after: { type: GraphQLString },
-          async: { type: GraphQLString },
-        },
-      }),
-    });
-    const rootValue = {
-      before: 'A',
-      thenable: 'B',
-      after: 'D',
-      async: () => Promise.resolve('E'),
-    };
-
-    const alone = await execute({
-      schema,
-      document: parse('{ thenable }'),
-      rootValue,
-    });
-    expect(JSON.stringify(alone)).to.equal('{"data":{"thenable":"C"}}');
-
-    const withSync = await execute({
-      schema,
-      document: parse('{ before thenable after }'),
-      rootValue,
-    });
-    expect(JSON.stringify(withSync)).to.equal(
-      '{"data":{"before":"A","thenable":"C","after":"D"}}',
-    );
-
-    const withAsync = await execute({
-      schema,
-      document: parse('{ before thenable async after }'),
-      rootValue,
-    });
-    expect(JSON.stringify(withAsync)).to.equal(
-      '{"data":{"before":"A","thenable":"C","async":"E","after":"D"}}',
-    );
-  });
-
   it('Avoids recursion', () => {
     const schema = new GraphQLSchema({
       query: new GraphQLObjectType({
@@ -1634,6 +1605,40 @@ describe('Execute: Handles basic execution tasks', () => {
     ]);
 
     expect(third).to.not.equal(first);
+  });
+
+  it('memoizes the absence of @stream on a field with other directives', () => {
+    const args = validateExecutionArgs({
+      schema: buildSchema('type Query { items: [Int] }'),
+      document: parse('{ items @include(if: true) }'),
+    });
+    assert('schema' in args);
+    const node = args.operation.selectionSet.selections[0];
+    assert(node.kind === Kind.FIELD && node.directives);
+    const lookup = spyOnMethod(node.directives, 'find');
+    const fields = [{ node }];
+
+    expect(getStreamUsage(args, fields)).to.equal(undefined);
+    expect(getStreamUsage(args, fields)).to.equal(undefined);
+    expect(lookup.callCount).to.equal(1);
+  });
+
+  it('observes each promised item once when execution ignores @stream', async () => {
+    let observations = 0;
+    const promise = Promise.resolve(1);
+    const item: PromiseLike<number> = {
+      then(onFulfilled, onRejected) {
+        ++observations;
+        return promise.then(onFulfilled, onRejected);
+      },
+    };
+    const result = await executeIgnoringIncremental({
+      schema: buildSchema('type Query { items: [Int] }'),
+      document: parse('{ items @stream }'),
+      rootValue: { items: [item] },
+    });
+    expect(result).to.deep.equal({ data: { items: [1] } });
+    expect(observations).to.equal(1);
   });
 
   it('memoizes getStreamUsage results', () => {

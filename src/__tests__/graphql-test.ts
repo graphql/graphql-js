@@ -2,6 +2,10 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { expectPromise } from '../__testUtils__/expectPromise.ts';
+import { resolveOnNextTick } from '../__testUtils__/resolveOnNextTick.ts';
+import { spyOn } from '../__testUtils__/spyOn.ts';
+
 import { GraphQLError } from '../error/GraphQLError.ts';
 
 import { Source } from '../language/source.ts';
@@ -144,6 +148,27 @@ describe('graphql', () => {
     );
   });
 
+  it('starts synchronous execution before returning its promise', async () => {
+    const executeSpy = spyOn(execute);
+    const result = graphql({
+      schema,
+      source: '{ a }',
+      harness: { ...defaultHarness, execute: executeSpy },
+    });
+    expect(executeSpy.callCount).to.equal(1);
+    expect(await result).to.deep.equal({ data: { a: 'A' } });
+  });
+
+  it('propagates a rejection from a custom validator', async () => {
+    const error = new Error('validation failed');
+    const result = graphql({
+      schema,
+      source: '{ a }',
+      harness: { ...defaultHarness, validate: () => Promise.reject(error) },
+    });
+    expect(await expectPromise(result).toReject()).to.equal(error);
+  });
+
   it('works when a custom harness is provided', async () => {
     const result = await graphql({
       schema,
@@ -257,6 +282,70 @@ describe('graphqlSync', () => {
     });
 
     expect(result).to.deep.equal({ data: { syncField: 'rootValue' } });
+  });
+
+  it('invokes a custom executor with its harness as the receiver', () => {
+    const harness = {
+      ...defaultHarness,
+      value: 'custom',
+      execute() {
+        return { data: { syncField: this.value } };
+      },
+    };
+
+    expect(
+      graphqlSync({ schema, source: '{ syncField }', harness }),
+    ).to.deep.equal({ data: { syncField: 'custom' } });
+  });
+
+  it('stops before validation when the parser returns a promise', async () => {
+    const validateSpy = spyOn(defaultHarness.validate);
+    const executeSpy = spyOn(defaultHarness.execute);
+    expect(() =>
+      graphqlSync({
+        schema,
+        source: '{ syncField }',
+        harness: {
+          ...defaultHarness,
+          parse: (...args) => Promise.resolve(defaultHarness.parse(...args)),
+          validate: validateSpy,
+          execute: executeSpy,
+        },
+      }),
+    ).to.throw('GraphQL execution failed to complete synchronously.');
+    await resolveOnNextTick();
+    expect(validateSpy.callCount).to.equal(0);
+    expect(executeSpy.callCount).to.equal(0);
+  });
+
+  it('stops before execution when validation returns a promise', async () => {
+    const executeSpy = spyOn(defaultHarness.execute);
+    expect(() =>
+      graphqlSync({
+        schema,
+        source: '{ syncField }',
+        harness: {
+          ...defaultHarness,
+          validate: () => Promise.resolve([]),
+          execute: executeSpy,
+        },
+      }),
+    ).to.throw('GraphQL execution failed to complete synchronously.');
+    await resolveOnNextTick();
+    expect(executeSpy.callCount).to.equal(0);
+  });
+
+  it('observes an asynchronous custom executor result', () => {
+    expect(() =>
+      graphqlSync({
+        schema,
+        source: '{ syncField }',
+        harness: {
+          ...defaultHarness,
+          execute: () => Promise.reject(new Error('execution failed')),
+        },
+      }),
+    ).to.throw('GraphQL execution failed to complete synchronously.');
   });
 
   it('throws for asynchronous execution', () => {

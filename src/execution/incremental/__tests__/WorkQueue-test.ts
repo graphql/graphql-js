@@ -63,7 +63,8 @@ async function collectWorkRun(work: TestWork): Promise<{
     events.push(...batch);
   }
   return {
-    ...workQueue,
+    initialGroups: workQueue.initialGroups,
+    initialStreams: workQueue.initialStreams,
     events,
   };
 }
@@ -119,6 +120,102 @@ function streamFrom(
 }
 
 describe('WorkQueue', () => {
+  it('discards a completed task result once when two groups are cancelled', async () => {
+    const groups: Array<TestGroup> = [{}, {}];
+    const onAbort = spyOn(() => undefined);
+    const task = {
+      groups,
+      computation: new Computation(() => ({ value: 'done' }), onAbort),
+    };
+    const result = task.computation.result();
+    const queue = createWorkQueue({ groups, tasks: [task] });
+
+    await queue.events.return();
+
+    expect(onAbort.callCount).to.equal(1);
+    expect(task.computation.result()).to.equal(result);
+  });
+
+  it('cancels the child after the queue accepts its parent result', async () => {
+    const group: TestGroup = {};
+    const started = promiseWithResolvers<undefined>();
+    const pending = promiseWithResolvers<{ value: string }>();
+    const abortChild = spyOn(() => undefined);
+    const abortParent = spyOn(() => undefined);
+    const child = {
+      groups: [group],
+      computation: new Computation(() => {
+        started.resolve(undefined);
+        return pending.promise;
+      }, abortChild),
+    };
+    const parent = {
+      groups: [group],
+      computation: new Computation(
+        () => ({ value: 'parent', work: { tasks: [child] } }),
+        abortParent,
+      ),
+    };
+    const queue = createWorkQueue({ groups: [group], tasks: [parent] });
+    const pull = queue.events.next();
+    await started.promise;
+
+    await queue.events.return();
+    expect(await pull).to.deep.equal({ done: true, value: undefined });
+    expect(abortParent.callCount).to.equal(0);
+    expect(abortChild.callCount).to.equal(1);
+    pending.resolve({ value: 'child' });
+  });
+
+  it('cancels sibling tasks and streams when a newly added task closes the queue', async () => {
+    const group: TestGroup = {};
+    const stream: TestStream = { queue: new Queue(() => undefined) };
+    const pending = promiseWithResolvers<{ value: string }>();
+    const onAbort = spyOn(() => undefined);
+    const sibling = {
+      groups: [group],
+      computation: new Computation(() => pending.promise, onAbort),
+    };
+    sibling.computation.prime();
+    const child = makeTask([group], async () => {
+      await queue.events.return();
+      return { value: 'child' };
+    });
+    const parent = makeTask([group], 'parent', {
+      tasks: [child, sibling],
+      streams: [stream],
+    });
+    const queue = createWorkQueue({ groups: [group], tasks: [parent] });
+
+    await queue.events.next();
+    pending.resolve({ value: 'sibling' });
+    expect(onAbort.callCount).to.equal(1);
+    expect(stream.queue.isStopped()).to.equal(true);
+  });
+
+  it('closes a sibling stream when a newly released group cancels', async () => {
+    const root: TestGroup = {};
+    const group: TestGroup = { parent: root };
+    const onStart = spyOn(() => undefined);
+    const stream: TestStream = {
+      queue: new Queue(({ started }) => started.then(onStart)),
+    };
+    const child = makeTask([group], async () => {
+      await queue.events.return();
+      return { value: 'child' };
+    });
+    const parent = makeTask([root], 'parent', {
+      groups: [group],
+      tasks: [child],
+      streams: [stream],
+    });
+    const queue = createWorkQueue({ groups: [root], tasks: [parent] });
+
+    await queue.events.next();
+    expect(stream.queue.isStopped()).to.equal(true);
+    expect(onStart.callCount).to.equal(0);
+  });
+
   it('runs parent and child groups sequentially', async () => {
     const root: TestGroup = { parent: undefined };
     const child: TestGroup = { parent: root };
@@ -458,6 +555,70 @@ describe('WorkQueue', () => {
         { kind: 'WORK_QUEUE_TERMINATION' },
       ],
     });
+  });
+
+  it('cancels a primed task discovered after its parent group was removed', async () => {
+    const parent: TestGroup = {};
+    const child: TestGroup = { parent };
+    const pending = promiseWithResolvers<{ value: string }>();
+    const closed = spyOn(() => undefined);
+    const computation = new Computation(() => pending.promise, closed);
+    computation.prime();
+
+    const queue = createWorkQueue({
+      groups: [child],
+      tasks: [{ groups: [child], computation }],
+    });
+
+    expect(queue.initialGroups).to.deep.equal([]);
+    expect(closed.callCount).to.equal(1);
+    pending.resolve({ value: 'done' });
+    await queue.events.return();
+  });
+
+  it('keeps a stream lazy when the consumer pulls after abort', async () => {
+    const started = spyOn(() => undefined);
+    const stream: TestStream = {
+      queue: new Queue(({ started: firstPull }) => firstPull.then(started)),
+    };
+    const work: TestWork = { streams: [stream] };
+    const workQueue = createWorkQueue(work);
+    await workQueue.abort(new Error('delivery cancelled'));
+
+    await expectPromise(workQueue.events.next()).toRejectWith(
+      'delivery cancelled',
+    );
+    expect(started.callCount).to.equal(0);
+  });
+
+  it('closes a buffered child stream when its last group fails', async () => {
+    const group: TestGroup = {};
+    const failed = promiseWithResolvers<never>();
+    const error = new Error('group failed');
+    const closed = spyOn(async () => {
+      await resolveOnNextTick();
+    });
+    const childStream: TestStream = {
+      queue: new Queue(({ onStop }) => onStop(closed)),
+    };
+    const root = createWorkQueue({
+      groups: [group],
+      tasks: [
+        makeTask([group], 'ready', { streams: [childStream] }),
+        makeTask([group], () => failed.promise),
+      ],
+    });
+    const next = root.events.next();
+    await resolveOnNextTick();
+    failed.reject(error);
+    expect(await next).to.deep.equal({
+      done: false,
+      value: [
+        { kind: 'GROUP_FAILURE', group, error },
+        { kind: 'WORK_QUEUE_TERMINATION' },
+      ],
+    });
+    expect(closed.callCount).to.equal(1);
   });
 
   it('ignores late outcomes owned only by failed groups and their descendants', async () => {

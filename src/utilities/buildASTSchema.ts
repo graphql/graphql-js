@@ -9,12 +9,14 @@ import { specifiedDirectives } from '../type/directives.ts';
 import type { GraphQLSchemaValidationOptions } from '../type/schema.ts';
 import { GraphQLSchema } from '../type/schema.ts';
 
+import type { SDLValidationOptions } from '../validation/validate.ts';
 import { assertValidSDL } from '../validation/validate.ts';
 
 import { extendSchemaImpl } from './extendSchema.ts';
 
-/** Options used when building a schema from SDL or a parsed SDL document. */
-export interface BuildSchemaOptions extends GraphQLSchemaValidationOptions {
+/** Options used when building or extending a schema from SDL. */
+export interface BuildSchemaOptions
+  extends GraphQLSchemaValidationOptions, SDLValidationOptions {
   /**
    * Set to true to assume the SDL is valid.
    *
@@ -65,7 +67,7 @@ export function buildASTSchema(
   options?: BuildSchemaOptions,
 ): GraphQLSchema {
   if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-    assertValidSDL(documentAST);
+    assertValidSDL(documentAST, options);
   }
 
   const emptySchemaConfig = {
@@ -153,8 +155,5 @@ export function buildSchema(
 ): GraphQLSchema {
   const document = parse(source, options);
 
-  return buildASTSchema(document, {
-    assumeValidSDL: options?.assumeValidSDL,
-    assumeValid: options?.assumeValid,
-  });
+  return buildASTSchema(document, options);
 }

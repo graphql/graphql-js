@@ -26,11 +26,16 @@ function expectValid(queryStr: string) {
   expectErrors(queryStr).toDeepEqual([]);
 }
 
-function expectSDLErrors(sdlStr: string, schema?: GraphQLSchema) {
+function expectSDLErrors(
+  sdlStr: string,
+  schema?: GraphQLSchema,
+  hideSuggestions = false,
+) {
   return expectSDLValidationErrors(
     schema,
     KnownArgumentNamesOnDirectivesRule,
     sdlStr,
+    hideSuggestions,
   );
 }
 
@@ -360,6 +365,25 @@ describe('Validate: Known argument names', () => {
       `).toDeepEqual([
         {
           message: 'Unknown argument agr on directive @test. Did you mean arg?',
+          locations: [{ line: 3, column: 29 }],
+        },
+      ]);
+    });
+
+    it('misspelled arg name is reported on directive defined inside SDL (no suggestions)', () => {
+      expectSDLErrors(
+        `
+        type Query {
+          foo: String @test(agr: "")
+        }
+
+        directive @test(arg: String) on FIELD_DEFINITION
+      `,
+        undefined,
+        true,
+      ).toDeepEqual([
+        {
+          message: 'Unknown argument agr on directive @test.',
           locations: [{ line: 3, column: 29 }],
         },
       ]);
