@@ -813,7 +813,9 @@ second line"""
       ]);
       expect(errors).to.have.lengthOf(errorCount);
       if (errorCount !== 0) {
-        expect(errors[0].message).to.include('different fragment arguments');
+        expect(errors[0].message).to.include(
+          'reference variables from different scopes',
+        );
       }
     }
   });
@@ -2663,7 +2665,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Spreads "Shared" conflict because Shared(size: $value) and Shared(size: $value) have different fragment arguments.',
+            'Spreads "Shared" conflict because Shared(size: $value) and Shared(size: $value) reference variables from different scopes.',
           locations: [
             { line: 7, column: 11 },
             { line: 10, column: 11 },
