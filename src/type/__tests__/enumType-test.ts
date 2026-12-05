@@ -332,7 +332,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Variable "$color" of type "String!" used in position expecting type "Color".',
+            'Variable $color of type String! used in position expecting type Color.',
           locations: [
             { line: 1, column: 8 },
             { line: 1, column: 47 },
@@ -350,7 +350,7 @@ describe('Type System: Enum Values', () => {
       errors: [
         {
           message:
-            'Variable "$color" of type "Int!" used in position expecting type "Color".',
+            'Variable $color of type Int! used in position expecting type Color.',
           locations: [
             { line: 1, column: 8 },
             { line: 1, column: 44 },

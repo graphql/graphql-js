@@ -106,7 +106,7 @@ describe('graphql', () => {
     });
 
     expect(result.errors?.[0]?.message).to.equal(
-      'Cannot query field "contextEho" on type "Query".',
+      'Cannot query field contextEho on type Query.',
     );
   });
 

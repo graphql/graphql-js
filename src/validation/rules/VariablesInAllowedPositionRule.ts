@@ -102,7 +102,7 @@ export function VariablesInAllowedPositionRule(
             ) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" of type "${varType}" used in position expecting type "${type}".`,
+                  `Variable $${varName} of type ${varType} used in position expecting type ${type}.`,
                   { nodes: [varDef, node] },
                 ),
               );
@@ -111,7 +111,7 @@ export function VariablesInAllowedPositionRule(
             if (isOneOfFieldPosition(usage) && isNullableType(varType)) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" is of type "${varType}" but must be non-nullable to be used for OneOf input object "${getNamedType(usage.parentType)}".`,
+                  `Variable $${varName} is of type ${varType} but must be non-nullable to be used for OneOf input object ${getNamedType(usage.parentType)}.`,
                   { nodes: [varDef, node] },
                 ),
               );
