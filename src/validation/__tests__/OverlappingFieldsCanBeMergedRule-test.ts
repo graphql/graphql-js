@@ -857,7 +857,9 @@ second line"""
       OverlappingFieldsCanBeMergedRule,
     ]);
     expect(errors).to.have.lengthOf(1);
-    expect(errors[0].message).to.include('they have differing arguments');
+    expect(errors[0].message).to.include(
+      'spreads of "F" with different fragment arguments',
+    );
     expect(errors[0].locations?.[0].line).to.equal(4);
   });
 
@@ -926,7 +928,9 @@ second line"""
       OverlappingFieldsCanBeMergedRule,
     ]);
     expect(errors).to.have.lengthOf(1);
-    expect(errors[0].message).to.include('they have differing arguments');
+    expect(errors[0].message).to.include(
+      'their arguments reference variables from different scopes',
+    );
   });
 
   it('compares unknown field names consistently across fragment uses', () => {
@@ -2519,7 +2523,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "a" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields "a" conflict because their arguments reference variables from different scopes. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 3, column: 11 },
             { line: 7, column: 11 },
@@ -2705,7 +2709,7 @@ second line"""
         parse(query(2), { experimentalFragmentArguments: true }),
       );
       expect(errors.map((error) => error.message)).to.deep.equal([
-        'Fields "child" conflict because subfields "value" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+        'Fields "child" conflict because subfields "value" conflict because their arguments use a variable from spreads of "F" with different fragment arguments. Use different aliases on the fields to fetch both if this was intentional.',
       ]);
     });
 
@@ -2744,7 +2748,7 @@ second line"""
         expect(
           validate(schema, ast).map((error) => error.message),
         ).to.deep.equal([
-          'Fields "child" conflict because subfields "value" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+          'Fields "child" conflict because subfields "value" conflict because their arguments reference variables from different scopes. Use different aliases on the fields to fetch both if this was intentional.',
         ]);
       }
     });
@@ -2768,7 +2772,7 @@ second line"""
       `).toDeepEqual([
         {
           message:
-            'Fields "mother" conflict because subfields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+            'Fields "mother" conflict because subfields "doesKnowCommand" conflict because their arguments use a variable from spreads of "DoesKnowCommandNested" with different fragment arguments. Use different aliases on the fields to fetch both if this was intentional.',
           locations: [
             { line: 5, column: 13 },
             { line: 13, column: 13 },
