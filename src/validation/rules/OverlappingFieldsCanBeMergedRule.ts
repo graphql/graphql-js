@@ -489,11 +489,11 @@ function collectConflictsBetweenFragments(
       return;
     }
     comparedFragmentPairs.add(fragment1, fragment2, false);
-    validationContext.reportError(
-      new GraphQLError(
-        `Spreads "${maybeAbbreviate(fragmentSpread1.node.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, fragmentSpread1.node)} and ${getFragmentSpreadDescription(ruleContext, fragmentSpread2.node)} have different fragment arguments.`,
-        { nodes: [fragmentSpread1.node, fragmentSpread2.node] },
-      ),
+    reportSpreadConflict(
+      validationContext,
+      ruleContext,
+      fragmentSpread1.node,
+      fragmentSpread2.node,
     );
     return;
   }
@@ -772,6 +772,20 @@ function getOverlappingGroups<T>(
   }
   cache.set(second, overlaps);
   return overlaps;
+}
+
+function reportSpreadConflict(
+  validationContext: ValidationContext,
+  ruleContext: RuleContext,
+  node1: FragmentSpreadNode,
+  node2: FragmentSpreadNode,
+): void {
+  validationContext.reportError(
+    new GraphQLError(
+      `Spreads "${maybeAbbreviate(node1.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, node1)} and ${getFragmentSpreadDescription(ruleContext, node2)} have different fragment arguments.`,
+      { nodes: [node1, node2] },
+    ),
+  );
 }
 
 // Determines if there is a conflict between two particular fields, including
