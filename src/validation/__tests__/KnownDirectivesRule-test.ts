@@ -100,7 +100,7 @@ describe('Validate: Known directives', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown directive "@unknown".',
+        message: 'Unknown directive @unknown.',
         locations: [{ line: 3, column: 15 }],
       },
     ]);
@@ -119,15 +119,15 @@ describe('Validate: Known directives', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown directive "@unknown".',
+        message: 'Unknown directive @unknown.',
         locations: [{ line: 3, column: 20 }],
       },
       {
-        message: 'Unknown directive "@unknown".',
+        message: 'Unknown directive @unknown.',
         locations: [{ line: 4, column: 15 }],
       },
       {
-        message: 'Unknown directive "@unknown".',
+        message: 'Unknown directive @unknown.',
         locations: [{ line: 6, column: 16 }],
       },
     ]);
@@ -184,56 +184,56 @@ describe('Validate: Known directives', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Directive "@onQuery" may not be used on VARIABLE_DEFINITION.',
+        message: 'Directive @onQuery may not be used on VARIABLE_DEFINITION.',
         locations: [{ line: 2, column: 28 }],
       },
       {
-        message: 'Directive "@onMutation" may not be used on QUERY.',
+        message: 'Directive @onMutation may not be used on QUERY.',
         locations: [{ line: 2, column: 38 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FIELD.',
+        message: 'Directive @onQuery may not be used on FIELD.',
         locations: [{ line: 3, column: 15 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FRAGMENT_SPREAD.',
+        message: 'Directive @onQuery may not be used on FRAGMENT_SPREAD.',
         locations: [{ line: 4, column: 19 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on INLINE_FRAGMENT.',
+        message: 'Directive @onQuery may not be used on INLINE_FRAGMENT.',
         locations: [{ line: 5, column: 15 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FIELD.',
+        message: 'Directive @onQuery may not be used on FIELD.',
         locations: [{ line: 6, column: 18 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on MUTATION.',
+        message: 'Directive @onQuery may not be used on MUTATION.',
         locations: [{ line: 11, column: 16 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FIELD.',
+        message: 'Directive @onQuery may not be used on FIELD.',
         locations: [{ column: 19, line: 12 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on SUBSCRIPTION.',
+        message: 'Directive @onQuery may not be used on SUBSCRIPTION.',
         locations: [{ column: 20, line: 15 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FIELD.',
+        message: 'Directive @onQuery may not be used on FIELD.',
         locations: [{ column: 19, line: 16 }],
       },
       {
         message:
-          'Directive "@onVariableDefinition" may not be used on FRAGMENT_VARIABLE_DEFINITION.',
+          'Directive @onVariableDefinition may not be used on FRAGMENT_VARIABLE_DEFINITION.',
         locations: [{ column: 31, line: 19 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FRAGMENT_DEFINITION.',
+        message: 'Directive @onQuery may not be used on FRAGMENT_DEFINITION.',
         locations: [{ column: 63, line: 19 }],
       },
       {
-        message: 'Directive "@onQuery" may not be used on FIELD.',
+        message: 'Directive @onQuery may not be used on FIELD.',
         locations: [{ column: 14, line: 20 }],
       },
     ]);
@@ -312,7 +312,7 @@ describe('Validate: Known directives', () => {
         schema,
       ).toDeepEqual([
         {
-          message: 'Unknown directive "@unknown".',
+          message: 'Unknown directive @unknown.',
           locations: [{ line: 2, column: 29 }],
         },
       ]);
@@ -418,97 +418,97 @@ describe('Validate: Known directives', () => {
         schemaWithSDLDirectives,
       ).toDeepEqual([
         {
-          message: 'Directive "@onInterface" may not be used on OBJECT.',
+          message: 'Directive @onInterface may not be used on OBJECT.',
           locations: [{ line: 2, column: 45 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on ARGUMENT_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on ARGUMENT_DEFINITION.',
           locations: [{ line: 3, column: 32 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on FIELD_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on FIELD_DEFINITION.',
           locations: [{ line: 3, column: 65 }],
         },
         {
-          message: 'Directive "@onDirective" may not be used on OBJECT.',
+          message: 'Directive @onDirective may not be used on OBJECT.',
           locations: [{ line: 6, column: 29 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on ARGUMENT_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on ARGUMENT_DEFINITION.',
           locations: [{ line: 7, column: 41 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on FIELD_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on FIELD_DEFINITION.',
           locations: [{ line: 7, column: 74 }],
         },
         {
-          message: 'Directive "@onEnum" may not be used on SCALAR.',
+          message: 'Directive @onEnum may not be used on SCALAR.',
           locations: [{ line: 10, column: 27 }],
         },
         {
-          message: 'Directive "@onObject" may not be used on INTERFACE.',
+          message: 'Directive @onObject may not be used on INTERFACE.',
           locations: [{ line: 12, column: 33 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on ARGUMENT_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on ARGUMENT_DEFINITION.',
           locations: [{ line: 13, column: 32 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on FIELD_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on FIELD_DEFINITION.',
           locations: [{ line: 13, column: 65 }],
         },
         {
-          message: 'Directive "@onObject" may not be used on INTERFACE.',
+          message: 'Directive @onObject may not be used on INTERFACE.',
           locations: [{ line: 16, column: 40 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on ARGUMENT_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on ARGUMENT_DEFINITION.',
           locations: [{ line: 17, column: 41 }],
         },
         {
           message:
-            'Directive "@onInputFieldDefinition" may not be used on FIELD_DEFINITION.',
+            'Directive @onInputFieldDefinition may not be used on FIELD_DEFINITION.',
           locations: [{ line: 17, column: 74 }],
         },
         {
-          message: 'Directive "@onEnumValue" may not be used on UNION.',
+          message: 'Directive @onEnumValue may not be used on UNION.',
           locations: [{ line: 20, column: 25 }],
         },
         {
-          message: 'Directive "@onScalar" may not be used on ENUM.',
+          message: 'Directive @onScalar may not be used on ENUM.',
           locations: [{ line: 22, column: 23 }],
         },
         {
-          message: 'Directive "@onUnion" may not be used on ENUM_VALUE.',
+          message: 'Directive @onUnion may not be used on ENUM_VALUE.',
           locations: [{ line: 23, column: 22 }],
         },
         {
-          message: 'Directive "@onEnum" may not be used on INPUT_OBJECT.',
+          message: 'Directive @onEnum may not be used on INPUT_OBJECT.',
           locations: [{ line: 26, column: 25 }],
         },
         {
           message:
-            'Directive "@onArgumentDefinition" may not be used on INPUT_FIELD_DEFINITION.',
+            'Directive @onArgumentDefinition may not be used on INPUT_FIELD_DEFINITION.',
           locations: [{ line: 27, column: 26 }],
         },
         {
           message:
-            'Directive "@onArgumentDefinition" may not be used on INPUT_FIELD_DEFINITION.',
+            'Directive @onArgumentDefinition may not be used on INPUT_FIELD_DEFINITION.',
           locations: [{ line: 31, column: 35 }],
         },
         {
-          message: 'Directive "@onObject" may not be used on SCHEMA.',
+          message: 'Directive @onObject may not be used on SCHEMA.',
           locations: [{ line: 34, column: 18 }],
         },
         {
-          message: 'Directive "@onObject" may not be used on SCHEMA.',
+          message: 'Directive @onObject may not be used on SCHEMA.',
           locations: [{ line: 38, column: 25 }],
         },
       ]);

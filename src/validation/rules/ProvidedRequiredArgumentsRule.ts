@@ -84,7 +84,7 @@ export function ProvidedRequiredArgumentsRule(
           if (!providedArgs.has(argDef.name) && isRequiredArgument(argDef)) {
             context.reportError(
               new GraphQLError(
-                `Argument "${argDef}" of type "${argDef.type}" is required, but it was not provided.`,
+                `Argument ${argDef} of type ${argDef.type} is required, but it was not provided.`,
                 { nodes: fieldNode },
               ),
             );
@@ -119,7 +119,7 @@ export function ProvidedRequiredArgumentsRule(
             const argTypeStr = inspect(type);
             context.reportError(
               new GraphQLError(
-                `Fragment "${spreadNode.name.value}" argument "${varName}" of type "${argTypeStr}" is required, but it was not provided.`,
+                `Fragment ${spreadNode.name.value} argument ${varName} of type ${argTypeStr} is required, but it was not provided.`,
                 { nodes: spreadNode },
               ),
             );
@@ -182,7 +182,7 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(
                 : print(argDef.type);
               context.reportError(
                 new GraphQLError(
-                  `Argument "@${directiveName}(${argName}:)" of type "${argType}" is required, but it was not provided.`,
+                  `Argument @${directiveName}(${argName}:) of type ${argType} is required, but it was not provided.`,
                   { nodes: directiveNode },
                 ),
               );

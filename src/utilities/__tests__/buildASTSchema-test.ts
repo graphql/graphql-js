@@ -1117,17 +1117,17 @@ describe('Schema Builder', () => {
         foo: String @unknown
       }
     `;
-    expect(() => buildSchema(sdl)).to.throw('Unknown directive "@unknown".');
+    expect(() => buildSchema(sdl)).to.throw('Unknown directive @unknown.');
   });
 
   it('Allows hiding SDL validation suggestions', () => {
     const sdl = 'type Query { name: String } schema { query: QueryXYZ }';
     expect(() => buildSchema(sdl)).to.throw(
-      'Unknown type "QueryXYZ". Did you mean "Query"?',
+      'Unknown type QueryXYZ. Did you mean Query?',
     );
     expect(() => buildSchema(sdl, { hideSuggestions: true }))
       .to.throw()
-      .with.property('message', 'Unknown type "QueryXYZ".');
+      .with.property('message', 'Unknown type QueryXYZ.');
   });
 
   it('Allows to disable SDL validation', () => {
@@ -1164,7 +1164,7 @@ describe('Schema Builder', () => {
       }
     `;
     expect(() => buildSchema(sdl, { assumeValidSDL: true })).to.throw(
-      'Unknown type: "UnknownType".',
+      'Unknown type: UnknownType.',
     );
   });
 

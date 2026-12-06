@@ -64,7 +64,7 @@ export function UniqueVariableNamesRule(
       if (variableNodes.length > 1) {
         context.reportError(
           new GraphQLError(
-            `There can be only one variable named "$${variableName}".`,
+            `There can be only one variable named $${variableName}.`,
             { nodes: variableNodes.map((node) => node.variable.name) },
           ),
         );

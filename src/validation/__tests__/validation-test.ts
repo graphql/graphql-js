@@ -48,7 +48,7 @@ describe('Validate: Supports full validation', () => {
     expectJSON(errors).toDeepEqual([
       {
         locations: [{ line: 3, column: 9 }],
-        message: 'Cannot query field "unknown" on type "QueryRoot".',
+        message: 'Cannot query field unknown on type QueryRoot.',
       },
     ]);
   });
@@ -107,7 +107,7 @@ describe('Validate: Limit maximum number of validation errors', () => {
 
   function invalidFieldError(fieldName: string) {
     return {
-      message: `Cannot query field "${fieldName}" on type "QueryRoot".`,
+      message: `Cannot query field ${fieldName} on type QueryRoot.`,
     };
   }
 

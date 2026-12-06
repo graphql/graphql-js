@@ -27,7 +27,7 @@ describe('Validate: Unique variable names', () => {
       query C($x: Int, $x: Int) { __typename }
     `).toDeepEqual([
       {
-        message: 'There can be only one variable named "$x".',
+        message: 'There can be only one variable named $x.',
         locations: [
           { line: 2, column: 16 },
           { line: 2, column: 25 },
@@ -35,14 +35,14 @@ describe('Validate: Unique variable names', () => {
         ],
       },
       {
-        message: 'There can be only one variable named "$x".',
+        message: 'There can be only one variable named $x.',
         locations: [
           { line: 3, column: 16 },
           { line: 3, column: 28 },
         ],
       },
       {
-        message: 'There can be only one variable named "$x".',
+        message: 'There can be only one variable named $x.',
         locations: [
           { line: 4, column: 16 },
           { line: 4, column: 25 },
@@ -65,7 +65,7 @@ describe('Validate: Unique variable names', () => {
       fragment B($x: String, $x: Int) on Query { __typename }
     `).toDeepEqual([
       {
-        message: 'There can be only one variable named "$x".',
+        message: 'There can be only one variable named $x.',
         locations: [
           { line: 2, column: 19 },
           { line: 2, column: 28 },
@@ -73,7 +73,7 @@ describe('Validate: Unique variable names', () => {
         ],
       },
       {
-        message: 'There can be only one variable named "$x".',
+        message: 'There can be only one variable named $x.',
         locations: [
           { line: 3, column: 19 },
           { line: 3, column: 31 },

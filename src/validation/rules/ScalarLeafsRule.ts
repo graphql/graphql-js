@@ -54,7 +54,7 @@ export function ScalarLeafsRule(context: ValidationContext): ASTVisitor {
             const typeStr = inspect(type);
             context.reportError(
               new GraphQLError(
-                `Field "${fieldName}" must not have a selection since type "${typeStr}" has no subfields.`,
+                `Field ${fieldName} must not have a selection since type ${typeStr} has no subfields.`,
                 { nodes: selectionSet },
               ),
             );
@@ -64,7 +64,7 @@ export function ScalarLeafsRule(context: ValidationContext): ASTVisitor {
           const typeStr = inspect(type);
           context.reportError(
             new GraphQLError(
-              `Field "${fieldName}" of type "${typeStr}" must have a selection of subfields. Did you mean "${fieldName} { ... }"?`,
+              `Field ${fieldName} of type ${typeStr} must have a selection of subfields. Did you mean "${fieldName} { ... }"?`,
               { nodes: node },
             ),
           );
@@ -76,7 +76,7 @@ export function ScalarLeafsRule(context: ValidationContext): ASTVisitor {
           const typeStr = inspect(type);
           context.reportError(
             new GraphQLError(
-              `Field "${fieldName}" of type "${typeStr}" must have at least one field selected.`,
+              `Field ${fieldName} of type ${typeStr} must have at least one field selected.`,
               { nodes: node },
             ),
           );

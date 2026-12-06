@@ -39,7 +39,7 @@ export function getVariableSignature(
     // validation, however is checked again here for safety.
     const varTypeStr = print(varDefNode.type);
     return new GraphQLError(
-      `Variable "$${varName}" expected value of type "${varTypeStr}" which cannot be used as an input type.`,
+      `Variable $${varName} expected value of type ${varTypeStr} which cannot be used as an input type.`,
       { nodes: varDefNode.type },
     );
   }

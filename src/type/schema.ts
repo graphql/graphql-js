@@ -406,7 +406,7 @@ export class GraphQLSchema {
       const typeName = namedType.name;
       if (this._typeMap[typeName] !== undefined) {
         throw new Error(
-          `Schema must contain uniquely named types but contains multiple types named "${typeName}".`,
+          `Schema must contain uniquely named types but contains multiple types named ${typeName}.`,
         );
       }
       this._typeMap[typeName] = namedType;

@@ -249,7 +249,7 @@ export function mapSchemaConfig(
 
   function getNamedType(typeName: string): GraphQLNamedType {
     const type = stdTypeMap.get(typeName) ?? mappedTypeMap.get(typeName);
-    invariant(type !== undefined, `Unknown type: "${typeName}".`);
+    invariant(type !== undefined, `Unknown type: ${typeName}.`);
     return type;
   }
 

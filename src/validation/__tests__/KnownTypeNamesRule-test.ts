@@ -73,15 +73,15 @@ describe('Validate: Known type names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown type "JumbledUpLetters".',
+        message: 'Unknown type JumbledUpLetters.',
         locations: [{ line: 2, column: 24 }],
       },
       {
-        message: 'Unknown type "Badger".',
+        message: 'Unknown type Badger.',
         locations: [{ line: 5, column: 25 }],
       },
       {
-        message: 'Unknown type "Peat". Did you mean "Pet" or "Cat"?',
+        message: 'Unknown type Peat. Did you mean Pet or Cat?',
         locations: [{ line: 8, column: 29 }],
       },
     ]);
@@ -103,15 +103,15 @@ describe('Validate: Known type names', () => {
       true,
     ).toDeepEqual([
       {
-        message: 'Unknown type "JumbledUpLetters".',
+        message: 'Unknown type JumbledUpLetters.',
         locations: [{ line: 2, column: 24 }],
       },
       {
-        message: 'Unknown type "Badger".',
+        message: 'Unknown type Badger.',
         locations: [{ line: 5, column: 25 }],
       },
       {
-        message: 'Unknown type "Peat".',
+        message: 'Unknown type Peat.',
         locations: [{ line: 8, column: 29 }],
       },
     ]);
@@ -126,15 +126,15 @@ describe('Validate: Known type names', () => {
     `;
     expectErrorsWithSchema(schema, query).toDeepEqual([
       {
-        message: 'Unknown type "ID".',
+        message: 'Unknown type ID.',
         locations: [{ line: 2, column: 19 }],
       },
       {
-        message: 'Unknown type "Float".',
+        message: 'Unknown type Float.',
         locations: [{ line: 2, column: 31 }],
       },
       {
-        message: 'Unknown type "Int".',
+        message: 'Unknown type Int.',
         locations: [{ line: 2, column: 44 }],
       },
     ]);
@@ -217,51 +217,51 @@ describe('Validate: Known type names', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Unknown type "C". Did you mean "A" or "B"?',
+          message: 'Unknown type C. Did you mean A or B?',
           locations: [{ line: 5, column: 36 }],
         },
         {
-          message: 'Unknown type "D". Did you mean "A", "B", or "ID"?',
+          message: 'Unknown type D. Did you mean A, B, or ID?',
           locations: [{ line: 6, column: 16 }],
         },
         {
-          message: 'Unknown type "E". Did you mean "A" or "B"?',
+          message: 'Unknown type E. Did you mean A or B?',
           locations: [{ line: 6, column: 20 }],
         },
         {
-          message: 'Unknown type "F". Did you mean "A" or "B"?',
+          message: 'Unknown type F. Did you mean A or B?',
           locations: [{ line: 9, column: 27 }],
         },
         {
-          message: 'Unknown type "G". Did you mean "A" or "B"?',
+          message: 'Unknown type G. Did you mean A or B?',
           locations: [{ line: 9, column: 31 }],
         },
         {
-          message: 'Unknown type "H". Did you mean "A" or "B"?',
+          message: 'Unknown type H. Did you mean A or B?',
           locations: [{ line: 12, column: 16 }],
         },
         {
-          message: 'Unknown type "I". Did you mean "A", "B", or "ID"?',
+          message: 'Unknown type I. Did you mean A, B, or ID?',
           locations: [{ line: 12, column: 20 }],
         },
         {
-          message: 'Unknown type "J". Did you mean "A" or "B"?',
+          message: 'Unknown type J. Did you mean A or B?',
           locations: [{ line: 16, column: 14 }],
         },
         {
-          message: 'Unknown type "K". Did you mean "A" or "B"?',
+          message: 'Unknown type K. Did you mean A or B?',
           locations: [{ line: 19, column: 37 }],
         },
         {
-          message: 'Unknown type "L". Did you mean "A" or "B"?',
+          message: 'Unknown type L. Did you mean A or B?',
           locations: [{ line: 22, column: 18 }],
         },
         {
-          message: 'Unknown type "M". Did you mean "A" or "B"?',
+          message: 'Unknown type M. Did you mean A or B?',
           locations: [{ line: 23, column: 21 }],
         },
         {
-          message: 'Unknown type "N". Did you mean "A" or "B"?',
+          message: 'Unknown type N. Did you mean A or B?',
           locations: [{ line: 24, column: 25 }],
         },
       ]);
@@ -274,7 +274,7 @@ describe('Validate: Known type names', () => {
         true,
       ).toDeepEqual([
         {
-          message: 'Unknown type "Strings".',
+          message: 'Unknown type Strings.',
           locations: [{ line: 1, column: 20 }],
         },
       ]);
@@ -291,7 +291,7 @@ describe('Validate: Known type names', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Unknown type "Foo".',
+          message: 'Unknown type Foo.',
           locations: [{ line: 7, column: 16 }],
         },
       ]);
@@ -361,51 +361,51 @@ describe('Validate: Known type names', () => {
 
       expectSDLErrors(sdl, schema).toDeepEqual([
         {
-          message: 'Unknown type "C". Did you mean "A" or "B"?',
+          message: 'Unknown type C. Did you mean A or B?',
           locations: [{ line: 4, column: 36 }],
         },
         {
-          message: 'Unknown type "D". Did you mean "A", "B", or "ID"?',
+          message: 'Unknown type D. Did you mean A, B, or ID?',
           locations: [{ line: 5, column: 16 }],
         },
         {
-          message: 'Unknown type "E". Did you mean "A" or "B"?',
+          message: 'Unknown type E. Did you mean A or B?',
           locations: [{ line: 5, column: 20 }],
         },
         {
-          message: 'Unknown type "F". Did you mean "A" or "B"?',
+          message: 'Unknown type F. Did you mean A or B?',
           locations: [{ line: 8, column: 27 }],
         },
         {
-          message: 'Unknown type "G". Did you mean "A" or "B"?',
+          message: 'Unknown type G. Did you mean A or B?',
           locations: [{ line: 8, column: 31 }],
         },
         {
-          message: 'Unknown type "H". Did you mean "A" or "B"?',
+          message: 'Unknown type H. Did you mean A or B?',
           locations: [{ line: 11, column: 16 }],
         },
         {
-          message: 'Unknown type "I". Did you mean "A", "B", or "ID"?',
+          message: 'Unknown type I. Did you mean A, B, or ID?',
           locations: [{ line: 11, column: 20 }],
         },
         {
-          message: 'Unknown type "J". Did you mean "A" or "B"?',
+          message: 'Unknown type J. Did you mean A or B?',
           locations: [{ line: 15, column: 14 }],
         },
         {
-          message: 'Unknown type "K". Did you mean "A" or "B"?',
+          message: 'Unknown type K. Did you mean A or B?',
           locations: [{ line: 18, column: 37 }],
         },
         {
-          message: 'Unknown type "L". Did you mean "A" or "B"?',
+          message: 'Unknown type L. Did you mean A or B?',
           locations: [{ line: 21, column: 18 }],
         },
         {
-          message: 'Unknown type "M". Did you mean "A" or "B"?',
+          message: 'Unknown type M. Did you mean A or B?',
           locations: [{ line: 22, column: 21 }],
         },
         {
-          message: 'Unknown type "N". Did you mean "A" or "B"?',
+          message: 'Unknown type N. Did you mean A or B?',
           locations: [{ line: 23, column: 25 }],
         },
       ]);

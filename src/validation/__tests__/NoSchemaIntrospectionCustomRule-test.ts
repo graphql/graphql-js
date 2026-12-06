@@ -61,12 +61,12 @@ describe('Validate: Prohibit introspection queries', () => {
     `).toDeepEqual([
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "__schema".',
+          'GraphQL introspection has been disabled, but the requested query contained the field __schema.',
         locations: [{ line: 3, column: 9 }],
       },
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "queryType".',
+          'GraphQL introspection has been disabled, but the requested query contained the field queryType.',
         locations: [{ line: 4, column: 11 }],
       },
     ]);
@@ -84,12 +84,12 @@ describe('Validate: Prohibit introspection queries', () => {
       `).toDeepEqual([
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "__schema".',
+          'GraphQL introspection has been disabled, but the requested query contained the field __schema.',
         locations: [{ line: 3, column: 9 }],
       },
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "queryType".',
+          'GraphQL introspection has been disabled, but the requested query contained the field queryType.',
         locations: [{ line: 4, column: 11 }],
       },
     ]);
@@ -111,12 +111,12 @@ describe('Validate: Prohibit introspection queries', () => {
     `).toDeepEqual([
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "__schema".',
+          'GraphQL introspection has been disabled, but the requested query contained the field __schema.',
         locations: [{ line: 7, column: 9 }],
       },
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "queryType".',
+          'GraphQL introspection has been disabled, but the requested query contained the field queryType.',
         locations: [{ line: 8, column: 11 }],
       },
     ]);
@@ -132,7 +132,7 @@ describe('Validate: Prohibit introspection queries', () => {
     `).toDeepEqual([
       {
         message:
-          'GraphQL introspection has been disabled, but the requested query contained the field "introspectionField".',
+          'GraphQL introspection has been disabled, but the requested query contained the field introspectionField.',
         locations: [{ line: 4, column: 11 }],
       },
     ]);
