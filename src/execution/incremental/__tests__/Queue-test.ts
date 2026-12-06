@@ -794,6 +794,25 @@ describe('Queue', () => {
     await sub.return();
   });
 
+  it('should release pending pushes in order when a partial batch makes room', async () => {
+    const resumed: Array<number> = [];
+    const queue = new Queue<number>(({ push }) => {
+      for (const item of [1, 2, 3, 4, 5]) {
+        const wait = push(item);
+        if (isPromise(wait)) {
+          wait.then(() => resumed.push(item));
+        }
+      }
+    }, 4);
+    const sub = queue.subscribe((batch) => batch.next().value);
+
+    expect((await sub.next()).value).to.equal(1);
+    expect(resumed).to.deep.equal([]);
+    expect((await sub.next()).value).to.equal(2);
+    expect(resumed).to.deep.equal([4, 5]);
+    await sub.return();
+  });
+
   it('resolves pending pushes when capacity increases', async () => {
     let push!: (item: number) => PromiseOrValue<void>;
     const queue = new Queue<number>(({ push: savedPush }) => {

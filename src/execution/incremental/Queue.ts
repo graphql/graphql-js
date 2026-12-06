@@ -1,3 +1,4 @@
+import { FifoQueue } from '../../jsutils/FifoQueue.ts';
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -86,7 +87,7 @@ interface QueueExecutorOptions<T> {
 export class Queue<T> {
   private _capacity: number;
   private _waiters: Array<() => void> = [];
-  private _entries: Array<ItemEntry<T>> = [];
+  private _entries = new FifoQueue<ItemEntry<T>>();
   private _stopOutcome: 'stop' | Rejected | undefined;
   private _isStopped = false;
   private _stopRequested = false;
@@ -209,8 +210,11 @@ export class Queue<T> {
   }
 
   private _flush(): void {
-    while (this._waiters.length > 0 && this._entries.length < this._capacity) {
-      this._waiters.shift()?.();
+    if (this._waiters.length > 0 && this._entries.length < this._capacity) {
+      for (const resolve of this._waiters) {
+        resolve();
+      }
+      this._waiters = [];
     }
   }
 
@@ -344,9 +348,10 @@ export class Queue<T> {
 
   private _discardEntries(reason: unknown): void {
     const entries = this._entries;
-    this._entries = [];
+    this._entries = new FifoQueue();
     this._flush();
-    for (const entry of entries) {
+    let entry: ItemEntry<T> | undefined;
+    while ((entry = entries.shift()) !== undefined) {
       try {
         entry.abortable?.abort(reason);
       } catch {
@@ -426,7 +431,7 @@ export class Queue<T> {
   }
 
   private _peekSettled(): Settled<T> | undefined {
-    const item = this._entries[0];
+    const item = this._entries.peek();
     if (item !== undefined) {
       return item.settled;
     }
