@@ -95,6 +95,13 @@ describe('getLocation', () => {
     expect(getLocation(source, 2)).to.deep.equal({ line: 2, column: 1 });
   });
 
+  it('gets locations at consecutive line starts in reverse order', () => {
+    const source = new Source('a\nb\nc');
+
+    expect(getLocation(source, 4)).to.deep.equal({ line: 3, column: 1 });
+    expect(getLocation(source, 2)).to.deep.equal({ line: 2, column: 1 });
+  });
+
   it('uses the current source body on each call', () => {
     const source = new Source('a\nb');
 
@@ -102,6 +109,13 @@ describe('getLocation', () => {
     source.body = 'a b';
     expect(getLocation(source, 2)).to.deep.equal({ line: 1, column: 3 });
     source.body = '\r\nb';
+    expect(getLocation(source, 2)).to.deep.equal({ line: 2, column: 1 });
+  });
+
+  it('gets locations when the source and its location offset are frozen', () => {
+    const source = Object.freeze(new Source('a\nb'));
+    Object.freeze(source.locationOffset);
+
     expect(getLocation(source, 2)).to.deep.equal({ line: 2, column: 1 });
   });
 });
