@@ -32,6 +32,27 @@ describe('suggestionList', () => {
     expectSuggestions('ab', ['ca']).to.deep.equal([]);
   });
 
+  it('Skips reading character codes when every option fails the length check', (t) => {
+    const charCodeAt = t.mock.method(String.prototype, 'charCodeAt');
+    const suggestions = suggestionList('green', ['a', 'watermelon']);
+    const calls = charCodeAt.mock.callCount();
+    charCodeAt.mock.restore();
+
+    expect(suggestions).to.deep.equal([]);
+    expect(calls).to.equal(0);
+  });
+
+  it('Uses lowercase lengths when a character expands', () => {
+    const uppercase = '\u0130\u0130\u0130';
+    const lowercaseWithSuffix = 'i\u0307i\u0307i\u0307s';
+    expectSuggestions(uppercase, [lowercaseWithSuffix]).to.deep.equal([
+      lowercaseWithSuffix,
+    ]);
+    expectSuggestions(lowercaseWithSuffix, [uppercase]).to.deep.equal([
+      uppercase,
+    ]);
+  });
+
   it('Returns options with different case', () => {
     // cSpell:ignore verylongstring
     expectSuggestions('verylongstring', ['VERYLONGSTRING']).to.deep.equal([
