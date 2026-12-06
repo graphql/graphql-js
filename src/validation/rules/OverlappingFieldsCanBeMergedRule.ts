@@ -253,61 +253,22 @@ interface RuleContext {
 }
 
 /**
- * Find all conflicts found "within" a selection set, including those found
- * via spreading in fragments. Inline-fragment selection sets are included in
- * their enclosing collection.
+ * This rule's `collectFields` groups fields by response name, including
+ * fields from inline fragments. The executor's `collectFields` expands
+ * named fragments too. Here we record their spreads separately so we can
+ * check each fragment for internal conflicts just once.
  *
- * Algorithm:
+ * Within one selection set, there are three kinds of pairs to compare.
  *
- * Conflicts occur when two fields exist in a query which will produce the same
- * response name, but represent differing values, thus creating a conflict.
- * The algorithm below finds all conflicts via making a series of comparisons
- * between fields. In order to compare as few fields as possible, this makes
- * a series of comparisons "within" sets of fields and "between" sets of fields.
+ * - Two collected fields (`collectConflictsWithin`).
+ * - A collected field and a named fragment
+ *   (`collectConflictsBetweenFieldsAndFragment`).
+ * - Two named fragments (`collectConflictsBetweenFragments`).
  *
- * Given any selection set, a collection produces both a set of fields by
- * also including all inline fragments, as well as a list of fragments
- * referenced by fragment spreads.
+ * Each spread's arguments determine the fragment's variable scope.
  *
- * A) Each selection set represented in the document first compares "within" its
- * collected set of fields, finding any conflicts between every pair of
- * overlapping fields.
- * Note: This is the *only time* that the fields "within" a set are compared
- * to each other. After this only fields "between" sets are compared.
- *
- * B) Also, if any fragment is referenced in a selection set, then a
- * comparison is made "between" the original set of fields and the
- * referenced fragment.
- *
- * C) Also, if multiple fragments are referenced, then comparisons
- * are made "between" each referenced fragment.
- *
- * D) When comparing "between" a set of fields and a referenced fragment, first
- * a comparison is made between each field in the original set of fields and
- * each field in the referenced set of fields.
- *
- * E) Also, if any fragment is referenced in the referenced selection set,
- * then a comparison is made "between" the original set of fields and the
- * referenced fragment (recursively referring to step D).
- *
- * F) When comparing "between" two fragments, first a comparison is made between
- * each field in the first referenced set of fields and each field in the
- * second referenced set of fields.
- *
- * G) Also, any fragments referenced by the first must be compared to the
- * second, and any fragments referenced by the second must be compared to the
- * first (recursively referring to step F).
- *
- * H) When comparing two fields, if both have selection sets, then a comparison
- * is made "between" both selection sets, first comparing the set of fields in
- * the first selection set with the set of fields in the second.
- *
- * I) Also, if any fragment is referenced in either selection set, then a
- * comparison is made "between" the other set of fields and the
- * referenced fragment.
- *
- * J) Also, if two fragments are referenced in both selection sets, then a
- * comparison is made "between" the two fragments.
+ * If two fields with the same response name both have selection sets,
+ * `findConflict` calls `findConflictsBetweenSubSelectionSets`.
  *
  * @internal
  */
@@ -327,8 +288,6 @@ function findConflictsWithinSelectionSet(
     selectionSet,
   );
 
-  // (A) Find find all conflicts "within" the fields and f of this selection set.
-  // Note: this is the *only place* `collectConflictsWithin` is called.
   collectConflictsWithin(
     validationContext,
     ruleContext,
@@ -349,8 +308,6 @@ function findConflictsWithinSelectionSet(
       collectFieldsResult,
       scope,
     );
-    // (B) Then collect conflicts between these fields and those represented by
-    // each spread found.
     for (let i = 0; i < fragmentSpreads.length; i++) {
       collectConflictsBetweenFieldsAndFragment(
         validationContext,
@@ -361,10 +318,7 @@ function findConflictsWithinSelectionSet(
         scope,
         fragmentSpreads[i],
       );
-      // (C) Then compare this fragment with all other fragments found in this
-      // selection set to collect conflicts between fragments spread together.
-      // This compares each item in the list of fragment spreads to every other
-      // item in that same list (except for itself).
+      // Each pair of fragments only needs to be compared once.
       for (let j = i + 1; j < fragmentSpreads.length; j++) {
         collectConflictsBetweenFragments(
           validationContext,
@@ -380,8 +334,8 @@ function findConflictsWithinSelectionSet(
   return conflicts;
 }
 
-// Collect all conflicts found between a set of fields and a fragment reference
-// including via spreading in any nested fragments.
+// Compare the original fields with those collected from this fragment.
+// As we follow nested spreads, keep the original fields fixed.
 function collectConflictsBetweenFieldsAndFragment(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -456,8 +410,6 @@ function collectConflictsBetweenFieldsAndFragment(
     return;
   }
 
-  // (D) First collect any conflicts between the provided collection of fields
-  // and the collection of fields represented by the given fragment.
   collectConflictsBetween(
     validationContext,
     ruleContext,
@@ -469,8 +421,6 @@ function collectConflictsBetweenFieldsAndFragment(
     fragmentSpread.scope,
   );
 
-  // (E) Then collect any conflicts between the provided collection of fields
-  // and any fragment names found in the given fragment.
   for (const referencedFragmentSpread of referencedFragmentSpreads) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
@@ -484,8 +434,8 @@ function collectConflictsBetweenFieldsAndFragment(
   }
 }
 
-// Collect all conflicts found between two fragments, including via spreading in
-// any nested fragments.
+// Compare the fields collected from two fragments, then follow any nested
+// spreads in either fragment.
 function collectConflictsBetweenFragments(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -572,8 +522,6 @@ function collectConflictsBetweenFragments(
     fragmentSpread2.scope,
   );
 
-  // (F) First, collect all conflicts between these two collections of fields
-  // (not including any nested fragments).
   collectConflictsBetween(
     validationContext,
     ruleContext,
@@ -585,8 +533,7 @@ function collectConflictsBetweenFragments(
     fragmentSpread2.scope,
   );
 
-  // (G) Then collect conflicts between the first fragment and any nested
-  // fragments spread in the second fragment.
+  // Follow spreads on both sides, keeping the other fragment fixed.
   for (const referencedFragmentSpread2 of referencedFragmentSpreads2) {
     collectConflictsBetweenFragments(
       validationContext,
@@ -598,8 +545,6 @@ function collectConflictsBetweenFragments(
     );
   }
 
-  // (G) Then collect conflicts between the second fragment and any nested
-  // fragments spread in the first fragment.
   for (const referencedFragmentSpread1 of referencedFragmentSpreads1) {
     collectConflictsBetweenFragments(
       validationContext,
@@ -612,9 +557,19 @@ function collectConflictsBetweenFragments(
   }
 }
 
-// Find all conflicts found between two selection sets, including those found
-// via spreading in fragments. Called when determining if conflicts exist
-// between the sub-fields of two overlapping fields.
+// The visitor checks for conflicts within each selection set.
+//
+//   user { name ...A }  # Compare name with fields in A.
+//   user { name ...B }  # Compare name with fields in B.
+//
+// To merge the two selections of user, this function checks for conflicts
+// between the sets. Each comparison takes one side from each set.
+//
+//   First set     Second set
+//   name          name
+//   name          fields in B
+//   fields in A   name
+//   fields in A   fields in B
 function findConflictsBetweenSubSelectionSets(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -653,7 +608,7 @@ function findConflictsBetweenSubSelectionSets(
     scope2,
   );
 
-  // (H) First, collect all conflicts between these two collections of field.
+  // Compare the fields collected from the two sets.
   collectConflictsBetween(
     validationContext,
     ruleContext,
@@ -665,8 +620,7 @@ function findConflictsBetweenSubSelectionSets(
     scope2,
   );
 
-  // (I) Then collect conflicts between the first collection of fields and
-  // those referenced by each fragment name associated with the second.
+  // Compare the first set's fields with the second set's named fragments.
   for (const fragmentSpread2 of fragmentSpreads2) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
@@ -679,8 +633,7 @@ function findConflictsBetweenSubSelectionSets(
     );
   }
 
-  // (I) Then collect conflicts between the second collection of fields and
-  // those referenced by each fragment name associated with the first.
+  // Compare the second set's fields with the first set's named fragments.
   for (const fragmentSpread1 of fragmentSpreads1) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
@@ -693,9 +646,7 @@ function findConflictsBetweenSubSelectionSets(
     );
   }
 
-  // (J) Also collect conflicts between any fragment spreads by the first and
-  // fragment spreads by the second. This compares each item in the first set of
-  // spreads to each item in the second set of spreads.
+  // Compare the named fragments from one set with those from the other.
   for (const fragmentSpread1 of fragmentSpreads1) {
     for (const fragmentSpread2 of fragmentSpreads2) {
       collectConflictsBetweenFragments(
@@ -711,7 +662,7 @@ function findConflictsBetweenSubSelectionSets(
   return conflicts;
 }
 
-// Collect all Conflicts "within" one collection of fields.
+// Compare each pair of fields with the same response name once.
 function collectConflictsWithin(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -752,11 +703,8 @@ function collectConflictsWithin(
   }
 }
 
-// Collect all Conflicts between two collections of fields. This is similar to,
-// but different from the `collectConflictsWithin` function above. This check
-// assumes that `collectConflictsWithin` has already been called on each
-// provided collection of fields. This is true because this validator traverses
-// each individual selection set.
+// For each response name present in both collections, compare each field
+// in the first collection with every matching field in the second.
 function collectConflictsBetween(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -962,9 +910,8 @@ function findConflict(
     };
   }
 
-  // Collect and compare sub-fields. Use the same "visited fragment spreads" list
-  // for both collections so fields in a fragment reference are never
-  // compared to themselves.
+  // Collect and compare sub-fields. If the parent fields are mutually
+  // exclusive, then their sub-fields are also mutually exclusive.
   const selectionSet1 = node1.selectionSet;
   const selectionSet2 = node2.selectionSet;
   if (selectionSet1 && selectionSet2) {
