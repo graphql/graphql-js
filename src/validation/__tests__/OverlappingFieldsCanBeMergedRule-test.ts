@@ -1977,8 +1977,8 @@ second line"""
   });
 
   describe('fragment arguments must produce fields that can be merged', () => {
-    it('ignores argument order and undeclared fragment arguments', () => {
-      expectValid(`
+    it('compares undeclared spread arguments', () => {
+      expectErrors(`
         query Query($x: Int, $y: Int) {
           ...WithArgs(y: $y, x: $x, ignored: true)
           ...WithArgs(x: $x, y: $y)
@@ -1987,7 +1987,16 @@ second line"""
           a(x: $x)
           b(y: $y)
         }
-      `);
+      `).toDeepEqual([
+        {
+          message:
+            'Spreads "WithArgs" conflict because WithArgs(y: $y, x: $x, ignored: true) and WithArgs(x: $x, y: $y) have different fragment arguments.',
+          locations: [
+            { line: 3, column: 11 },
+            { line: 4, column: 11 },
+          ],
+        },
+      ]);
     });
 
     it('compares repeated argument names on written spread calls', () => {
@@ -2014,6 +2023,41 @@ second line"""
         { ...F(x: 1, x: 2) ...F(x: 1, x: 2) }
         fragment F($x: Int) on Type { a(x: $x) }
       `);
+    });
+
+    it('ignores supplied argument order, including undeclared arguments', () => {
+      expectValid(`
+        { ...F(extra: true, n: 1) ...F(n: 1, extra: true) }
+        fragment F($n: Int) on Type { a(x: $n) }
+      `);
+    });
+
+    it('compares a bare spread with arguments supplied to a fragment without parameters', () => {
+      const schema = buildSchema('type Query { value: Int }');
+      const document = parse(
+        `
+          query { ...F ...Wrapper }
+          fragment F on Query { value }
+          fragment Wrapper on Query { ...F(extra: 1) }
+        `,
+        { experimentalFragmentArguments: true },
+      );
+      expect(
+        validate(schema, document).map((error) => error.toJSON()),
+      ).to.deep.equal([
+        {
+          message:
+            'Spreads "F" conflict because F and F(extra: 1) have different fragment arguments.',
+          locations: [
+            { line: 2, column: 19 },
+            { line: 4, column: 39 },
+          ],
+        },
+        {
+          message: 'Unknown argument "extra" on fragment "F".',
+          locations: [{ line: 4, column: 44 }],
+        },
+      ]);
     });
 
     it('allows conflicting spreads at different depths', () => {
@@ -2133,7 +2177,7 @@ second line"""
       });
     });
 
-    it('reports a fragment argument conflict once when spreads are reversed', () => {
+    it('reports the written spread pair in each operation even when reversed', () => {
       expectErrors(`
         query First {
           ...WithArgs(x: 3)
@@ -2153,6 +2197,168 @@ second line"""
           locations: [
             { line: 3, column: 11 },
             { line: 4, column: 11 },
+          ],
+        },
+        {
+          message:
+            'Spreads "WithArgs" conflict because WithArgs(x: 4) and WithArgs(x: 3) have different fragment arguments.',
+          locations: [
+            { line: 7, column: 11 },
+            { line: 8, column: 11 },
+          ],
+        },
+      ]);
+    });
+
+    it('reports every conflicting pair of repeated spreads within its own operation', () => {
+      const schema = buildSchema('type Query { value(x: Int): Int }');
+      const document = parse(
+        `
+          query First {
+            ...F(x: 1)
+            ...F(x: 2)
+            ...F(x: 1)
+            ...F(x: 2)
+          }
+          query EqualOnly { ...F(x: 1) ...F(x: 1) }
+          query Second {
+            ...F(x: 2)
+            ...F(x: 1)
+            ...F(x: 2)
+            ...F(x: 1)
+          }
+          fragment F($x: Int) on Query { value(x: $x) }
+        `,
+        { experimentalFragmentArguments: true },
+      );
+      const errors = validate(schema, document);
+      expect(
+        errors.map((error) => error.locations?.map(({ line }) => line)),
+      ).to.deep.equal([
+        [3, 4],
+        [3, 6],
+        [4, 5],
+        [5, 6],
+        [10, 11],
+        [10, 13],
+        [11, 12],
+        [12, 13],
+      ]);
+    });
+
+    it('reports the same written pair only once across variable scopes', () => {
+      expectErrors(`
+        query First { ...A(x: 1) ...B }
+        query Second { ...B ...A(x: 2) }
+        fragment A($x: Int) on Type { ...F(x: $x) }
+        fragment B on Type { ...F(x: 3) }
+        fragment F($x: Int) on Type { a(x: $x) }
+      `).toDeepEqual([
+        {
+          message:
+            'Spreads "F" conflict because F(x: $x) and F(x: 3) have different fragment arguments.',
+          locations: [
+            { line: 4, column: 39 },
+            { line: 5, column: 30 },
+          ],
+        },
+      ]);
+    });
+
+    it('reports each written spread that conflicts with a spread in a shared fragment', () => {
+      const document = parse(
+        `
+          query First {
+            ...WithArgs(x: 1)
+            ...Wrapper
+          }
+          query Second {
+            ...Wrapper
+            ...WithArgs(x: 1)
+          }
+          fragment Wrapper on Query { ...Inner }
+          fragment Inner on Query { ...WithArgs(x: 2) }
+          fragment WithArgs($x: Int) on Query { value(x: $x) }
+        `,
+        { experimentalFragmentArguments: true },
+      );
+      const schema = buildSchema('type Query { value(x: Int): Int }');
+      const errors = validate(schema, document);
+      expect(errors.map((error) => error.locations)).to.deep.equal([
+        [
+          { line: 3, column: 13 },
+          { line: 11, column: 37 },
+        ],
+        [
+          { line: 8, column: 13 },
+          { line: 11, column: 37 },
+        ],
+      ]);
+    });
+
+    it('reports each conflicting spread even when another occurrence has identical arguments', () => {
+      const schema = buildSchema(`
+        interface Pet { name(x: Int): String }
+        type Dog implements Pet { name(x: Int): String }
+        type Cat implements Pet { name(x: Int): String }
+        type Query { pet: Pet }
+      `);
+      const document = parse(
+        `
+          {
+            pet {
+              ... on Dog { ...Name(x: 1) }
+              ... on Dog { ...Name(x: 2) }
+              ... on Cat { ...Name(x: 1) }
+            }
+          }
+          fragment Name($x: Int) on Pet { name(x: $x) }
+        `,
+        { experimentalFragmentArguments: true },
+      );
+      const errors = validate(schema, document);
+      expect(errors.map((error) => error.locations)).to.deep.equal([
+        [
+          { line: 4, column: 28 },
+          { line: 5, column: 28 },
+        ],
+        [
+          { line: 5, column: 28 },
+          { line: 6, column: 28 },
+        ],
+      ]);
+      const limitedErrors = validate(schema, document, undefined, {
+        maxErrors: 1,
+      });
+      expect(limitedErrors.map((error) => error.message)).to.deep.equal([
+        errors[0].message,
+        'Too many validation errors, error limit reached. Validation aborted.',
+      ]);
+    });
+
+    it('prints the arguments from each reported spread site', () => {
+      expectErrors(`
+        {
+          ...F(x: 1, y: 2)
+          ...F(y: 2, x: 1)
+          ...F(x: 3)
+        }
+        fragment F($x: Int, $y: Int) on Type { a(x: $x) }
+      `).toDeepEqual([
+        {
+          message:
+            'Spreads "F" conflict because F(x: 1, y: 2) and F(x: 3) have different fragment arguments.',
+          locations: [
+            { line: 3, column: 11 },
+            { line: 5, column: 11 },
+          ],
+        },
+        {
+          message:
+            'Spreads "F" conflict because F(y: 2, x: 1) and F(x: 3) have different fragment arguments.',
+          locations: [
+            { line: 4, column: 11 },
+            { line: 5, column: 11 },
           ],
         },
       ]);
