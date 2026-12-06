@@ -137,7 +137,10 @@ export function OverlappingFieldsCanBeMergedRule(
         const fragmentName = node.name.value;
         const fragmentSignature =
           validationContext.getFragmentSignatureByName()(fragmentName);
-        fragmentScope = getVariableScope(fragmentSignature);
+        fragmentScope =
+          fragmentSignature && fragmentSignature.variableDefinitions.size !== 0
+            ? fragmentSignature
+            : undefined;
       },
       leave() {
         fragmentScope = undefined;
@@ -239,10 +242,8 @@ interface CollectFieldsResult {
 type ArgumentNodes = ReadonlyArray<ArgumentNode | FragmentArgumentNode>;
 interface FragmentSpreadInfo {
   values: ReadonlyArray<ValueInfo>;
-  // Cache the resulting fragment scope by the arguments' enclosing scope.
-  // An undefined key means no local references; an undefined value means
-  // the target fragment declares no variables.
-  byScope: Map<VariableScope | undefined, VariableScope | undefined>;
+  // The undefined key represents arguments without local references.
+  byScope: Map<VariableScope | undefined, VariableScope>;
 }
 interface RuleContext {
   reportedSpreadPairs?: PairSet<FragmentSpreadNode>;
@@ -1323,6 +1324,10 @@ function getScopedFragment(
   spread: FragmentSpread,
   scope: VariableScope | undefined,
 ): VariableScope {
+  // A fragment without parameters uses its original signature for every spread.
+  if (spread.signature.variableDefinitions.size === 0) {
+    return spread.signature;
+  }
   let fragmentSpreadInfo = spread.info;
   if (fragmentSpreadInfo === undefined) {
     const parts: Array<string> = [];
@@ -1366,20 +1371,11 @@ function getScopedFragment(
     ? scope
     : undefined;
   let fragmentScope = fragmentSpreadInfo.byScope.get(variableScope);
-  if (!fragmentSpreadInfo.byScope.has(variableScope)) {
-    fragmentScope = getVariableScope(spread.signature);
+  if (fragmentScope === undefined) {
+    fragmentScope = { ...spread.signature };
     fragmentSpreadInfo.byScope.set(variableScope, fragmentScope);
   }
-  return fragmentScope ?? spread.signature;
-}
-
-function getVariableScope(
-  fragmentSignature: Maybe<FragmentSignature>,
-): VariableScope | undefined {
-  if (!fragmentSignature || fragmentSignature.variableDefinitions.size === 0) {
-    return;
-  }
-  return { ...fragmentSignature };
+  return fragmentScope;
 }
 
 function getFragmentSpreadDescription(
