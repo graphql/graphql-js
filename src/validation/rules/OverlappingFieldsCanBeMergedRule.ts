@@ -100,17 +100,24 @@ export function OverlappingFieldsCanBeMergedRule(
   validationContext: ValidationContext,
 ): ASTVisitor {
   const ruleContext: RuleContext = {
-    // A memoization for when fields and a fragment or two fragments are compared
-    // "between" each other for conflicts. Comparisons may be made many times,
-    // so memoizing this can dramatically improve the performance of this validator.
+    // For each pair of variable scopes, record which field collections have
+    // already been compared with which fragment definitions.
     comparedFieldsAndFragmentPairs: new Map(),
+    // Record pairs of fragment definitions compared in their respective scopes.
+    // Reaching the same pair in reverse order reuses the comparison.
     comparedFragmentPairs: new Map(),
 
-    // A cache for the "field map" and list of fragment spreads found in any given
-    // selection set.
+    // Reuse the fields and spreads collected for a selection set under a given
+    // parent type. The parent type determines the field definitions.
     cachedCollectFieldsResults: new Map(),
+    // Reuse each value node's structural comparison key and the names of the
+    // variables it references across argument comparisons.
     valueInfoByNode: new Map(),
+    // Look up prepared spread information by its written node so revisiting
+    // the node does not rebuild its argument key.
     fragmentSpreadInfoByNode: new Map(),
+    // For spreads of the same fragment, reuse the variable references and
+    // scope cache when the supplied values for declared arguments match.
     fragmentSpreadInfoByKey: new Map(),
     remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
   };
