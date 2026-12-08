@@ -8,13 +8,14 @@ import { naturalCompare } from './naturalCompare.ts';
  */
 export function suggestionList(
   input: string,
-  options: Iterable<string>,
+  options: Iterable<string | { name: string }>,
 ): Array<string> {
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
 
   const threshold = Math.floor(input.length * 0.4) + 1;
-  for (const option of options) {
+  for (const candidate of options) {
+    const option = typeof candidate === 'string' ? candidate : candidate.name;
     const distance = lexicalDistance.measure(option, threshold);
     if (distance !== undefined) {
       optionsByDistance[option] = distance;

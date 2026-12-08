@@ -1,6 +1,7 @@
 /** @category Validation Rules */
 
 import { didYouMean } from '../../jsutils/didYouMean.ts';
+import { enumerableKeys } from '../../jsutils/enumerableKeys.ts';
 import { naturalCompare } from '../../jsutils/naturalCompare.ts';
 import { suggestionList } from '../../jsutils/suggestionList.ts';
 
@@ -174,7 +175,7 @@ function getSuggestedFieldNames(
   fieldName: string,
 ): Array<string> {
   if (isObjectType(type) || isInterfaceType(type)) {
-    const possibleFieldNames = Object.keys(type.getFields());
+    const possibleFieldNames = enumerableKeys(type.getFields());
     return suggestionList(fieldName, possibleFieldNames);
   }
   // Otherwise, must be a Union type, which does not define fields.
