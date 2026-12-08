@@ -120,6 +120,13 @@ describe('coerceInputValue', () => {
       test(123, TestEnum, undefined);
       test({ field: 'value' }, TestEnum, undefined);
     });
+
+    it('skips suggestions for an invalid enum value', (t) => {
+      const getValues = t.mock.method(TestEnum, 'getValues');
+
+      test(123, TestEnum, undefined);
+      expect(getValues.mock.callCount()).to.equal(0);
+    });
   });
 
   it('converts BigInt values for numeric scalars', () => {
@@ -477,6 +484,14 @@ describe('coerceInputLiteral', () => {
     test('NULL', new GraphQLNonNull(testEnum), null);
     test('NAN', testEnum, NaN);
     test('NO_CUSTOM_VALUE', testEnum, 'NO_CUSTOM_VALUE');
+  });
+
+  it('skips suggestions for an invalid enum literal', (t) => {
+    const color = new GraphQLEnumType({ name: 'Color', values: { RED: {} } });
+    const getValues = t.mock.method(color, 'getValues');
+
+    test('"RED"', color, undefined);
+    expect(getValues.mock.callCount()).to.equal(0);
   });
 
   // Boolean!
