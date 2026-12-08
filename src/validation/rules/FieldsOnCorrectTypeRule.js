@@ -1,6 +1,7 @@
 import arrayFrom from '../../polyfills/arrayFrom';
 
 import didYouMean from '../../jsutils/didYouMean';
+import { forEachKey } from '../../jsutils/forEachKey';
 import suggestionList from '../../jsutils/suggestionList';
 import naturalCompare from '../../jsutils/naturalCompare';
 
@@ -143,8 +144,9 @@ function getSuggestedFieldNames(
   fieldName: string,
 ): Array<string> {
   if (isObjectType(type) || isInterfaceType(type)) {
-    const possibleFieldNames = Object.keys(type.getFields());
-    return suggestionList(fieldName, possibleFieldNames);
+    return suggestionList(fieldName, (add) =>
+      forEachKey(type.getFields(), add),
+    );
   }
   // Otherwise, must be a Union type, which does not define fields.
   return [];
