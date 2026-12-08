@@ -5,7 +5,6 @@ import { invariant } from '../jsutils/invariant.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
-import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
@@ -60,11 +59,9 @@ import type {
   DeferUsage,
   FieldDetailsList,
   GroupedFieldSet,
+  SubfieldCollector,
 } from './collectFields.ts';
-import {
-  collectFields,
-  collectSubfields as _collectSubfields,
-} from './collectFields.ts';
+import { collectFields, createSubfieldCollector } from './collectFields.ts';
 import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import { createSharedExecutionContext } from './createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
@@ -109,28 +106,7 @@ import { getArgumentValues } from './values.ts';
  *
  * @internal
  */
-export const collectSubfields: (
-  validatedExecutionArgs: ValidatedExecutionArgs,
-  returnType: GraphQLObjectType,
-  fieldDetailsList: FieldDetailsList,
-) => ReturnType<typeof _collectSubfields> = memoize3(
-  (
-    validatedExecutionArgs: ValidatedExecutionArgs,
-    returnType: GraphQLObjectType,
-    fieldDetailsList: FieldDetailsList,
-  ) => {
-    const { schema, fragments, variableValues, hideSuggestions } =
-      validatedExecutionArgs;
-    return _collectSubfields(
-      schema,
-      fragments,
-      variableValues,
-      returnType,
-      fieldDetailsList,
-      hideSuggestions,
-    );
-  },
-);
+export const collectSubfields: SubfieldCollector = createSubfieldCollector();
 
 /** @internal */
 export { getStreamUsage };
