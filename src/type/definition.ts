@@ -12,6 +12,7 @@ import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
+import type { SuggestionBudget } from '../jsutils/suggestionList.ts';
 import { suggestionList } from '../jsutils/suggestionList.ts';
 import { toObjMapWithSymbols } from '../jsutils/toObjMap.ts';
 
@@ -4369,6 +4370,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
    * Coerces an external enum name to its internal runtime value.
    * @param inputValue - External enum name to coerce.
    * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+   * @param suggestionBudget - Shared work allowance for computing error suggestions.
    * @returns The internal runtime value for the enum name.
    * @example
    * ```ts
@@ -4391,12 +4393,18 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
   coerceInputValue(
     inputValue: unknown,
     hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
   ): Maybe<any> /* T */ {
     if (typeof inputValue !== 'string') {
       const valueStr = inspect(inputValue);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
 
@@ -4404,7 +4412,12 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
     if (enumValue == null) {
       throw new GraphQLError(
         `Value "${inputValue}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, inputValue, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            inputValue,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
     return enumValue.value;
@@ -4452,6 +4465,7 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
    * Coerces an enum value AST node to its internal runtime value.
    * @param valueNode - Enum value AST node to coerce.
    * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+   * @param suggestionBudget - Shared work allowance for computing error suggestions.
    * @returns The internal runtime value for the enum literal.
    * @example
    * ```ts
@@ -4474,12 +4488,18 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
   coerceInputLiteral(
     valueNode: ConstValueNode,
     hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
   ): Maybe<any> /* T */ {
     if (valueNode.kind !== Kind.ENUM) {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         { nodes: valueNode },
       );
     }
@@ -4489,7 +4509,12 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Value "${valueStr}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         { nodes: valueNode },
       );
     }
@@ -4632,11 +4657,16 @@ function didYouMeanEnumValue(
   enumType: GraphQLEnumType,
   unknownValueStr: string,
   hideSuggestions: Maybe<boolean>,
+  budget: SuggestionBudget | undefined,
 ): string {
-  if (hideSuggestions) {
+  if (hideSuggestions || budget?.exhausted) {
     return '';
   }
-  const suggestedValues = suggestionList(unknownValueStr, enumType.getValues());
+  const suggestedValues = suggestionList(
+    unknownValueStr,
+    enumType.getValues(),
+    budget,
+  );
 
   return didYouMean('the enum value', suggestedValues);
 }
