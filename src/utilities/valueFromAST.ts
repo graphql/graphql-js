@@ -11,6 +11,7 @@ import { Kind } from '../language/kinds';
 
 import type { GraphQLInputType } from '../type/definition';
 import {
+  isEnumType,
   isInputObjectType,
   isLeafType,
   isListType,
@@ -189,7 +190,10 @@ export function valueFromAST(
     // no value is returned.
     let result;
     try {
-      result = type.parseLiteral(valueNode, variables);
+      // This helper discards coercion errors, including their suggestions.
+      result = isEnumType(type)
+        ? type.parseLiteral(valueNode, variables, true)
+        : type.parseLiteral(valueNode, variables);
     } catch (_error) {
       return; // Invalid: intentionally return no value.
     }

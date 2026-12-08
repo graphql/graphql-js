@@ -126,6 +126,24 @@ describe('valueFromAST', () => {
     expectValueFrom('value', returnUndefinedScalar).to.equal(undefined);
   });
 
+  it('skips suggestions when discarding an enum literal error', () => {
+    const color = new GraphQLEnumType({ name: 'Color', values: { RED: {} } });
+    let namesRead = 0;
+    Object.defineProperty(color.getValues()[0], 'name', {
+      get() {
+        ++namesRead;
+        return 'RED';
+      },
+    });
+    const invalid = parseValue('"RED"');
+    expect(valueFromAST(invalid, color)).to.equal(undefined);
+    expect(namesRead).to.equal(0);
+    expect(() => color.parseLiteral(invalid, undefined)).to.throw(
+      'Did you mean',
+    );
+    expect(namesRead).to.equal(1);
+  });
+
   it('converts enum values according to input coercion rules', () => {
     const testEnum = new GraphQLEnumType({
       name: 'TestColor',
