@@ -1,11 +1,13 @@
 /** @category Values */
 
 import { didYouMean } from '../jsutils/didYouMean.ts';
+import { enumerableKeys } from '../jsutils/enumerableKeys.ts';
 import { inspect } from '../jsutils/inspect.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
+import type { ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
 import { suggestionList } from '../jsutils/suggestionList.ts';
@@ -209,9 +211,11 @@ function validateInputValueImpl(
         continue;
       }
       if (!Object.hasOwn(fieldDefs, fieldName)) {
-        const suggestion = hideSuggestions
-          ? ''
-          : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+        );
         reportInvalidValue(
           onError,
           `Expected value of type "${type}" not to include unknown field "${fieldName}"${
@@ -277,6 +281,16 @@ function validateInputValueImpl(
       );
     }
   }
+}
+
+function suggestInputField(
+  fields: ReadOnlyObjMap<unknown>,
+  fieldName: string,
+  hideSuggestions: Maybe<boolean>,
+): string {
+  return hideSuggestions
+    ? ''
+    : didYouMean(suggestionList(fieldName, enumerableKeys(fields)));
 }
 
 function reportInvalidValue(
@@ -555,9 +569,11 @@ function validateInputLiteralImpl(
     for (const fieldNode of fields) {
       const fieldName = fieldNode.name.value;
       if (!Object.hasOwn(fieldDefs, fieldName)) {
-        const suggestion = hideSuggestions
-          ? ''
-          : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+        );
         reportInvalidLiteral(
           context.onError,
           `Expected value of type "${type}" not to include unknown field "${fieldName}"${
