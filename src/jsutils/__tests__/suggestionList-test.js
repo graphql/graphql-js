@@ -16,6 +16,12 @@ describe('suggestionList', () => {
     expectSuggestions('input', []).to.deep.equal([]);
   });
 
+  it('Ranks names provided by a candidate callback', () => {
+    expect(
+      suggestionList('blue', (add) => add({ name: 'Blue' })),
+    ).to.deep.equal(['Blue']);
+  });
+
   it('Returns options with small lexical distance', () => {
     expectSuggestions('greenish', ['green']).to.deep.equal(['green']);
     expectSuggestions('green', ['greenish']).to.deep.equal(['greenish']);
