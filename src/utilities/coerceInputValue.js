@@ -5,6 +5,7 @@ import inspect from '../jsutils/inspect';
 import invariant from '../jsutils/invariant';
 import isObjectLike from '../jsutils/isObjectLike';
 import safeArrayFrom from '../jsutils/safeArrayFrom';
+import { SuggestionBudget } from '../jsutils/suggestionList';
 import printPathArray from '../jsutils/printPathArray';
 import { addPath, pathToArray } from '../jsutils/Path';
 
@@ -43,6 +44,7 @@ export function coerceInputValue(
     onError,
     undefined,
     hideSuggestions,
+    new SuggestionBudget(),
   );
 }
 
@@ -59,12 +61,14 @@ function defaultOnError(
   throw error;
 }
 
-function coerceInputValueImpl(
+/** @internal */
+export function coerceInputValueImpl(
   inputValue: mixed,
   type: GraphQLInputType,
   onError: OnErrorCB,
   path: Path | void,
-  hideSuggestions?: ?boolean,
+  hideSuggestions: ?boolean,
+  suggestionBudget: SuggestionBudget,
 ): mixed {
   if (isNonNullType(type)) {
     if (inputValue != null) {
@@ -74,6 +78,7 @@ function coerceInputValueImpl(
         onError,
         path,
         hideSuggestions,
+        suggestionBudget,
       );
     }
     onError(
@@ -102,6 +107,7 @@ function coerceInputValueImpl(
         onError,
         itemPath,
         hideSuggestions,
+        suggestionBudget,
       );
     });
 
@@ -117,6 +123,7 @@ function coerceInputValueImpl(
         onError,
         path,
         hideSuggestions,
+        suggestionBudget,
       ),
     ];
   }
@@ -159,6 +166,7 @@ function coerceInputValueImpl(
         onError,
         addPath(path, field.name, type.name),
         hideSuggestions,
+        suggestionBudget,
       );
     }
 
@@ -169,6 +177,7 @@ function coerceInputValueImpl(
           fieldDefs,
           fieldName,
           hideSuggestions,
+          suggestionBudget,
         );
         onError(
           pathToArray(path),
@@ -192,7 +201,7 @@ function coerceInputValueImpl(
     // to the original error.
     try {
       parseResult = isEnumType(type)
-        ? type.parseValue(inputValue, hideSuggestions)
+        ? type.parseValue(inputValue, hideSuggestions, suggestionBudget)
         : type.parseValue(inputValue);
     } catch (error) {
       if (error instanceof GraphQLError) {
