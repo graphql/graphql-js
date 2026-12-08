@@ -4,7 +4,7 @@ import { expect } from 'chai';
 
 import { suggestionList } from '../suggestionList.ts';
 
-function expectSuggestions(input: string, options: ReadonlyArray<string>) {
+function expectSuggestions(input: string, options: Iterable<string>) {
   return expect(suggestionList(input, options));
 }
 
@@ -15,6 +15,11 @@ describe('suggestionList', () => {
 
   it('Returns empty array when there are no options', () => {
     expectSuggestions('input', []).to.deep.equal([]);
+  });
+
+  it('Accepts an iterable of names', () => {
+    const options = new Set(['grey', 'gray']);
+    expectSuggestions('grey', options).to.deep.equal(['grey', 'gray']);
   });
 
   it('Returns options with small lexical distance', () => {
