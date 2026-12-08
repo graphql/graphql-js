@@ -4,14 +4,20 @@ import { expect } from 'chai';
 
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 
+import { DEFAULT_SUGGESTION_BUDGET } from '../../jsutils/suggestionList.ts';
+
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
 import type { DirectiveNode } from '../../language/ast.ts';
 import { parse } from '../../language/parser.ts';
 
+import { GraphQLEnumType } from '../../type/definition.ts';
+
 import { buildSchema } from '../../utilities/buildASTSchema.ts';
 
-import { validate } from '../validate.ts';
+import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule.ts';
+import { KnownTypeNamesRule } from '../rules/KnownTypeNamesRule.ts';
+import { validate, validateSDL } from '../validate.ts';
 import type { ValidationContext } from '../ValidationContext.ts';
 
 import { testSchema } from './harness.ts';
@@ -143,6 +149,81 @@ describe('Validate: Limit maximum number of validation errors', () => {
     expect(() =>
       validate(testSchema, doc, [customRule], { maxErrors: 1 }),
     ).to.throw(/^Error from custom rule!$/);
+  });
+});
+
+describe('Validate: Suggestion budget', () => {
+  const schema = buildSchema('type Query { color: String }');
+  const doc = parse('{ colors colors }', { noLocation: true });
+  const message = 'Cannot query field "colors" on type "Query".';
+  const withHint = message + ' Did you mean "color"?';
+
+  it('shares the budget across validation errors', () => {
+    const errors = validate(schema, doc, [
+      (context) => ({
+        Document() {
+          // Leave enough work to suggest "color" once.
+          context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET - 55);
+        },
+      }),
+      FieldsOnCorrectTypeRule,
+    ]);
+
+    expectJSON(errors).toDeepEqual([{ message: withHint }, { message }]);
+  });
+
+  it('gives a nested validation its own budget', () => {
+    const errors = validate(schema, doc, [
+      (context) => ({
+        Document() {
+          context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET);
+          const nested = validate(schema, doc, [FieldsOnCorrectTypeRule]);
+          expectJSON(nested).toDeepEqual([
+            { message: withHint },
+            { message: withHint },
+          ]);
+        },
+      }),
+      FieldsOnCorrectTypeRule,
+    ]);
+
+    expectJSON(errors).toDeepEqual([{ message }, { message }]);
+  });
+
+  it('preserves standalone enum suggestions when validation hides suggestions', () => {
+    const color = new GraphQLEnumType({ name: 'Color', values: { RED: {} } });
+
+    expect(() =>
+      validate(
+        schema,
+        doc,
+        [
+          () => ({
+            Document() {
+              color.coerceInputValue('REDD');
+            },
+          }),
+        ],
+        { hideSuggestions: true },
+      ),
+    ).to.throw('Did you mean the enum value "RED"?');
+  });
+
+  it('starts each SDL validation with a fresh budget', () => {
+    const sdl = parse('type Color { value: Colors }', { noLocation: true });
+    const errors = validateSDL(sdl, undefined, [
+      (context) => ({
+        Document() {
+          context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET);
+        },
+      }),
+      KnownTypeNamesRule,
+    ]);
+
+    expectJSON(errors).toDeepEqual([{ message: 'Unknown type "Colors".' }]);
+    expectJSON(validateSDL(sdl)).toDeepEqual([
+      { message: 'Unknown type "Colors". Did you mean "Color"?' },
+    ]);
   });
 });
 

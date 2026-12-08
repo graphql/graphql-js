@@ -130,6 +130,7 @@ export function SingleFieldSubscriptionsRule(
               context.hideSuggestions,
               true,
               visitSelectionSets,
+              context.suggestionBudget,
             );
           if (forbiddenDirectiveInstances.length > 0) {
             context.reportError(

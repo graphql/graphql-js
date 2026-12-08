@@ -121,6 +121,7 @@ export function PossibleTypeExtensionsRule(
               definedTypes.keys(),
               enumerableKeys(schema?.getTypeMap() ?? {}),
             ),
+            context.suggestionBudget,
           ),
         );
       }

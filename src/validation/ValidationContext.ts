@@ -3,6 +3,7 @@
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import { SetMap } from '../jsutils/SetMap.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 
 import type { GraphQLError } from '../error/GraphQLError.ts';
 
@@ -55,6 +56,7 @@ export interface VariableUsage {
  */
 export class ASTValidationContext {
   private _remainingFragmentWork = 50_000;
+  private _suggestionBudget = new SuggestionBudget();
   private _ast: DocumentNode;
   private _onError: (error: GraphQLError) => void;
   private _fragments: ObjMap<FragmentDefinitionNode> | undefined;
@@ -74,6 +76,11 @@ export class ASTValidationContext {
 
   get [Symbol.toStringTag](): string {
     return 'ASTValidationContext';
+  }
+
+  /** @internal */
+  get suggestionBudget(): SuggestionBudget {
+    return this._suggestionBudget;
   }
 
   reportError(error: GraphQLError): void {
