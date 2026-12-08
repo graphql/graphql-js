@@ -72,22 +72,9 @@ export function FieldsOnCorrectTypeRule(
           const schema = context.getSchema();
           const fieldName = node.name.value;
 
-          // First determine if there are any suggested types to condition on.
-          let suggestion = didYouMean(
-            'to use an inline fragment on',
-            context.hideSuggestions
-              ? []
-              : getSuggestedTypeNames(schema, type, fieldName),
-          );
-
-          // If there are no suggested types, then perhaps this was a typo?
-          if (suggestion === '') {
-            suggestion = didYouMean(
-              context.hideSuggestions
-                ? []
-                : getSuggestedFieldNames(type, fieldName),
-            );
-          }
+          const suggestion = context.hideSuggestions
+            ? ''
+            : getFieldSuggestion(schema, type, fieldName);
 
           // Report an error, including helpful suggestions.
           context.reportError(
@@ -101,6 +88,18 @@ export function FieldsOnCorrectTypeRule(
       }
     },
   };
+}
+
+function getFieldSuggestion(
+  schema: GraphQLSchema,
+  type: GraphQLOutputType,
+  fieldName: string,
+): string {
+  const suggestedTypes = getSuggestedTypeNames(schema, type, fieldName);
+  if (suggestedTypes.length > 0) {
+    return didYouMean('to use an inline fragment on', suggestedTypes);
+  }
+  return didYouMean(getSuggestedFieldNames(type, fieldName));
 }
 
 /**
