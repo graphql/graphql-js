@@ -4,6 +4,7 @@ import { invariant } from '../jsutils/invariant.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
 import { printPathArray } from '../jsutils/printPathArray.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
@@ -193,6 +194,7 @@ function coerceVariableValues(
   onError: (error: GraphQLError) => void,
   hideSuggestions?: Maybe<boolean>,
 ): VariableValues {
+  const suggestionBudget = new SuggestionBudget();
   const sources: ObjMap<VariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const varDefNode of varDefNodes) {
@@ -221,6 +223,7 @@ function coerceVariableValues(
             );
           },
           hideSuggestions,
+          suggestionBudget,
         );
         continue;
       } else if (!isNonNullType(varType)) {
@@ -249,6 +252,7 @@ function coerceVariableValues(
           );
         },
         hideSuggestions,
+        suggestionBudget,
       );
     }
   }
@@ -256,12 +260,14 @@ function coerceVariableValues(
   return { sources, coerced };
 }
 
+// eslint-disable-next-line max-params
 function maybeUseDefaultValue(
   coercedValues: ObjMap<unknown>,
   name: string,
   inputValue: GraphQLArgument | GraphQLVariableSignature,
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
-  hideSuggestions?: Maybe<boolean>,
+  hideSuggestions: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): void {
   try {
     // coerceDefaultValue assumes validation has already rejected invalid
@@ -289,6 +295,7 @@ function maybeUseDefaultValue(
         onError(defaultError, path);
       },
       hideSuggestions,
+      suggestionBudget,
     );
 
     if (!reportedValidationError) {
