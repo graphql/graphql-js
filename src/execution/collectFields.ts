@@ -30,7 +30,11 @@ import type { GraphQLVariableSignature } from './getVariableSignature.ts';
 import type { VariableValues } from './values.ts';
 import { getArgumentValues, getFragmentVariableValues } from './values.ts';
 
-const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
+/**
+ * Default maximum number of delivery groups per response key.
+ * @internal
+ */
+export const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
 
 /** @internal */
 export interface DeferUsage {
@@ -60,6 +64,8 @@ export interface FragmentVariableValueSource {
 export interface FieldDetails {
   node: FieldNode;
   deferUsage?: DeferUsage | undefined;
+  // Maximum groups for each subfield, including the current payload.
+  maxGroupsPerField?: number | undefined;
   fragmentVariableValues?: FragmentVariableValues | undefined;
 }
 
@@ -208,6 +214,8 @@ export function collectSubfields(
         newDeferUsages,
         deferUsage,
         fragmentVariableValues,
+        undefined,
+        fieldDetail,
       );
     }
   }
@@ -228,6 +236,7 @@ export function visitSelectionSets(
   deferUsage?: DeferUsage,
   fragmentVariableValues?: FragmentVariableValues,
   recurse: typeof visitSelectionSets = visitSelectionSets,
+  parentField?: FieldDetails,
 ): void {
   const {
     schema,
@@ -238,6 +247,7 @@ export function visitSelectionSets(
     hideSuggestions,
     suggestionBudget,
   } = context;
+  const maxGroupsPerField = parentField?.maxGroupsPerField;
 
   for (const selection of selectionSet.selections) {
     switch (selection.kind) {
@@ -255,6 +265,7 @@ export function visitSelectionSets(
         groupedFieldSet.add(getFieldEntryKey(selection), {
           node: selection,
           deferUsage,
+          maxGroupsPerField,
           fragmentVariableValues,
         });
         break;
@@ -290,6 +301,7 @@ export function visitSelectionSets(
           newDeferUsage ?? deferUsage,
           fragmentVariableValues,
           recurse,
+          parentField,
         );
 
         break;
@@ -365,6 +377,7 @@ export function visitSelectionSets(
           maybeNewDeferUsage,
           newFragmentVariableValues,
           recurse,
+          parentField,
         );
         break;
       }
@@ -409,7 +422,8 @@ function finishDeferUsages(
 
 function hasExcessGroups(fields: GroupedFieldSet): boolean {
   for (const group of fields.values()) {
-    const maxGroups = DEFAULT_MAX_GROUPS_PER_FIELD;
+    const maxGroups =
+      group[0].maxGroupsPerField ?? DEFAULT_MAX_GROUPS_PER_FIELD;
     if (
       group.length > maxGroups &&
       countDeferGroups(group, maxGroups) > maxGroups
@@ -420,7 +434,14 @@ function hasExcessGroups(fields: GroupedFieldSet): boolean {
   return false;
 }
 
-function countDeferGroups(fields: FieldDetailsList, limit: number): number {
+/**
+ * Counts distinct groups until the limit is exceeded.
+ * @internal
+ */
+export function countDeferGroups(
+  fields: FieldDetailsList,
+  limit: number = Infinity,
+): number {
   const usages = new Set<DeferUsage | undefined>();
   for (const { deferUsage } of fields) {
     usages.add(deferUsage);
