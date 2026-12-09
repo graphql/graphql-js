@@ -308,6 +308,9 @@ export class Executor<
         rootType,
         selectionSet,
         hideSuggestions,
+        undefined,
+        undefined,
+        this.sharedExecutionContext.suggestionBudget,
       );
 
       result = this.executeCollectedRootFields(
@@ -659,6 +662,7 @@ export class Executor<
         variableValues,
         firstFieldDetails.fragmentVariableValues,
         hideSuggestions,
+        this.sharedExecutionContext.suggestionBudget,
       );
 
       // The resolve function's optional third argument is a context value that

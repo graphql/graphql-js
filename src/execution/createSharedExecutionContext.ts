@@ -1,3 +1,5 @@
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
+
 import type { GraphQLResolveInfoHelpers } from '../type/index.ts';
 
 import { AsyncWorkTracker } from './AsyncWorkTracker.ts';
@@ -7,6 +9,7 @@ import { createSubfieldCollector } from './collectFields.ts';
 /** @internal */
 export interface SharedExecutionContext {
   asyncWorkTracker: AsyncWorkTracker;
+  suggestionBudget: SuggestionBudget;
   collectSubfields: SubfieldCollector;
   getAbortSignal: () => AbortSignal | undefined;
   getAsyncHelpers: () => GraphQLResolveInfoHelpers;
@@ -20,6 +23,7 @@ export function createSharedExecutionContext(
   getAbortSignal: () => AbortSignal | undefined,
 ): SharedExecutionContext {
   const asyncWorkTracker = new AsyncWorkTracker();
+  const suggestionBudget = new SuggestionBudget();
   let resolveInfoHelpers: GraphQLResolveInfoHelpers | undefined;
 
   const promiseAll = <T>(
@@ -34,7 +38,8 @@ export function createSharedExecutionContext(
 
   return {
     asyncWorkTracker,
-    collectSubfields: createSubfieldCollector(),
+    suggestionBudget,
+    collectSubfields: createSubfieldCollector(suggestionBudget),
     getAbortSignal,
     getAsyncHelpers,
     promiseAll,
