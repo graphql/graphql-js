@@ -114,6 +114,42 @@ describe('collectFields', () => {
       expect(fieldDetailsList).to.have.lengthOf(1);
     });
 
+    it('should inline new defers when a fragment exceeds its visit limit', () => {
+      const spreads = Array.from(
+        { length: 100 },
+        (_, i) => `...Fields @defer(label: "group${i}")`,
+      );
+      const { groupedFieldSet, newDeferUsages } = collectRootFields(`
+        {
+          ${spreads.join('\n          ')}
+          ... @defer {
+            sibling: field
+            ... @defer {
+              ...Fields
+              ...Child @defer(label: "child")
+              ...Child
+            }
+          }
+          ...Fields @defer
+          ...Other @defer(label: "other")
+        }
+        fragment Fields on Query { field }
+        fragment Child on Query { child: field }
+        fragment Other on Query { other: field }
+      `);
+
+      const fields = groupedFieldSet.get('field');
+      invariant(fields !== undefined);
+      expect(fields).to.have.lengthOf(101);
+      expect(fields.every((field) => field.deferUsage === undefined)).to.equal(
+        true,
+      );
+      expect(groupedFieldSet.get('sibling')).to.have.lengthOf(1);
+      expect(groupedFieldSet.get('child')).to.have.lengthOf(1);
+      expect(groupedFieldSet.get('other')).to.have.lengthOf(1);
+      expect(newDeferUsages).to.have.lengthOf(0);
+    });
+
     it('prevents infinite loops from circular deferred fragment spreads', () => {
       const { newDeferUsages } = collectRootFields(`
         query {

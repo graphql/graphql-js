@@ -256,6 +256,34 @@ describe('Execute: defer directive', () => {
     expect(labels.filter(Boolean)).not.to.include('other');
   });
 
+  it('Keeps the outer defer when a fragment exceeds its visit limit', async () => {
+    const document = parse(`
+      {
+        hero { id }
+        ... @defer(label: "outer") {
+          hero { ...Details }
+        }
+      }
+      fragment Details on Hero {
+        ${'...Name @defer '.repeat(101)}
+      }
+      fragment Name on Hero { name }
+    `);
+
+    expectJSON(await complete(document)).toDeepEqual([
+      {
+        data: { hero: { id: '1' } },
+        pending: [{ id: '0', path: [], label: 'outer' }],
+        hasNext: true,
+      },
+      {
+        incremental: [{ id: '0', data: { name: 'Luke' }, subPath: ['hero'] }],
+        completed: [{ id: '0' }],
+        hasNext: false,
+      },
+    ]);
+  });
+
   it('Counts each defer once per field and preserves disjoint defers', async () => {
     const groups = Array.from(
       { length: 101 },
