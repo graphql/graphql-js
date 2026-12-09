@@ -60,6 +60,11 @@ function getFilteredDeferUsageSet(
     filteredDeferUsageSet.add(deferUsage);
   }
 
+  // A field's only defer cannot be masked by another defer on that field.
+  if (filteredDeferUsageSet.size === 1) {
+    return filteredDeferUsageSet;
+  }
+
   for (const deferUsage of filteredDeferUsageSet) {
     let parentDeferUsage: DeferUsage | undefined = deferUsage.parentDeferUsage;
     while (parentDeferUsage !== undefined) {
