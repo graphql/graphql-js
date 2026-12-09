@@ -279,28 +279,18 @@ export function visitSelectionSets(
           deferUsage,
         );
 
-        if (!newDeferUsage) {
-          recurse(
-            context,
-            selection.selectionSet,
-            groupedFieldSet,
-            newDeferUsages,
-            deferUsage,
-            fragmentVariableValues,
-            recurse,
-          );
-        } else {
+        if (newDeferUsage) {
           newDeferUsages.push(newDeferUsage);
-          recurse(
-            context,
-            selection.selectionSet,
-            groupedFieldSet,
-            newDeferUsages,
-            newDeferUsage,
-            fragmentVariableValues,
-            recurse,
-          );
         }
+        recurse(
+          context,
+          selection.selectionSet,
+          groupedFieldSet,
+          newDeferUsages,
+          newDeferUsage ?? deferUsage,
+          fragmentVariableValues,
+          recurse,
+        );
 
         break;
       }
