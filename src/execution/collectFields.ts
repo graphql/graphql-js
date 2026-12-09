@@ -35,6 +35,10 @@ export interface DeferUsage {
   directiveNode: DirectiveNode;
   label: string | undefined;
   parentDeferUsage: DeferUsage | undefined;
+  // Only a shallower defer can be an ancestor of another defer on the same field.
+  depth: number;
+  // Skip parent links when looking up an ancestor at a selected depth.
+  jump: DeferUsage | undefined;
 }
 
 /** @internal */
@@ -408,10 +412,27 @@ function getDeferUsage(
     return;
   }
 
+  // Skew binary gives us binary lifting's logarithmic ancestor lookup with
+  // one jump per defer. If the parent's first two jumps have equal length,
+  // merge them with the new parent edge. Otherwise use the parent edge alone.
+  // Only the shortest length can repeat, so one merge suffices and building
+  // all jumps takes linear time.
+  // https://en.wikipedia.org/wiki/Skew_binary_number_system
+  const parentJump = parentDeferUsage?.jump;
+  const nextJump = parentJump?.jump;
   return {
     label: typeof defer.label === 'string' ? defer.label : undefined,
     directiveNode,
     parentDeferUsage,
+    depth: (parentDeferUsage?.depth ?? 0) + 1,
+    jump:
+      parentDeferUsage &&
+      parentJump &&
+      nextJump &&
+      parentDeferUsage.depth - parentJump.depth ===
+        parentJump.depth - nextJump.depth
+        ? nextJump
+        : parentDeferUsage,
   };
 }
 

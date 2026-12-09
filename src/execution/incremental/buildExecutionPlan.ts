@@ -1,3 +1,4 @@
+import { invariant } from '../../jsutils/invariant.ts';
 import { isSameSet } from '../../jsutils/isSameSet.ts';
 import { SetMap } from '../../jsutils/SetMap.ts';
 
@@ -47,6 +48,10 @@ export function buildExecutionPlan(
   };
 }
 
+// Each defer has a single chain of enclosing defers. If an ancestor also
+// selected this field, it can deliver the field with its own patch. Check
+// only ancestors at shallower depths represented in the set. Defers on
+// separate branches can select the same field independently.
 function getFilteredDeferUsageSet(
   fieldDetailsList: FieldDetailsList,
 ): ReadonlySet<DeferUsage> {
@@ -65,15 +70,35 @@ function getFilteredDeferUsageSet(
     return filteredDeferUsageSet;
   }
 
+  const depths = new Set<number>();
   for (const deferUsage of filteredDeferUsageSet) {
-    let parentDeferUsage: DeferUsage | undefined = deferUsage.parentDeferUsage;
-    while (parentDeferUsage !== undefined) {
-      if (filteredDeferUsageSet.has(parentDeferUsage)) {
-        filteredDeferUsageSet.delete(deferUsage);
-        break;
+    depths.add(deferUsage.depth);
+  }
+  if (depths.size > 1) {
+    for (const deferUsage of filteredDeferUsageSet) {
+      for (const depth of depths) {
+        if (
+          depth < deferUsage.depth &&
+          filteredDeferUsageSet.has(ancestorAtDepth(deferUsage, depth))
+        ) {
+          filteredDeferUsageSet.delete(deferUsage);
+          break;
+        }
       }
-      parentDeferUsage = parentDeferUsage.parentDeferUsage;
     }
   }
   return filteredDeferUsageSet;
+}
+
+function ancestorAtDepth(deferUsage: DeferUsage, depth: number): DeferUsage {
+  // Take each jump that fits. If it would pass the target, one parent step
+  // exposes the two equal jumps it combines. This costs constant work per
+  // jump size and O(log depth) steps for the lookup.
+  let ancestor = deferUsage;
+  while (ancestor.depth > depth) {
+    const { parentDeferUsage, jump } = ancestor;
+    invariant(parentDeferUsage !== undefined && jump !== undefined);
+    ancestor = jump.depth >= depth ? jump : parentDeferUsage;
+  }
+  return ancestor;
 }

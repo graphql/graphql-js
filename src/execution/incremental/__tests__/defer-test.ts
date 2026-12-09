@@ -225,6 +225,39 @@ async function completeCancellation(
 }
 
 describe('Execute: defer directive', () => {
+  it('Recognizes a later ancestor and retains a shallower unrelated defer', async () => {
+    const document = parse(`
+      {
+        hero {
+          ... @defer {
+            ... @defer(label: "outer") {
+              ... @defer {
+                ... @defer { name }
+              }
+              name
+            }
+          }
+          ... @defer(label: "sibling") { name }
+        }
+      }
+    `);
+    expectJSON(await complete(document)).toDeepEqual([
+      {
+        data: { hero: {} },
+        pending: [
+          { id: '0', path: ['hero'], label: 'outer' },
+          { id: '1', path: ['hero'], label: 'sibling' },
+        ],
+        hasNext: true,
+      },
+      {
+        incremental: [{ id: '0', data: { name: 'Luke' } }],
+        completed: [{ id: '0' }, { id: '1' }],
+        hasNext: false,
+      },
+    ]);
+  });
+
   it('Can defer fragments containing scalar types', async () => {
     const document = parse(`
       query HeroNameQuery {
