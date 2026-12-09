@@ -225,6 +225,64 @@ async function completeCancellation(
 }
 
 describe('Execute: defer directive', () => {
+  it('Delivers new defers inline above the group limit and keeps defers on list items', async () => {
+    const group = '... @defer(if: $deferHere) { id } ';
+    const document = (deferHere: boolean) =>
+      parse(`
+        query ($deferHere: Boolean! = ${deferHere}) {
+          ... @defer(label: "outer") {
+            hero {
+              ${group.repeat(100)}
+              ... @defer(label: "overflow", if: $deferHere) {
+                id
+                ... @defer(label: "nested", if: $deferHere) { inner: id }
+                friends @stream(initialCount: 1) {
+                  id
+                  ... @defer(label: "inside") { name }
+                }
+              }
+              ... @defer(label: "other", if: $deferHere) { other: id }
+            }
+          }
+        }
+      `);
+    const result = await complete(document(true));
+    expectJSON(result).toDeepEqual(await complete(document(false)));
+    assert(Array.isArray(result));
+    const labels = result
+      .flatMap((part) => part.pending ?? [])
+      .map((entry) => entry.label);
+    expect(labels).to.include.members(['outer', 'inside']);
+    expect(labels.filter(Boolean)).not.to.include('other');
+  });
+
+  it('Counts each defer once per field and preserves disjoint defers', async () => {
+    const groups = Array.from(
+      { length: 101 },
+      (_, i) =>
+        `... @defer(label: "group${i}") { alias${i}: id ${i < 100 ? 'name name' : ''} }`,
+    );
+    const document = parse(`
+      {
+        hero {
+          ${groups.join('\n          ')}
+        }
+      }
+    `);
+    const result = await complete(document);
+    assert(Array.isArray(result));
+    const [initial] = result;
+    expectJSON(initial).toDeepEqual({
+      data: { hero: {} },
+      pending: groups.map((_, i) => ({
+        id: String(i),
+        path: ['hero'],
+        label: `group${i}`,
+      })),
+      hasNext: true,
+    });
+  });
+
   it('Recognizes a later ancestor and retains a shallower unrelated defer', async () => {
     const document = parse(`
       {
