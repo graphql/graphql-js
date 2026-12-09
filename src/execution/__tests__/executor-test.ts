@@ -37,6 +37,7 @@ import { GraphQLSchema } from '../../type/schema.ts';
 import { buildSchema } from '../../utilities/buildASTSchema.ts';
 
 import type { FieldDetailsList } from '../collectFields.ts';
+import { createSharedExecutionContext } from '../createSharedExecutionContext.ts';
 import {
   execute as executeThrowingOnIncremental,
   executeIgnoringIncremental,
@@ -46,7 +47,9 @@ import {
 } from '../execute.ts';
 import type { ExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult } from '../Executor.ts';
+// eslint-disable-next-line import/no-deprecated
 import { collectSubfields, getStreamUsage } from '../Executor.ts';
+import { IncrementalExecutor } from '../incremental/IncrementalExecutor.ts';
 import { legacyExecuteIncrementally } from '../legacyIncremental/legacyExecuteIncrementally.ts';
 
 function execute(args: ExecutionArgs): PromiseOrValue<ExecutionResult> {
@@ -1558,6 +1561,45 @@ describe('Execute: Handles basic execution tasks', () => {
     });
   });
 
+  it('uses the shared subfield collector in incremental child executors', () => {
+    const args = validateExecutionArgs({
+      schema: buildSchema('type Query { nested: Query, name: String }'),
+      document: parse('{ nested { name } }'),
+      rootValue: { nested: { name: 'value' } },
+    });
+    assert('schema' in args);
+    const context = createSharedExecutionContext(() => undefined);
+    const collector = spyOnMethod(context, 'collectSubfields');
+    const parent = new IncrementalExecutor(args, Object.freeze(context));
+    const child = parent.getCreateSubExecutor()();
+
+    expect(child.sharedExecutionContext).to.equal(context);
+    expectJSON(child.executeRootSelectionSet()).toDeepEqual({
+      data: { nested: { name: 'value' } },
+    });
+    expect(collector.callCount).to.equal(1);
+  });
+
+  it('memoizes subfields separately for each execution', () => {
+    const schema = buildSchema('type Query { nested: Query, name: String }');
+    const document = parse('{ nested { name } }');
+    const args = validateExecutionArgs({ schema, document });
+    assert('schema' in args);
+    const queryType = schema.getQueryType();
+    assert(queryType);
+    const node = args.operation.selectionSet.selections[0] as FieldNode;
+    const fields = [{ node }];
+    const parent = new IncrementalExecutor(args);
+    const child = parent.getCreateSubExecutor()();
+    const other = new IncrementalExecutor(args);
+
+    const collect = (executor: IncrementalExecutor) =>
+      executor.sharedExecutionContext.collectSubfields(args, queryType, fields);
+
+    expect(collect(child)).to.equal(collect(parent));
+    expect(collect(other)).not.to.equal(collect(parent));
+  });
+
   it('memoizes collectSubfields results', () => {
     const deepType = new GraphQLObjectType({
       name: 'DeepType',
@@ -1586,6 +1628,7 @@ describe('Execute: Handles basic execution tasks', () => {
 
     const fieldDetailsList: FieldDetailsList = [{ node }];
 
+    /* eslint-disable import/no-deprecated */
     const first = collectSubfields(
       validatedExecutionArgs,
       deepType,
@@ -1604,6 +1647,7 @@ describe('Execute: Handles basic execution tasks', () => {
       { node },
     ]);
 
+    /* eslint-enable import/no-deprecated */
     expect(third).to.not.equal(first);
   });
 
