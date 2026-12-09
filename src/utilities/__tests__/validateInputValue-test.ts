@@ -88,6 +88,14 @@ describe('validateInputValue', () => {
       test({ value: 1 }, TestScalar, []);
     });
 
+    it('does not pass hideSuggestions to coerceInputValue', (t) => {
+      const coerceInputValue = t.mock.method(TestScalar, 'coerceInputValue');
+      const input = { value: 1 };
+
+      test(input, TestScalar, [], true);
+      expect(coerceInputValue.mock.calls[0].arguments).to.deep.equal([input]);
+    });
+
     it('returns no error for null result', () => {
       test({ value: null }, TestScalar, []);
     });
@@ -677,6 +685,25 @@ describe('validateInputLiteral', () => {
 
     it('returns no error for valid input', () => {
       test('{ value: 1 }', TestScalar, []);
+    });
+
+    it('does not pass hideSuggestions to coerceInputLiteral', (t) => {
+      const coerceInputLiteral = t.mock.fn((node: unknown) => node);
+      const scalar = new GraphQLScalarType({
+        name: 'CustomScalar',
+        coerceInputValue: (value) => value,
+        coerceInputLiteral,
+      });
+
+      test('1', scalar, [], undefined, true);
+      expect(coerceInputLiteral.mock.calls[0].arguments).to.have.lengthOf(1);
+    });
+
+    it('does not pass hideSuggestions to parseLiteral', (t) => {
+      const parseLiteral = t.mock.method(TestScalar, 'parseLiteral');
+
+      test('{ value: 1 }', TestScalar, [], undefined, true);
+      expect(parseLiteral.mock.calls[0].arguments).to.have.lengthOf(2);
     });
 
     it('returns no error for null result', () => {

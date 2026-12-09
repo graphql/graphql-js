@@ -20,6 +20,7 @@ import { printForError as print } from '../language/printer.ts';
 import type { GraphQLInputType } from '../type/definition.ts';
 import {
   assertLeafType,
+  isEnumType,
   isInputObjectType,
   isListType,
   isNonNullType,
@@ -243,14 +244,17 @@ function validateInputValueImpl(
       }
     }
   } else {
-    assertLeafType(type);
+    const leafType = assertLeafType(type);
 
     let result;
     let caughtError: unknown;
     let originalError: GraphQLError | undefined;
 
     try {
-      result = type.coerceInputValue(inputValue, hideSuggestions);
+      // A custom scalar may use an extra argument for its own options.
+      result = isEnumType(leafType)
+        ? leafType.coerceInputValue(inputValue, hideSuggestions)
+        : leafType.coerceInputValue(inputValue);
     } catch (error) {
       if (error instanceof GraphQLError) {
         onError(error, pathToArray(path));
@@ -591,22 +595,25 @@ function validateInputLiteralImpl(
       }
     }
   } else {
-    assertLeafType(type);
+    const leafType = assertLeafType(type);
 
     let result;
     let caughtError: unknown;
     let originalError: GraphQLError | undefined;
     try {
-      result = type.coerceInputLiteral
-        ? type.coerceInputLiteral(
-            replaceVariables(
-              valueNode,
-              context.variables,
-              context.fragmentVariableValues,
-            ),
-            hideSuggestions,
-          )
-        : type.parseLiteral(valueNode, undefined, hideSuggestions);
+      if (leafType.coerceInputLiteral) {
+        const literal = replaceVariables(
+          valueNode,
+          context.variables,
+          context.fragmentVariableValues,
+        );
+        // A custom scalar may use an extra argument for its own options.
+        result = isEnumType(leafType)
+          ? leafType.coerceInputLiteral(literal, hideSuggestions)
+          : leafType.coerceInputLiteral(literal);
+      } else {
+        result = leafType.parseLiteral(valueNode, undefined);
+      }
     } catch (error) {
       if (error instanceof GraphQLError) {
         context.onError(error, pathToArray(path));
