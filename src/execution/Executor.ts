@@ -1453,6 +1453,7 @@ export class Executor<
       path,
       groupedFieldSet,
       newDeferUsages,
+      fieldDetailsList,
       positionContext,
     );
   }
@@ -1463,6 +1464,7 @@ export class Executor<
     path: Path | undefined,
     originalGroupedFieldSet: GroupedFieldSet,
     _newDeferUsages: ReadonlyArray<DeferUsage>,
+    _fieldDetailsList: FieldDetailsList,
     _positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
     return this.executeFields(
