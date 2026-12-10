@@ -2,7 +2,7 @@ import { describe, it } from 'mocha';
 
 import { expect } from 'chai';
 
-import { getLocations } from '../location';
+import { getLocation, getLocations } from '../location';
 import { Source } from '../source';
 
 describe('getLocations', () => {
@@ -35,7 +35,7 @@ describe('getLocations', () => {
       { line: 2, column: 2 },
       { line: 3, column: 1 },
       { line: 3, column: 2 },
-      { line: 4, column: 0 },
+      { line: 3, column: 3 },
       { line: 4, column: 1 },
       { line: 4, column: 2 },
     ]);
@@ -94,5 +94,22 @@ describe('getLocations', () => {
       { line: 1, column: 3 },
       { line: 1, column: 2 },
     ]);
+  });
+});
+
+describe('getLocation', () => {
+  it('keeps both characters of a CRLF on the preceding line', () => {
+    const source = new Source('a\r\nb');
+
+    expect(getLocation(source, 1)).to.deep.equal({ line: 1, column: 2 });
+    expect(getLocation(source, 2)).to.deep.equal({ line: 1, column: 3 });
+    expect(getLocation(source, 3)).to.deep.equal({ line: 2, column: 1 });
+  });
+
+  it('gets locations in reverse order from a frozen source', () => {
+    const source = Object.freeze(new Source('a\nb\nc'));
+
+    expect(getLocation(source, 4)).to.deep.equal({ line: 3, column: 1 });
+    expect(getLocation(source, 2)).to.deep.equal({ line: 2, column: 1 });
   });
 });
