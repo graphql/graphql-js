@@ -189,6 +189,23 @@ describe('Type System Printer', () => {
     `);
   });
 
+  it('Does not print custom scalar defaults with object keys that are not names', () => {
+    const JSONScalar = new GraphQLScalarType({ name: 'JSON' });
+    const schema = buildSingleFieldSchema({
+      type: GraphQLString,
+      args: {
+        argOne: {
+          type: JSONScalar,
+          default: { value: { 'content-type': 'json' } },
+        },
+      },
+    });
+
+    expect(() => printSchema(schema)).to.throw(
+      'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
+    );
+  });
+
   it('Prints String Field With Int! Arg', () => {
     const schema = buildSingleFieldSchema({
       type: GraphQLString,
