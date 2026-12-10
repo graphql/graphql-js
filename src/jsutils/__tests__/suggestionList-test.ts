@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
-import { suggestionList } from '../suggestionList';
+import { SuggestionBudget, suggestionList } from '../suggestionList';
 
 function expectSuggestions(input: string, options: Iterable<string>) {
   return expect(suggestionList(input, options));
@@ -95,5 +95,25 @@ describe('suggestionList', () => {
       'ay',
       'az',
     ]);
+  });
+
+  describe('with a suggestion budget', () => {
+    it('Shares the budget and omits incomplete rankings', () => {
+      const budget = new SuggestionBudget(5);
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal(['a']);
+      expect(suggestionList('b', ['b'], budget)).to.deep.equal([]);
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal([]);
+      expect(suggestionList('a', ['a'])).to.deep.equal(['a']);
+    });
+
+    it('Propagates an error from the candidate iterator', () => {
+      const error = new Error('Suggestion budget exceeded');
+      function* options(): Generator<string> {
+        yield 'a';
+        throw error;
+      }
+
+      expect(() => suggestionList('a', options())).to.throw(error);
+    });
   });
 });
