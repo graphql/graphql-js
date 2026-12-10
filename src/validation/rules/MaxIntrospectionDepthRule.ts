@@ -6,12 +6,31 @@ import type { ASTNode } from '../../language/ast';
 import { Kind } from '../../language/kinds';
 import type { ASTVisitor } from '../../language/visitor';
 
+import {
+  getNullableType,
+  isListType,
+  isObjectType,
+} from '../../type/definition';
+import { __Schema, introspectionTypes } from '../../type/introspection';
+
 import type { ASTValidationContext } from '../ValidationContext';
 
 const MAX_LISTS_DEPTH = 3;
 
+// Lists on __Schema are the starting collections for full-schema introspection.
+const nestedListFieldNames: Set<string> = new Set();
+for (const type of introspectionTypes) {
+  if (isObjectType(type) && type !== __Schema) {
+    for (const field of Object.values(type.getFields())) {
+      if (isListType(getNullableType(field.type))) {
+        nestedListFieldNames.add(field.name);
+      }
+    }
+  }
+}
+
 /**
- * Implements the max introspection depth validation rule.
+ * Rejects a third nested list field while introspecting a type or directive.
  * @param context - The validation context used while checking the document.
  * @returns A visitor that reports validation errors for this rule.
  * @example
@@ -57,7 +76,7 @@ export function MaxIntrospectionDepthRule(
     Object.create(null);
 
   /**
-   * Counts the depth of list fields in "__Type" recursively and
+   * Counts nested introspection list fields along each selection path and
    * returns `true` if the limit has been reached.
    *
    * @internal
@@ -102,14 +121,7 @@ export function MaxIntrospectionDepthRule(
       return false;
     }
 
-    if (
-      node.kind === Kind.FIELD &&
-      // check all introspection lists
-      (node.name.value === 'fields' ||
-        node.name.value === 'interfaces' ||
-        node.name.value === 'possibleTypes' ||
-        node.name.value === 'inputFields')
-    ) {
+    if (node.kind === Kind.FIELD && nestedListFieldNames.has(node.name.value)) {
       // eslint-disable-next-line no-param-reassign
       depth++;
       if (depth >= MAX_LISTS_DEPTH) {
