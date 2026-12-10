@@ -797,6 +797,7 @@ export class GraphQLEnumType {
     valueNode: ValueNode,
     _variables: Maybe<{ [key: string]: any }>,
     hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
   ): Maybe<any>;
 
   toConfig(): GraphQLEnumTypeConfig & {

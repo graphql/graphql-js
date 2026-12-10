@@ -1,3 +1,4 @@
+import { SuggestionBudget } from '../jsutils/suggestionList';
 import { SetMap } from '../jsutils/SetMap';
 
 import type { ObjMap } from '../jsutils/ObjMap';
@@ -45,6 +46,7 @@ type VariableUsage = {|
  * validation rule.
  */
 export class ASTValidationContext {
+  suggestionBudget: SuggestionBudget;
   _remainingFragmentWork: number;
   _ast: DocumentNode;
   _onError: (err: GraphQLError) => void;
@@ -56,6 +58,7 @@ export class ASTValidationContext {
   >;
 
   constructor(ast: DocumentNode, onError: (err: GraphQLError) => void) {
+    this.suggestionBudget = new SuggestionBudget();
     this._remainingFragmentWork = 50_000;
     this._ast = ast;
     this._fragments = undefined;

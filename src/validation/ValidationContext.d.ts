@@ -1,3 +1,4 @@
+import { SuggestionBudget } from '../jsutils/suggestionList';
 import { Maybe } from '../jsutils/Maybe';
 
 import { GraphQLError } from '../error/GraphQLError';
@@ -35,6 +36,8 @@ interface VariableUsage {
  * validation rule.
  */
 export class ASTValidationContext {
+  /** @internal */
+  suggestionBudget: SuggestionBudget;
   constructor(ast: DocumentNode, onError: (err: GraphQLError) => void);
 
   reportError(error: GraphQLError): undefined;
