@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
-import suggestionList from '../suggestionList';
+import suggestionList, { SuggestionBudget } from '../suggestionList';
 
 function expectSuggestions(input: string, options: Array<string>) {
   return expect(suggestionList(input, options));
@@ -80,5 +80,24 @@ describe('suggestionList', () => {
       'ay',
       'az',
     ]);
+  });
+
+  describe('with a suggestion budget', () => {
+    it('Propagates errors from a suggestion candidate source', () => {
+      const error = new Error('Cannot enumerate candidates');
+      expect(() =>
+        suggestionList('name', () => {
+          throw error;
+        }),
+      ).to.throw(error);
+    });
+
+    it('Shares the budget and omits incomplete rankings', () => {
+      const budget = new SuggestionBudget(5);
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal(['a']);
+      expect(suggestionList('b', ['b'], budget)).to.deep.equal([]);
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal([]);
+      expect(suggestionList('a', ['a'])).to.deep.equal(['a']);
+    });
   });
 });
