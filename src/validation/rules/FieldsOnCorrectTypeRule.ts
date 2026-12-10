@@ -4,7 +4,10 @@ import { didYouMean } from '../../jsutils/didYouMean';
 import { enumerableKeys } from '../../jsutils/enumerableKeys';
 import { naturalCompare } from '../../jsutils/naturalCompare';
 import type { SuggestionBudget } from '../../jsutils/suggestionList';
-import { suggestionList } from '../../jsutils/suggestionList';
+import {
+  suggestionList,
+  withSuggestionBudget,
+} from '../../jsutils/suggestionList';
 
 import { GraphQLError } from '../../error/GraphQLError';
 
@@ -102,11 +105,15 @@ function getFieldSuggestion(
   fieldName: string,
   budget: SuggestionBudget,
 ): string {
-  const suggestedTypes = getSuggestedTypeNames(schema, type, fieldName);
+  const suggestedTypes = withSuggestionBudget(budget, () =>
+    getSuggestedTypeNames(schema, type, fieldName, budget),
+  );
   if (suggestedTypes.length > 0) {
     return didYouMean('to use an inline fragment on', suggestedTypes);
   }
-  return didYouMean(getSuggestedFieldNames(type, fieldName, budget));
+  return budget.exhausted
+    ? ''
+    : didYouMean(getSuggestedFieldNames(type, fieldName, budget));
 }
 
 /**
@@ -120,6 +127,7 @@ function getSuggestedTypeNames(
   schema: GraphQLSchema,
   type: GraphQLOutputType,
   fieldName: string,
+  budget: SuggestionBudget,
 ): Array<string> {
   if (!isAbstractType(type)) {
     // Must be an Object type, which does not have possible fields.
@@ -129,7 +137,9 @@ function getSuggestedTypeNames(
   const suggestedTypes: Set<GraphQLObjectType | GraphQLInterfaceType> =
     new Set();
   const usageCount = Object.create(null);
+  budget.spend(1 + fieldName.length);
   for (const possibleType of schema.getPossibleTypes(type)) {
+    budget.spend(1 + possibleType.name.length);
     if (!possibleType.getFields()[fieldName]) {
       continue;
     }
@@ -139,6 +149,7 @@ function getSuggestedTypeNames(
     usageCount[possibleType.name] = 1;
 
     for (const possibleInterface of possibleType.getInterfaces()) {
+      budget.spend(1 + possibleInterface.name.length);
       if (!possibleInterface.getFields()[fieldName]) {
         continue;
       }
@@ -152,6 +163,7 @@ function getSuggestedTypeNames(
 
   return [...suggestedTypes]
     .sort((typeA, typeB) => {
+      budget.spend(1 + typeA.name.length + typeB.name.length);
       // Suggest both interface and object types based on how common they are.
       const usageCountDiff = usageCount[typeB.name] - usageCount[typeA.name];
       if (usageCountDiff !== 0) {
