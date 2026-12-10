@@ -105,6 +105,8 @@ export function OverlappingFieldsCanBeMergedRule(
     // so memoizing this can dramatically improve the performance of this validator.
     comparedFieldsAndFragmentPairs: new Map(),
     comparedFragmentPairs: new Map(),
+    // The fields and fragment pairs being compared further up the stack.
+    fieldsAndFragmentPairsInProgress: new Map(),
 
     // A cache for the "field map" and list of fragment spreads found in any given
     // selection set.
@@ -241,6 +243,10 @@ interface RuleContext {
   comparedFragmentPairs: Map<
     VariableScope | undefined,
     Map<VariableScope | undefined, PairSet<FragmentDefinitionNode | undefined>>
+  >;
+  fieldsAndFragmentPairsInProgress: Map<
+    CollectFieldsResult,
+    Set<FragmentDefinitionNode>
   >;
   cachedCollectFieldsResults: Map<
     Maybe<GraphQLNamedType>,
@@ -456,31 +462,53 @@ function collectConflictsBetweenFieldsAndFragment(
     return;
   }
 
-  // (D) First collect any conflicts between the provided collection of fields
-  // and the collection of fields represented by the given fragment.
-  collectConflictsBetween(
-    validationContext,
-    ruleContext,
-    conflicts,
-    areMutuallyExclusive,
-    collectFieldsResult,
-    scope,
-    collectFieldsResult2,
-    fragmentSpread.scope,
-  );
+  // A fragment that spreads itself, passing one of its own variables, gets a
+  // new variable scope on every pass, so the memo above never matches. Stop
+  // when these fields are already being compared with this fragment further
+  // up the stack. NoFragmentCyclesRule reports the cycle.
+  let fragmentsInProgress =
+    ruleContext.fieldsAndFragmentPairsInProgress.get(collectFieldsResult);
+  if (fragmentsInProgress === undefined) {
+    fragmentsInProgress = new Set();
+    ruleContext.fieldsAndFragmentPairsInProgress.set(
+      collectFieldsResult,
+      fragmentsInProgress,
+    );
+  }
+  if (fragmentsInProgress.has(fragment)) {
+    return;
+  }
+  fragmentsInProgress.add(fragment);
 
-  // (E) Then collect any conflicts between the provided collection of fields
-  // and any fragment names found in the given fragment.
-  for (const referencedFragmentSpread of referencedFragmentSpreads) {
-    collectConflictsBetweenFieldsAndFragment(
+  try {
+    // (D) First collect any conflicts between the provided collection of
+    // fields and the collection of fields represented by the given fragment.
+    collectConflictsBetween(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
       collectFieldsResult,
       scope,
-      referencedFragmentSpread,
+      collectFieldsResult2,
+      fragmentSpread.scope,
     );
+
+    // (E) Then collect any conflicts between the provided collection of fields
+    // and any fragment names found in the given fragment.
+    for (const referencedFragmentSpread of referencedFragmentSpreads) {
+      collectConflictsBetweenFieldsAndFragment(
+        validationContext,
+        ruleContext,
+        conflicts,
+        areMutuallyExclusive,
+        collectFieldsResult,
+        scope,
+        referencedFragmentSpread,
+      );
+    }
+  } finally {
+    fragmentsInProgress.delete(fragment);
   }
 }
 
