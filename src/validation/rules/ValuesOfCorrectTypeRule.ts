@@ -112,6 +112,7 @@ export function ValuesOfCorrectTypeRule(
           parentType.getFields(),
           node.name.value,
           context.hideSuggestions,
+          context.suggestionBudget,
         );
         context.reportError(
           new GraphQLError(
@@ -180,6 +181,7 @@ function isValidValueNode(context: ValidationContext, node: ValueNode): void {
           node,
           undefined /* variables */,
           context.hideSuggestions,
+          context.suggestionBudget,
         )
       : type.parseLiteral(node, undefined /* variables */);
     if (parseResult === undefined) {
