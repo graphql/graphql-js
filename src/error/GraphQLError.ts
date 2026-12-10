@@ -5,7 +5,7 @@ import type { Maybe } from '../jsutils/Maybe';
 
 import type { ASTNode, Location } from '../language/ast';
 import type { SourceLocation } from '../language/location';
-import { getLocations } from '../language/location';
+import { getLocation, getLocations } from '../language/location';
 import { printLocation, printSourceLocation } from '../language/printLocation';
 import type { Source } from '../language/source';
 
@@ -256,7 +256,7 @@ export class GraphQLError extends Error {
 
     this.locations =
       positions && source
-        ? getLocations(positions.map((start) => ({ source, start })))
+        ? positions.map((position) => getLocation(source, position))
         : nodeLocations && getLocations(nodeLocations);
 
     const originalExtensions = isObjectLike(originalError?.extensions)
