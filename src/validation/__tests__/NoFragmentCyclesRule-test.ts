@@ -104,6 +104,18 @@ describe('Validate: No circular fragment spreads', () => {
     ]);
   });
 
+  it('checks the fragment definition a spread resolves to when names are duplicated', () => {
+    expectErrors(`
+      fragment PetFields on Pet { name }
+      fragment PetFields on Pet { ...PetFields }
+    `).toDeepEqual([
+      {
+        message: 'Cannot spread fragment "PetFields" within itself.',
+        locations: [{ line: 3, column: 35 }],
+      },
+    ]);
+  });
+
   it('no spreading itself directly within inline fragment', () => {
     expectErrors(`
       fragment fragA on Pet {
