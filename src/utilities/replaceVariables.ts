@@ -2,6 +2,8 @@
 
 import type { Maybe } from '../jsutils/Maybe.ts';
 
+import { GraphQLError } from '../error/GraphQLError.ts';
+
 import type {
   ConstValueNode,
   ObjectFieldNode,
@@ -93,10 +95,17 @@ export function replaceVariables(
         }
       }
 
-      return valueToLiteral(
+      const literal = valueToLiteral(
         variableValueSource.value,
         variableValueSource.signature.type,
-      ) as ConstValueNode;
+      );
+      if (literal === undefined) {
+        throw new GraphQLError(
+          `Cannot convert variable "$${varName}" to a literal of type "${variableValueSource.signature.type}".`,
+          { nodes: valueNode },
+        );
+      }
+      return literal;
     }
     case Kind.OBJECT: {
       const newFields: Array<ObjectFieldNode> = [];
