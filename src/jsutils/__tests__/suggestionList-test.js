@@ -99,5 +99,15 @@ describe('suggestionList', () => {
       expect(suggestionList('a', ['a'], budget)).to.deep.equal([]);
       expect(suggestionList('a', ['a'])).to.deep.equal(['a']);
     });
+
+    it('Skips a distant name before computing edit distance', () => {
+      const suggestions = suggestionList(
+        'MergeRequestConnections',
+        ['DependencyVulnerability', 'MergeRequestConnection'],
+        new SuggestionBudget(900),
+      );
+
+      expect(suggestions).to.deep.equal(['MergeRequestConnection']);
+    });
   });
 });
