@@ -115,5 +115,15 @@ describe('suggestionList', () => {
 
       expect(() => suggestionList('a', options())).to.throw(error);
     });
+
+    it('Skips a distant name before computing edit distance', () => {
+      const suggestions = suggestionList(
+        'MergeRequestConnections',
+        ['DependencyVulnerability', 'MergeRequestConnection'],
+        new SuggestionBudget(900),
+      );
+
+      expect(suggestions).to.deep.equal(['MergeRequestConnection']);
+    });
   });
 });
