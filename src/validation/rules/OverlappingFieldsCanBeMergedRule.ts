@@ -41,6 +41,7 @@ import {
 import { typeFromAST } from '../../utilities/typeFromAST.ts';
 import type { FragmentSignature } from '../../utilities/TypeInfo.ts';
 
+import { getFragmentGraph } from '../getFragmentGraph.ts';
 import { validationAbortedError } from '../validationAbortedError.ts';
 import type { ValidationContext } from '../ValidationContext.ts';
 
@@ -1254,6 +1255,12 @@ function collectFieldsImpl(
         break;
       }
       case Kind.FRAGMENT_SPREAD: {
+        if (
+          (selection.arguments?.length ?? 0) > 0 &&
+          getFragmentGraph(validationContext).closingSpreads.has(selection)
+        ) {
+          break;
+        }
         const name = selection.name.value;
         const signature = validationContext.getFragmentSignatureByName()(name);
         if (signature) {
