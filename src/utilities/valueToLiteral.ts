@@ -124,15 +124,13 @@ export function valueToLiteral(
 
   const leafType = assertLeafType(type);
 
-  if (leafType.valueToLiteral) {
-    try {
-      return leafType.valueToLiteral(value);
-    } catch (_error) {
-      return; // Invalid: intentionally ignore error and return no value.
-    }
+  try {
+    return leafType.valueToLiteral
+      ? leafType.valueToLiteral(value)
+      : defaultScalarValueToLiteral(value);
+  } catch (_error) {
+    // Invalid: ignore error and intentionally return no value.
   }
-
-  return defaultScalarValueToLiteral(value);
 }
 
 /**
