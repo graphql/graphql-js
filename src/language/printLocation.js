@@ -44,22 +44,52 @@ export function printSourceLocation(
 
   // Special case for minified documents
   if (locationLine.length > 120) {
-    const subLineIndex = Math.floor(columnNum / 80);
-    const subLineColumnNum = columnNum % 80;
-    const subLines = [];
-    for (let i = 0; i < locationLine.length; i += 80) {
-      subLines.push(locationLine.slice(i, i + 80));
+    // If a surrogate pair crosses a boundary, keep it in the next chunk.
+    const chunkStart = (index: number): number => {
+      const offset = index * 80;
+      return (locationLine.codePointAt(offset - 1) ?? 0) > 0xffff
+        ? offset - 1
+        : offset;
+    };
+
+    // At EOF, point just after the last character, even in a full chunk.
+    const lastSubLineIndex = Math.ceil(locationLine.length / 80) - 1;
+    const column = Math.min(columnNum, locationLine.length);
+    let subLineIndex = Math.floor((column - 1) / 80);
+    if (column > chunkStart(subLineIndex + 1)) {
+      ++subLineIndex;
     }
 
-    return (
-      locationStr +
-      printPrefixedLines([
-        [`${lineNum}`, subLines[0]],
-        ...subLines.slice(1, subLineIndex + 1).map((subLine) => ['', subLine]),
-        [' ', whitespace(subLineColumnNum - 1) + '^'],
-        ['', subLines[subLineIndex + 1]],
-      ])
-    );
+    const subLines: Array<[string | null, string]> = [];
+    for (let i = 0; i <= Math.min(subLineIndex + 1, lastSubLineIndex); ++i) {
+      if (i === 2 && i < subLineIndex - 1) {
+        subLines.push([
+          null,
+          omittedColumns(chunkStart(subLineIndex - 1) - chunkStart(i)),
+        ]);
+        i = subLineIndex - 1;
+      }
+      const start = chunkStart(i);
+      const prefix = i === 0 ? `${lineNum}` : '';
+      subLines.push([prefix, locationLine.slice(start, chunkStart(i + 1))]);
+      if (i === subLineIndex) {
+        const subLineColumnNum = columnNum - start;
+        subLines.push(['', whitespace(subLineColumnNum - 1) + '^']);
+      }
+    }
+    return locationStr + printPrefixedLines(subLines);
+  }
+
+  // A short line can have minified lines on either side.
+  for (let i = 0; i < lines.length; ++i) {
+    const line = lines[i];
+    if (line.length > 320) {
+      // Keep the first two chunks and the last without splitting a surrogate pair.
+      const start = line.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '');
+      const end = line.slice(-80).replace(/^[\uDC00-\uDFFF]/, '');
+      lines[i] =
+        start + omittedColumns(line.length - start.length - end.length) + end;
+    }
   }
 
   return (
@@ -74,14 +104,23 @@ export function printSourceLocation(
   );
 }
 
-function printPrefixedLines(lines: $ReadOnlyArray<[string, string]>): string {
+function omittedColumns(count: number): string {
+  return `[...${count.toLocaleString('en-US')} columns omitted...]`;
+}
+
+function printPrefixedLines(
+  lines: $ReadOnlyArray<[string | null, string]>,
+): string {
   const existingLines = lines.filter(([_, line]) => line !== undefined);
 
-  const padLen = Math.max(...existingLines.map(([prefix]) => prefix.length));
+  const padLen = Math.max(
+    ...existingLines.map(([prefix]) => prefix?.length ?? 0),
+  );
   return existingLines
-    .map(
-      ([prefix, line]) =>
-        leftPad(padLen, prefix) + (line ? ' | ' + line : ' |'),
+    .map(([prefix, line]) =>
+      prefix === null
+        ? line
+        : leftPad(padLen, prefix) + (line ? ' | ' + line : ' |'),
     )
     .join('\n');
 }
