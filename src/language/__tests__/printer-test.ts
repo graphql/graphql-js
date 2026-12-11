@@ -8,6 +8,7 @@ import { kitchenSinkQuery } from '../../__testUtils__/kitchenSinkQuery.ts';
 import { Kind } from '../kinds.ts';
 import { parse, parseSchemaCoordinate, parseValue } from '../parser.ts';
 import { print, printForError } from '../printer.ts';
+import { visit } from '../visitor.ts';
 
 describe('Printer: Query document', () => {
   it('limits indentation depth when requested', () => {
@@ -73,6 +74,129 @@ describe('Printer: Query document', () => {
       allowEmptySelectionSets: true,
     });
     expect(print(emptyOperationAST)).to.equal('{}');
+  });
+
+  it('prints empty types', () => {
+    const sdl = dedent`
+      type EmptyObject {}
+
+      interface EmptyInterface {}
+
+      union EmptyUnion = {}
+
+      input EmptyInput {}
+
+      enum EmptyEnum {}
+
+      extend type EmptyObject {}
+
+      extend interface EmptyInterface {}
+
+      extend union EmptyUnion = {}
+
+      extend input EmptyInput {}
+
+      extend enum EmptyEnum {}
+
+      type IncompleteObject
+
+      union IncompleteUnion
+    `;
+    const ast = parse(sdl, { experimentalAllowEmptyTypes: true });
+    expect(print(ast, { experimentalAllowEmptyTypes: true })).to.equal(sdl);
+  });
+
+  it('prints empty types without braces by default', () => {
+    const ast = parse(
+      `
+        type EmptyObject {}
+        interface EmptyInterface {}
+        union EmptyUnion = {}
+        input EmptyInput {}
+        enum EmptyEnum {}
+        extend type EmptyObject {}
+        extend interface EmptyInterface {}
+        extend union EmptyUnion = {}
+        extend input EmptyInput {}
+        extend enum EmptyEnum {}
+      `,
+      { experimentalAllowEmptyTypes: true },
+    );
+    const printed = print(ast);
+    expect(printed).to.equal(dedent`
+      type EmptyObject
+
+      interface EmptyInterface
+
+      union EmptyUnion
+
+      input EmptyInput
+
+      enum EmptyEnum
+
+      extend type EmptyObject
+
+      extend interface EmptyInterface
+
+      extend union EmptyUnion
+
+      extend input EmptyInput
+
+      extend enum EmptyEnum
+    `);
+    expect(print(ast, { experimentalAllowEmptyTypes: false })).to.equal(
+      printed,
+    );
+  });
+
+  it('round-trips a type whose fields were all removed', () => {
+    const ast = parse(dedent`
+      input Filter {
+        archived: Boolean @deprecated
+      }
+
+      extend input Filter {
+        label: String
+      }
+    `);
+    const stripped = visit(ast, {
+      InputValueDefinition: (node) =>
+        node.directives?.some(
+          (directive) => directive.name.value === 'deprecated',
+        ) === true
+          ? null
+          : undefined,
+    });
+
+    const printed = print(stripped);
+    expect(printed).to.equal(dedent`
+      input Filter
+
+      extend input Filter {
+        label: String
+      }
+    `);
+    expect(print(parse(printed))).to.equal(printed);
+
+    const printedWithEmptyTypes = print(stripped, {
+      experimentalAllowEmptyTypes: true,
+    });
+    expect(printedWithEmptyTypes).to.equal(dedent`
+      input Filter {}
+
+      extend input Filter {
+        label: String
+      }
+    `);
+    expect(() => parse(printedWithEmptyTypes)).to.throw('Syntax Error');
+    expect(
+      print(
+        parse(printedWithEmptyTypes, { experimentalAllowEmptyTypes: true }),
+        {
+          experimentalAllowEmptyTypes: true,
+        },
+      ),
+    ).to.equal(printedWithEmptyTypes);
   });
 
   it('produces helpful error messages', () => {

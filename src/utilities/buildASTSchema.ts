@@ -77,6 +77,7 @@ export function buildASTSchema(
     extensions: Object.create(null),
     extensionASTNodes: [],
     assumeValid: false,
+    experimentalAllowEmptyTypes: false,
   };
   const config = extendSchemaImpl(emptySchemaConfig, documentAST, options);
 
