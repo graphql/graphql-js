@@ -68,6 +68,31 @@ describe('Validate: No circular fragment spreads', () => {
     ]);
   });
 
+  it('limits the cycle path and keeps the closing spread location', () => {
+    expectErrors(`
+      fragment A on Dog { ...B }
+      fragment B on Dog { ...C }
+      fragment C on Dog { ...D }
+      fragment D on Dog { ...E }
+      fragment E on Dog { ...F }
+      fragment F on Dog { ...G }
+      fragment G on Dog { ...H }
+      fragment H on Dog { ...I }
+      fragment I on Dog { ...J }
+      fragment J on Dog { ...K }
+      fragment K on Dog { ...A }
+    `).to.deep.equal([
+      {
+        message:
+          'Cannot spread fragment "A" within itself via "B", "C", "D", "E", "F", "G", "H", "I", "J", ...',
+        locations: [2, 3, 4, 5, 6, 7, 8, 9, 10, 12].map((line) => ({
+          line,
+          column: 27,
+        })),
+      },
+    ]);
+  });
+
   it('no spreading itself directly', () => {
     expectErrors(`
       fragment fragA on Dog { ...fragA }

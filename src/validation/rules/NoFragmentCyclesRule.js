@@ -5,6 +5,8 @@ import type { FragmentDefinitionNode } from '../../language/ast';
 
 import type { ASTValidationContext } from '../ValidationContext';
 
+const MAX_CYCLE_NODES = 10;
+
 export function NoFragmentCyclesRule(
   context: ASTValidationContext,
 ): ASTVisitor {
@@ -48,28 +50,28 @@ export function NoFragmentCyclesRule(
       const spreadName = spreadNode.name.value;
       const cycleIndex = spreadPathIndexByName[spreadName];
 
-      spreadPath.push(spreadNode);
       if (cycleIndex === undefined) {
         const spreadFragment = context.getFragment(spreadName);
         if (spreadFragment) {
+          spreadPath.push(spreadNode);
           detectCycleRecursive(spreadFragment);
+          spreadPath.pop();
         }
       } else {
-        const cyclePath = spreadPath.slice(cycleIndex);
-        const viaPath = cyclePath
-          .slice(0, -1)
-          .map((s) => '"' + s.name.value + '"')
-          .join(', ');
-
+        // Reserve the last location for the spread that closes the cycle.
+        const end = cycleIndex + MAX_CYCLE_NODES - 1;
+        const via = spreadPath.slice(cycleIndex, end);
+        const truncated = spreadPath.length > end;
+        const viaPath = via.map((s) => '"' + s.name.value + '"').join(', ');
         context.reportError(
           new GraphQLError(
             `Cannot spread fragment "${spreadName}" within itself` +
-              (viaPath !== '' ? ` via ${viaPath}.` : '.'),
-            cyclePath,
+              (viaPath !== '' ? ` via ${viaPath}` : '') +
+              (truncated ? ', ...' : '.'),
+            [...via, spreadNode],
           ),
         );
       }
-      spreadPath.pop();
     }
 
     spreadPathIndexByName[fragmentName] = undefined;
