@@ -322,6 +322,14 @@ second line"""
       'Fields "value" conflict because they return conflicting types "Int" and "String". Use different aliases on the fields to fetch both if this was intentional.',
     ]);
   });
+  it('merges repeated simple fields within and across selection sets', () => {
+    const fields = 'name '.repeat(1000);
+    expectValid(`
+      fragment Both on Dog { ${fields} ...Other }
+      fragment Other on Dog { ${fields} }
+    `);
+  });
+
   it('unique fields', () => {
     expectValid(`
       fragment uniqueFields on Dog {

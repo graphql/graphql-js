@@ -3,6 +3,7 @@
 import { AccumulatorMap } from '../../jsutils/AccumulatorMap';
 import { inspect } from '../../jsutils/inspect';
 import type { Maybe } from '../../jsutils/Maybe';
+import { memoize1 } from '../../jsutils/memoize1';
 
 import { GraphQLError } from '../../error/GraphQLError';
 
@@ -99,6 +100,11 @@ export function OverlappingFieldsCanBeMergedRule(
     // under a given parent type. The parent type determines the field definitions.
     cachedCollectFieldsResults: new Map(),
     stringifiedValues: new Map(),
+    // Check each group once, even when several groups overlap it.
+    hasOnlyCompatibleSimpleFields: memoize1(
+      (fields: ReadonlyArray<FieldDetails>) =>
+        fields.every((field) => areCompatibleSimpleFields(fields[0], field)),
+    ),
     remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
   };
 
@@ -173,6 +179,9 @@ interface OverlappingGroup<T> {
   second: ReadonlyArray<T>;
 }
 interface RuleContext {
+  hasOnlyCompatibleSimpleFields: (
+    fields: ReadonlyArray<FieldDetails>,
+  ) => boolean;
   remainingComplexityBudget: number;
   stringifiedValues: Map<ValueNode, string>;
   comparedFragmentPairs: PairSet<FragmentDefinitionNode>;
@@ -528,26 +537,34 @@ function collectConflictsWithin(
   ruleContext: RuleContext,
   groupedFieldSet: GroupedFieldSet,
 ): void {
-  forEachPairWithin(groupedFieldSet, (responseName, field1, field2) => {
-    const conflict = findConflict(
-      validationContext,
-      ruleContext,
-      false,
-      responseName,
-      field1,
-      field2,
-    );
-    if (conflict) {
-      conflicts.push(conflict);
-    }
-  });
+  forEachPairWithin(
+    groupedFieldSet,
+    (responseName, field1, field2) => {
+      const conflict = findConflict(
+        validationContext,
+        ruleContext,
+        false,
+        responseName,
+        field1,
+        field2,
+      );
+      if (conflict) {
+        conflicts.push(conflict);
+      }
+    },
+    ruleContext.hasOnlyCompatibleSimpleFields,
+  );
 }
 
 function forEachPairWithin<T>(
   groups: ReadonlyMap<string, ReadonlyArray<T>>,
   visit: (name: string, first: T, second: T) => void,
+  canSkipGroup: (group: ReadonlyArray<T>) => boolean,
 ): void {
   for (const [name, selections] of groups) {
+    if (selections.length < 2 || canSkipGroup(selections)) {
+      continue;
+    }
     for (let i = 0; i < selections.length; i++) {
       for (let j = i + 1; j < selections.length; j++) {
         visit(name, selections[i], selections[j]);
@@ -630,6 +647,15 @@ function getOverlappingFields(
     spendComplexityBudget(ruleContext, 1);
     const fields2 = second.groupedFieldSet.get(responseName);
     if (fields2 !== undefined) {
+      if (
+        areCompatibleSimpleFields(fields1[0], fields2[0]) &&
+        (fields1.length === 1 ||
+          ruleContext.hasOnlyCompatibleSimpleFields(fields1)) &&
+        (fields2.length === 1 ||
+          ruleContext.hasOnlyCompatibleSimpleFields(fields2))
+      ) {
+        continue;
+      }
       overlappingFields.push({
         name: responseName,
         first: fields1,
@@ -639,6 +665,20 @@ function getOverlappingFields(
   }
   cache.set(second, overlappingFields);
   return overlappingFields;
+}
+
+function areCompatibleSimpleFields(
+  first: FieldDetails,
+  second: FieldDetails,
+): boolean {
+  if (
+    !first.isSimpleLeaf ||
+    !second.isSimpleLeaf ||
+    first.node.name.value !== second.node.name.value
+  ) {
+    return false;
+  }
+  return first.definition?.type === second.definition?.type;
 }
 
 // Determines if there is a conflict between two particular fields, including
@@ -678,12 +718,8 @@ function findConflict(
 
   // Count attempted field pairs, including pairs skipped by type exclusivity.
   spendComplexityBudget(ruleContext, 2);
-  if (
-    fieldDetails1.isSimpleLeaf &&
-    fieldDetails2.isSimpleLeaf &&
-    def1?.type === def2?.type &&
-    node1.name.value === node2.name.value
-  ) {
+
+  if (areCompatibleSimpleFields(fieldDetails1, fieldDetails2)) {
     return;
   }
   if (!areMutuallyExclusive) {
