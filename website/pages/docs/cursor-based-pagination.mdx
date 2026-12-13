@@ -166,9 +166,12 @@ that slices your data and returns a connection object. The key steps are:
 4. Build the `edges` and `pageInfo` objects.
 
 The exact logic will vary depending on how your data is stored. The following example uses an
-in-memory list of users:
+in-memory list of users. Both examples default to 10 items when `first` is omitted
+or `null`, accept `0`, and reject negative values:
 
 ```js
+import { GraphQLError } from 'graphql';
+
 // Sample data
 const users = [
   { id: '1', name: 'Ada Lovelace' },
@@ -188,11 +191,19 @@ function decodeCursor(cursor) {
   return match ? parseInt(match[1], 10) : null;
 }
 
+function getPageSize(first) {
+  if (first < 0) {
+    throw new GraphQLError('`first` must be non-negative.');
+  }
+  return first ?? 10;
+}
+
 // Resolver for paginated users
 const usersField = {
   type: UserConnectionType,
   args: connectionArgs,
   resolve: (_, args) => {
+    const limit = getPageSize(args.first);
     let start = 0;
     if (args.after) {
       const index = decodeCursor(args.after);
@@ -201,7 +212,7 @@ const usersField = {
       }
     }
 
-    const slice = users.slice(start, start + (args.first || users.length));
+    const slice = users.slice(start, start + limit);
 
     const edges = slice.map((user, i) => ({
       node: user,
@@ -236,13 +247,14 @@ logic applies, but you'll translate cursors into SQL query parameters, typically
 as an `OFFSET`.
 
 The following example shows how to paginate a list of users using PostgreSQL and a Node.js
-client like `pg`:
+client like `pg`. It reuses `getPageSize`, `encodeCursor`, and `decodeCursor`
+from the in-memory example:
 
 ```js
 import db from './db';
 
 async function resolveUsers(_, args) {
-  const limit = args.first ?? 10;
+  const limit = getPageSize(args.first);
   let offset = 0;
 
   if (args.after) {
@@ -306,8 +318,10 @@ onwards.
 
 When implementing pagination, consider how your resolver should handle the following scenarios:
 
-- **Empty result sets**: Return an empty `edges` array and a `pageInfo` object with
-  `hasNextPage: false` and `endCursor: null`.
+- **No remaining items**: Return no edges, null cursors, and `hasNextPage: false`.
+- **Zero page size**: `first: 0` returns no edges and null cursors.
+  `hasNextPage` is still `true` if there are items after the cursor (or anywhere
+  in the list if no cursor was supplied).
 - **Invalid cursors**: If decoding a cursor fails, treat it as a `null` or return an error,
   depending on your API's behavior.
 - **End of list**: If the requested `first` exceeds the available data, return all remaining
