@@ -888,40 +888,53 @@ export class Executor<
     );
   }
 
-  async completePromisedValue(
+  completePromisedValue(
     returnType: GraphQLOutputType,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     result: PromiseLike<unknown>,
     positionContext: TPositionContext | undefined,
-  ): Promise<unknown> {
-    try {
-      const resolved = await result;
-      if (this.isPathAborted(path)) {
-        this.sharedExecutionContext.asyncWorkTracker.collectListValue(
-          resolved,
-          returnType,
-        );
-        throw new Error('Aborted!');
-      }
-      let completed = this.completeValue(
-        returnType,
-        fieldDetailsList,
-        info,
-        path,
-        resolved,
-        positionContext,
-      );
-
-      if (isPromiseLike(completed)) {
-        completed = await completed;
-      }
-      return completed;
-    } catch (rawError) {
-      this.handleFieldError(rawError, returnType, fieldDetailsList, path);
-      return null;
-    }
+  ): PromiseLike<unknown> {
+    // We rely on Promises/A+ chaining. Since `then` returns a promise,
+    // we can chain directly without wrapping in Promise.resolve.
+    return result.then(
+      (resolved) => {
+        try {
+          if (this.isPathAborted(path)) {
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+              resolved,
+              returnType,
+            );
+            throw new Error('Aborted!');
+          }
+          const completed = this.completeValue(
+            returnType,
+            fieldDetailsList,
+            info,
+            path,
+            resolved,
+            positionContext,
+          );
+          if (isPromiseLike(completed)) {
+            return this.handleCompletionRejection(
+              completed,
+              returnType,
+              fieldDetailsList,
+              path,
+            );
+          }
+          return completed;
+        } catch (rawError) {
+          this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+          return null;
+        }
+      },
+      (rawError: unknown) => {
+        this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+        return null;
+      },
+    );
   }
 
   /** @internal */
