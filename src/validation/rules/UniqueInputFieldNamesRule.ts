@@ -74,7 +74,7 @@ export function UniqueInputFieldNamesRule(
       if (knownName != null) {
         context.reportError(
           new GraphQLError(
-            `There can be only one input field named "${fieldName}".`,
+            `There can be only one input field named ${fieldName}.`,
             { nodes: [knownName, node.name] },
           ),
         );

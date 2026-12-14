@@ -81,7 +81,7 @@ describe('Execute: Accepts any iterable as list value', () => {
       errors: [
         {
           message:
-            'Expected Iterable, but did not find one for field "Query.listField".',
+            'Expected Iterable, but did not find one for field Query.listField.',
           locations: [{ line: 1, column: 3 }],
           path: ['listField'],
         },

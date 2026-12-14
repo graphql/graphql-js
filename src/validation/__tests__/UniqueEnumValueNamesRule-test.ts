@@ -49,7 +49,7 @@ describe('Validate: Unique enum value names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Enum value "SomeEnum.FOO" can only be defined once.',
+        message: 'Enum value SomeEnum.FOO can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 5, column: 9 },
@@ -82,7 +82,7 @@ describe('Validate: Unique enum value names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Enum value "SomeEnum.FOO" can only be defined once.',
+        message: 'Enum value SomeEnum.FOO can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 6, column: 9 },
@@ -101,7 +101,7 @@ describe('Validate: Unique enum value names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Enum value "SomeEnum.FOO" can only be defined once.',
+        message: 'Enum value SomeEnum.FOO can only be defined once.',
         locations: [
           { line: 4, column: 9 },
           { line: 6, column: 9 },
@@ -121,7 +121,7 @@ describe('Validate: Unique enum value names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Enum value "SomeEnum.FOO" can only be defined once.',
+        message: 'Enum value SomeEnum.FOO can only be defined once.',
         locations: [
           { line: 4, column: 9 },
           { line: 7, column: 9 },
@@ -159,12 +159,12 @@ describe('Validate: Unique enum value names', () => {
     expectSDLErrors(sdl, schema).toDeepEqual([
       {
         message:
-          'Enum value "SomeEnum.FOO" already exists in the schema. It cannot also be defined in this type extension.',
+          'Enum value SomeEnum.FOO already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 3, column: 9 }],
       },
       {
         message:
-          'Enum value "SomeEnum.FOO" already exists in the schema. It cannot also be defined in this type extension.',
+          'Enum value SomeEnum.FOO already exists in the schema. It cannot also be defined in this type extension.',
         locations: [{ line: 6, column: 9 }],
       },
     ]);
@@ -183,7 +183,7 @@ describe('Validate: Unique enum value names', () => {
 
     expectSDLErrors(sdl, schema).toDeepEqual([
       {
-        message: 'Enum value "SomeEnum.FOO" can only be defined once.',
+        message: 'Enum value SomeEnum.FOO can only be defined once.',
         locations: [
           { line: 3, column: 9 },
           { line: 6, column: 9 },

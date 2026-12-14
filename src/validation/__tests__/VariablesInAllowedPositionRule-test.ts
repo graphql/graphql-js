@@ -161,7 +161,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$intArg" of type "Int" used in position expecting type "Int!".',
+          'Variable $intArg of type Int used in position expecting type Int!.',
         locations: [
           { line: 2, column: 19 },
           { line: 4, column: 45 },
@@ -184,7 +184,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$intArg" of type "Int" used in position expecting type "Int!".',
+          'Variable $intArg of type Int used in position expecting type Int!.',
         locations: [
           { line: 6, column: 19 },
           { line: 3, column: 43 },
@@ -211,7 +211,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$intArg" of type "Int" used in position expecting type "Int!".',
+          'Variable $intArg of type Int used in position expecting type Int!.',
         locations: [
           { line: 10, column: 19 },
           { line: 7, column: 43 },
@@ -230,7 +230,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$stringVar" of type "String" used in position expecting type "Boolean".',
+          'Variable $stringVar of type String used in position expecting type Boolean.',
         locations: [
           { line: 2, column: 19 },
           { line: 4, column: 39 },
@@ -249,7 +249,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$stringVar" of type "String" used in position expecting type "[String]".',
+          'Variable $stringVar of type String used in position expecting type [String].',
         locations: [
           { line: 2, column: 19 },
           { line: 4, column: 45 },
@@ -266,7 +266,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$boolVar" of type "Boolean" used in position expecting type "Boolean!".',
+          'Variable $boolVar of type Boolean used in position expecting type Boolean!.',
         locations: [
           { line: 2, column: 19 },
           { line: 3, column: 26 },
@@ -283,7 +283,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$stringVar" of type "String" used in position expecting type "Boolean!".',
+          'Variable $stringVar of type String used in position expecting type Boolean!.',
         locations: [
           { line: 2, column: 19 },
           { line: 3, column: 26 },
@@ -303,7 +303,7 @@ describe('Validate: Variables are in allowed positions', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$stringListVar" of type "[String]" used in position expecting type "[String!]".',
+          'Variable $stringListVar of type [String] used in position expecting type [String!].',
         locations: [
           { line: 2, column: 19 },
           { line: 5, column: 59 },
@@ -323,7 +323,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$intVar" of type "Int" used in position expecting type "Int!".',
+            'Variable $intVar of type Int used in position expecting type Int!.',
           locations: [
             { line: 2, column: 21 },
             { line: 4, column: 47 },
@@ -400,7 +400,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+            'Variable $string is of type String but must be non-nullable to be used for OneOf input object OneOfInput.',
           locations: [
             { line: 2, column: 16 },
             { line: 4, column: 52 },
@@ -437,7 +437,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$intVar" of type "Int" used in position expecting type "Int!".',
+            'Variable $intVar of type Int used in position expecting type Int!.',
           locations: [
             { line: 2, column: 20 },
             { line: 3, column: 45 },
@@ -488,7 +488,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$ab" of type "Boolean" used in position expecting type "Boolean!".',
+            'Variable $ab of type Boolean used in position expecting type Boolean!.',
           locations: [
             { line: 2, column: 21 },
             { line: 5, column: 21 },
@@ -524,7 +524,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$intVar" of type "Int" used in position expecting type "Int!".',
+            'Variable $intVar of type Int used in position expecting type Int!.',
           locations: [
             { line: 2, column: 21 },
             { line: 4, column: 21 },
@@ -546,7 +546,7 @@ describe('Validate: Variables are in allowed positions', () => {
       `).toDeepEqual([
         {
           message:
-            'Variable "$intVar" of type "Int" used in position expecting type "Int!".',
+            'Variable $intVar of type Int used in position expecting type Int!.',
           locations: [
             { line: 7, column: 20 },
             { line: 8, column: 45 },
@@ -609,7 +609,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable $string is of type String but must be non-nullable to be used for OneOf input object OneOfInput.',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 50 },
@@ -628,7 +628,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable $string is of type String but must be non-nullable to be used for OneOf input object OneOfInput.',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 64 },
@@ -647,7 +647,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable $string is of type String but must be non-nullable to be used for OneOf input object OneOfInput.',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 73 },
@@ -666,7 +666,7 @@ describe('Validates OneOf Input Objects', () => {
     `).toDeepEqual([
       {
         message:
-          'Variable "$string" is of type "String" but must be non-nullable to be used for OneOf Input Object "OneOfInput".',
+          'Variable $string is of type String but must be non-nullable to be used for OneOf input object OneOfInput.',
         locations: [
           { line: 2, column: 14 },
           { line: 4, column: 72 },

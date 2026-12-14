@@ -60,8 +60,8 @@ export function NoUndefinedVariablesRule(
           context.reportError(
             new GraphQLError(
               operation.name
-                ? `Variable "$${varName}" is not defined by operation "${operation.name.value}".`
-                : `Variable "$${varName}" is not defined.`,
+                ? `Variable $${varName} is not defined by operation ${operation.name.value}.`
+                : `Variable $${varName} is not defined.`,
               { nodes: [node, operation] },
             ),
           );

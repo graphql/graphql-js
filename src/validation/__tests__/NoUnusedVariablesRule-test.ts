@@ -107,7 +107,7 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$c" is never used.',
+        message: 'Variable $c is never used.',
         locations: [{ line: 2, column: 38 }],
       },
     ]);
@@ -120,11 +120,11 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$a" is never used in operation "Foo".',
+        message: 'Variable $a is never used in operation Foo.',
         locations: [{ line: 2, column: 17 }],
       },
       {
-        message: 'Variable "$c" is never used in operation "Foo".',
+        message: 'Variable $c is never used in operation Foo.',
         locations: [{ line: 2, column: 41 }],
       },
     ]);
@@ -150,7 +150,7 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$c" is never used in operation "Foo".',
+        message: 'Variable $c is never used in operation Foo.',
         locations: [{ line: 2, column: 41 }],
       },
     ]);
@@ -176,11 +176,11 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$a" is never used in operation "Foo".',
+        message: 'Variable $a is never used in operation Foo.',
         locations: [{ line: 2, column: 17 }],
       },
       {
-        message: 'Variable "$c" is never used in operation "Foo".',
+        message: 'Variable $c is never used in operation Foo.',
         locations: [{ line: 2, column: 41 }],
       },
     ]);
@@ -199,7 +199,7 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$b" is never used in operation "Foo".',
+        message: 'Variable $b is never used in operation Foo.',
         locations: [{ line: 2, column: 17 }],
       },
     ]);
@@ -221,11 +221,11 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$b" is never used in operation "Foo".',
+        message: 'Variable $b is never used in operation Foo.',
         locations: [{ line: 2, column: 17 }],
       },
       {
-        message: 'Variable "$a" is never used in operation "Bar".',
+        message: 'Variable $a is never used in operation Bar.',
         locations: [{ line: 5, column: 17 }],
       },
     ]);
@@ -263,7 +263,7 @@ describe('Validate: No unused variables', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Variable "$a" is never used in fragment "FragA".',
+        message: 'Variable $a is never used in fragment FragA.',
         locations: [{ line: 5, column: 22 }],
       },
     ]);

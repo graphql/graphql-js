@@ -98,12 +98,12 @@ export function NoFragmentCyclesRule(
         const cyclePath = spreadPath.slice(cycleIndex);
         const viaPath = cyclePath
           .slice(0, -1)
-          .map((s) => '"' + s.name.value + '"')
+          .map((s) => s.name.value)
           .join(', ');
 
         context.reportError(
           new GraphQLError(
-            `Cannot spread fragment "${spreadName}" within itself` +
+            `Cannot spread fragment ${spreadName} within itself` +
               (viaPath !== '' ? ` via ${viaPath}.` : '.'),
             { nodes: cyclePath },
           ),

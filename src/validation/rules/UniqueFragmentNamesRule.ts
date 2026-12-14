@@ -53,7 +53,7 @@ export function UniqueFragmentNamesRule(
       if (knownFragmentName != null) {
         context.reportError(
           new GraphQLError(
-            `There can be only one fragment named "${fragmentName}".`,
+            `There can be only one fragment named ${fragmentName}.`,
             { nodes: [knownFragmentName, node.name] },
           ),
         );

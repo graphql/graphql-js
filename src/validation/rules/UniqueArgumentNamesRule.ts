@@ -63,10 +63,9 @@ export function UniqueArgumentNamesRule(
     for (const [argName, argNodes] of seenArgs) {
       if (argNodes.length > 1) {
         context.reportError(
-          new GraphQLError(
-            `There can be only one argument named "${argName}".`,
-            { nodes: argNodes.map((node) => node.name) },
-          ),
+          new GraphQLError(`There can be only one argument named ${argName}.`, {
+            nodes: argNodes.map((node) => node.name),
+          }),
         );
       }
     }

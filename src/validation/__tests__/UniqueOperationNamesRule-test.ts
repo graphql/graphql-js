@@ -86,7 +86,7 @@ describe('Validate: Unique operation names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'There can be only one operation named "Foo".',
+        message: 'There can be only one operation named Foo.',
         locations: [
           { line: 2, column: 13 },
           { line: 5, column: 13 },
@@ -105,7 +105,7 @@ describe('Validate: Unique operation names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'There can be only one operation named "Foo".',
+        message: 'There can be only one operation named Foo.',
         locations: [
           { line: 2, column: 13 },
           { line: 5, column: 16 },
@@ -124,7 +124,7 @@ describe('Validate: Unique operation names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'There can be only one operation named "Foo".',
+        message: 'There can be only one operation named Foo.',
         locations: [
           { line: 2, column: 13 },
           { line: 5, column: 20 },

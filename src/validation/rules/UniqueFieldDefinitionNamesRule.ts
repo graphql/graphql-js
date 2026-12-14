@@ -81,7 +81,7 @@ export function UniqueFieldDefinitionNamesRule(
       if (hasField(existingTypeMap[typeName], fieldName)) {
         context.reportError(
           new GraphQLError(
-            `Field "${typeName}.${fieldName}" already exists in the schema. It cannot also be defined in this type extension.`,
+            `Field ${typeName}.${fieldName} already exists in the schema. It cannot also be defined in this type extension.`,
             { nodes: fieldDef.name },
           ),
         );
@@ -92,7 +92,7 @@ export function UniqueFieldDefinitionNamesRule(
       if (knownFieldName != null) {
         context.reportError(
           new GraphQLError(
-            `Field "${typeName}.${fieldName}" can only be defined once.`,
+            `Field ${typeName}.${fieldName} can only be defined once.`,
             { nodes: [knownFieldName, fieldDef.name] },
           ),
         );

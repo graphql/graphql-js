@@ -111,7 +111,7 @@ function forbidDeferStream({
         valid = false;
         context.reportError(
           new GraphQLError(
-            `Stream directive cannot be used on root ${operationType} type "${rootType}".`,
+            `Stream directive cannot be used on root ${operationType} type ${rootType}.`,
             { nodes: stream },
           ),
         );
@@ -129,7 +129,7 @@ function forbidDeferStream({
           valid = false;
           context.reportError(
             new GraphQLError(
-              `Defer directive cannot be used on root ${operationType} type "${rootType}".`,
+              `Defer directive cannot be used on root ${operationType} type ${rootType}.`,
               { nodes: defer },
             ),
           );
@@ -152,7 +152,7 @@ function forbidDeferStream({
         valid = false;
         context.reportError(
           new GraphQLError(
-            `Defer directive cannot be used on root ${operationType} type "${rootType}".`,
+            `Defer directive cannot be used on root ${operationType} type ${rootType}.`,
             { nodes: defer },
           ),
         );

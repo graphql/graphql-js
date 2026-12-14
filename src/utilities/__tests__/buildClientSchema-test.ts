@@ -1009,7 +1009,7 @@ describe('Type System: build schema from introspection', () => {
       });
 
       expect(() => buildClientSchema(introspection)).to.throw(
-        'Expected Foo to be a GraphQL Interface type.',
+        'Expected Foo to be a GraphQL interface type.',
       );
     });
 
@@ -1033,7 +1033,7 @@ describe('Type System: build schema from introspection', () => {
       });
 
       expect(() => buildClientSchema(introspection)).to.throw(
-        'Expected Foo to be a GraphQL Object type.',
+        'Expected Foo to be a GraphQL object type.',
       );
     });
   });

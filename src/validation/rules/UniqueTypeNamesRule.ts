@@ -51,7 +51,7 @@ export function UniqueTypeNamesRule(context: SDLValidationContext): ASTVisitor {
     if (schema?.getType(typeName)) {
       context.reportError(
         new GraphQLError(
-          `Type "${typeName}" already exists in the schema. It cannot also be defined in this type definition.`,
+          `Type ${typeName} already exists in the schema. It cannot also be defined in this type definition.`,
           { nodes: node.name },
         ),
       );
@@ -61,7 +61,7 @@ export function UniqueTypeNamesRule(context: SDLValidationContext): ASTVisitor {
     const knownNameNode = knownTypeNames.get(typeName);
     if (knownNameNode != null) {
       context.reportError(
-        new GraphQLError(`There can be only one type named "${typeName}".`, {
+        new GraphQLError(`There can be only one type named ${typeName}.`, {
           nodes: [knownNameNode, node.name],
         }),
       );

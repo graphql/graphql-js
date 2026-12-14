@@ -4,6 +4,7 @@ const MAX_SUGGESTIONS = 5;
 
 /**
  * Given [A, B, C] return ' Did you mean A, B, or C?'.
+ * Suggestions are schema names and are shown without surrounding quotes.
  *
  * @internal
  */
@@ -31,8 +32,6 @@ export function didYouMean(
     message += subMessage + ' ';
   }
 
-  const suggestionList = orList(
-    suggestions.slice(0, MAX_SUGGESTIONS).map((x) => `"${x}"`),
-  );
+  const suggestionList = orList(suggestions.slice(0, MAX_SUGGESTIONS));
   return message + suggestionList + '?';
 }
