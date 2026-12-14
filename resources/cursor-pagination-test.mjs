@@ -22,13 +22,13 @@ function snippet(needle) {
 function makeExamples(rows) {
   let queries = 0;
   const db = {
-    async query(sql, [limit, offset]) {
+    query(sql, [limit, offset]) {
       assert.equal(
         sql,
         'SELECT id, name FROM users ORDER BY id ASC LIMIT $1 OFFSET $2',
       );
       queries++;
-      return { rows: rows.slice(offset, offset + limit) };
+      return Promise.resolve({ rows: rows.slice(offset, offset + limit) });
     },
   };
   // Run the checked-in guide snippets, not a second implementation.
@@ -121,8 +121,12 @@ for (const length of lengths) {
           String(start + i + 1),
         );
         const vars = {};
-        if (size !== undefined) vars.size = size;
-        if (after >= 0) vars.after = cursor(after);
+        if (size !== undefined) {
+          vars.size = size;
+        }
+        if (after >= 0) {
+          vars.after = cursor(after);
+        }
         await checkPage(examples, vars, ids, start, start + count < length);
       });
     }
@@ -146,20 +150,27 @@ test('negative page size errors in both resolvers without a SQL query', async ()
 
 test('walk all pages and verify the final cursor is exhausted', async () => {
   const examples = makeExamples(fixture(7));
-  let after;
-  for (const [start, ids] of [
-    [0, ['1', '2', '3']],
-    [3, ['4', '5', '6']],
-    [6, ['7']],
-  ]) {
-    after = await checkPage(
-      examples,
-      { size: 3, after },
-      ids,
-      start,
-      start + ids.length < 7,
-    );
-  }
+  const first = await checkPage(
+    examples,
+    { size: 3 },
+    ['1', '2', '3'],
+    0,
+    true,
+  );
+  const second = await checkPage(
+    examples,
+    { size: 3, after: first },
+    ['4', '5', '6'],
+    3,
+    true,
+  );
+  const after = await checkPage(
+    examples,
+    { size: 3, after: second },
+    ['7'],
+    6,
+    false,
+  );
   await checkPage(examples, { size: 3, after }, [], 7, false);
 });
 
