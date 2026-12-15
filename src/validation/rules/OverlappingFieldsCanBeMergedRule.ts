@@ -9,6 +9,7 @@ import type {
   ArgumentNode,
   FieldNode,
   FragmentDefinitionNode,
+  NameNode,
   SelectionSetNode,
   ValueNode,
 } from '../../language/ast';
@@ -152,12 +153,9 @@ interface FieldInfo {
   namedType: Maybe<GraphQLNamedType>;
   // A null reason means the field names and arguments match.
   comparisons: Map<FieldInfo, string | null>;
-  arguments: ArgumentInfo | undefined;
+  arguments: ArgumentNodes | undefined;
 }
-interface ArgumentInfo {
-  nodes: ReadonlyArray<ArgumentNode>;
-  values: Map<string, ValueNode>;
-}
+type ArgumentNodes = ReadonlyArray<ArgumentNode>;
 // Map of array of those.
 type FieldDetailsList = Array<FieldDetails>;
 type GroupedFieldSet = Map<string, FieldDetailsList>;
@@ -744,53 +742,57 @@ function findConflict(
   }
 }
 
-// Prepare argument lookups only when a field overlaps.
+// Prepare arguments only when a field overlaps.
 function getFieldInfo(fieldDetails: FieldDetails): FieldInfo {
   if (fieldDetails.info === undefined) {
     fieldDetails.info = {
       comparisons: new Map(),
       namedType: getNamedType(fieldDetails.definition?.type),
-      arguments: getArgumentInfo(fieldDetails.node.arguments),
+      arguments: getSortedArguments(fieldDetails.node.arguments),
     };
   }
   return fieldDetails.info;
 }
 
-function getArgumentInfo(
-  args: ReadonlyArray<ArgumentNode> | undefined,
-): ArgumentInfo | undefined {
+// Keep repeated arguments in source order so each occurrence is compared.
+function getSortedArguments(
+  args: ArgumentNodes | undefined,
+): ArgumentNodes | undefined {
   if (args === undefined || args.length === 0) {
     return;
   }
-  const values = new Map<string, ValueNode>();
-  for (const { name, value } of args) {
-    values.set(name.value, value);
+  return args.length === 1 ? args : args.slice().sort(compareByName);
+}
+
+function compareByName(
+  first: { readonly name: NameNode },
+  second: { readonly name: NameNode },
+): number {
+  if (first.name.value === second.name.value) {
+    return 0;
   }
-  return { nodes: args, values };
+  return first.name.value < second.name.value ? -1 : 1;
 }
 
 function sameArguments(
   ruleContext: RuleContext,
-  argumentInfo1: ArgumentInfo | undefined,
-  argumentInfo2: ArgumentInfo | undefined,
+  args1: ArgumentNodes | undefined,
+  args2: ArgumentNodes | undefined,
 ): boolean {
-  if (argumentInfo1 === undefined) {
-    return argumentInfo2 === undefined;
+  if (args1 === undefined) {
+    return args2 === undefined;
   }
-  if (argumentInfo1.nodes.length !== argumentInfo2?.nodes.length) {
+  if (args1.length !== args2?.length) {
     return false;
   }
-  const values2 = argumentInfo2.values;
-  return argumentInfo1.nodes.every((arg1) => {
+  return args1.every((arg1, i) => {
     // A prepared argument list can participate in many field-pair comparisons.
     spendComplexityBudget(ruleContext, 1);
-    const value2 = values2.get(arg1.name.value);
-    if (value2 === undefined) {
-      return false;
-    }
+    const arg2 = args2[i];
     return (
+      arg1.name.value === arg2.name.value &&
       stringifyValue(ruleContext, arg1.value) ===
-      stringifyValue(ruleContext, value2)
+        stringifyValue(ruleContext, arg2.value)
     );
   });
 }
@@ -808,18 +810,7 @@ function stringifyValue(ruleContext: RuleContext, value: ValueNode): string {
       case Kind.VARIABLE:
         return [node.kind, node.name.value];
       case Kind.OBJECT:
-        return [
-          node.kind,
-          node.fields
-            .slice()
-            .sort((first, second) =>
-              first.name.value < second.name.value
-                ? -1
-                : first.name.value > second.name.value
-                ? 1
-                : 0,
-            ),
-        ];
+        return [node.kind, node.fields.slice().sort(compareByName)];
       case Kind.OBJECT_FIELD:
         return [node.name.value, node.value];
       case Kind.LIST:
