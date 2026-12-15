@@ -1988,6 +1988,36 @@ second line"""
       `);
     });
 
+    it('does not infinite loop on a fragment that spreads itself with its own variable', () => {
+      expectValid(`
+        {
+          name
+          ...A(x: 1)
+        }
+        fragment A($x: Int) on T {
+          name
+          ...A(x: $x)
+        }
+      `);
+    });
+
+    it('does not infinite loop on fragments that spread each other with their own variables', () => {
+      expectValid(`
+        {
+          name
+          ...A(x: 1)
+        }
+        fragment A($x: Int) on T {
+          name
+          ...B(y: $x)
+        }
+        fragment B($y: Int) on T {
+          name
+          ...A(x: $y)
+        }
+      `);
+    });
+
     it('encounters conflict in fragments', () => {
       expectErrors(`
         {
