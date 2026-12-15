@@ -16,7 +16,6 @@ import type { GraphQLArgument } from '../../type/definition.ts';
 import { isRequiredArgument, isType } from '../../type/definition.ts';
 import { specifiedDirectives } from '../../type/directives.ts';
 
-import { typeFromAST } from '../../utilities/typeFromAST.ts';
 import type { FragmentSignature } from '../../utilities/TypeInfo.ts';
 
 import type {
@@ -112,11 +111,7 @@ export function ProvidedRequiredArgumentsRule(
         );
         for (const [varName, variableDefinition] of requiredArgs) {
           if (!providedArgs.has(varName)) {
-            const type = typeFromAST(
-              context.getSchema(),
-              variableDefinition.type,
-            );
-            const argTypeStr = inspect(type);
+            const argTypeStr = print(variableDefinition.type);
             context.reportError(
               new GraphQLError(
                 `Fragment "${spreadNode.name.value}" argument "${varName}" of type "${argTypeStr}" is required, but it was not provided.`,
