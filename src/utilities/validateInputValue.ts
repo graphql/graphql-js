@@ -298,11 +298,7 @@ function validateInputValueImpl(
     if (result === undefined) {
       reportInvalidValue(
         onError,
-        `Expected value of type "${type}"${
-          caughtError != null
-            ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-            : ', found'
-        }: ${inspect(inputValue)}.`,
+        getInvalidScalarMessage(type, inspect(inputValue), caughtError),
         path,
         originalError,
       );
@@ -683,11 +679,7 @@ function validateInputLiteralImpl(
     if (result === undefined) {
       reportInvalidLiteral(
         context.onError,
-        `Expected value of type "${type}"${
-          caughtError != null
-            ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-            : ', found'
-        }: ${print(valueNode)}.`,
+        getInvalidScalarMessage(type, print(valueNode), caughtError),
         valueNode,
         path,
         originalError,
@@ -725,7 +717,21 @@ function reportInvalidLiteral(
   );
 }
 
-function getCaughtErrorMessage(caughtError: unknown): string {
+function getInvalidScalarMessage(
+  type: GraphQLInputType,
+  value: string,
+  caughtError: unknown,
+): string {
+  const message =
+    caughtError == null ? undefined : getCaughtErrorMessage(caughtError);
+  return `Expected value of type "${type}"${
+    message === undefined
+      ? ', found'
+      : `, but encountered error "${message}"; found`
+  }: ${value}.`;
+}
+
+function getCaughtErrorMessage(caughtError: unknown): string | undefined {
   if (isObjectLike(caughtError)) {
     const message = caughtError.message;
     if (typeof message === 'string' && message !== '') {
@@ -733,7 +739,11 @@ function getCaughtErrorMessage(caughtError: unknown): string {
     }
   }
 
-  return String(caughtError);
+  try {
+    return String(caughtError);
+  } catch {
+    // A scalar can throw an object without a toString method.
+  }
 }
 
 function getOneOfInputObjectErrorMessage(type: GraphQLInputType): string {
