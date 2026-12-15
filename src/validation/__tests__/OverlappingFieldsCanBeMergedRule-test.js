@@ -658,6 +658,29 @@ second line"""
     `);
   });
 
+  it('compares each occurrence of a repeated argument', () => {
+    expectErrors(`
+      fragment conflictingArgs on Dog {
+        doesKnowCommand(dogCommand: SIT, dogCommand: SIT)
+        doesKnowCommand(dogCommand: HEEL, dogCommand: SIT)
+      }
+    `).to.deep.equal([
+      {
+        message:
+          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+        locations: [
+          { line: 3, column: 9 },
+          { line: 4, column: 9 },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps repeated arguments in order when other arguments move', () => {
+    const args = Array.from({ length: 12 }, (_, i) => `x: ${i}`).join(' ');
+    expectValid(`{ f(${args} y: 0) f(y: 0 ${args}) }`);
+  });
+
   it('allows different order of args', () => {
     const schema = buildSchema(`
       type Query {
