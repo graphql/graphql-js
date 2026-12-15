@@ -234,10 +234,11 @@ function validateInputValueImpl(
     let suppliedKeyCount = 0;
     // Ensure every provided field is defined.
     for (const fieldName of Object.keys(inputValue)) {
-      if (inputValue[fieldName] === undefined) {
-        continue;
-      }
-      if (!Object.hasOwn(fieldDefs, fieldName)) {
+      if (Object.hasOwn(fieldDefs, fieldName)) {
+        if (type.isOneOf && inputValue[fieldName] !== undefined) {
+          suppliedKeyCount++;
+        }
+      } else if (inputValue[fieldName] !== undefined) {
         const suggestion = suggestInputField(
           fieldDefs,
           fieldName,
@@ -251,9 +252,7 @@ function validateInputValueImpl(
           }: ${inspect(inputValue)}.`,
           path,
         );
-        continue;
       }
-      suppliedKeyCount++;
     }
 
     if (type.isOneOf) {

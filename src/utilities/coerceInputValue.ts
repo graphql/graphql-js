@@ -105,11 +105,11 @@ export function coerceInputValue(
     const fieldDefs = type.getFields();
     let definedFieldCount = 0;
     for (const fieldName of Object.keys(inputValue)) {
-      if (inputValue[fieldName] === undefined) {
-        continue;
-      }
-      definedFieldCount++;
-      if (!Object.hasOwn(fieldDefs, fieldName)) {
+      if (Object.hasOwn(fieldDefs, fieldName)) {
+        if (type.isOneOf && inputValue[fieldName] !== undefined) {
+          definedFieldCount++;
+        }
+      } else if (inputValue[fieldName] !== undefined) {
         return; // Invalid: intentionally return no value.
       }
     }
