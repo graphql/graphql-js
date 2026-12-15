@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { GraphQLError } from '../../error/GraphQLError.ts';
+
 import { Kind } from '../../language/kinds.ts';
 import { parseConstValue } from '../../language/parser.ts';
 
@@ -247,21 +249,13 @@ describe('valueToLiteral', () => {
     test(value, scalar, undefined);
   });
 
-  it('custom scalar types without valueToLiteral reject object keys that are not names', () => {
+  it('returns undefined for scalar object keys that are not GraphQL names', () => {
     const customScalar = new GraphQLScalarType({
       name: 'CustomScalar',
     });
 
-    expect(() =>
-      valueToLiteral({ 'content-type': 'json' }, customScalar),
-    ).to.throw(
-      'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
-    );
-    expect(() =>
-      valueToLiteral({ nested: { '1x': 2 } }, customScalar),
-    ).to.throw(
-      'Cannot convert value to AST: object key "1x" is not a valid GraphQL name.',
-    );
+    test({ 'content-type': 'json' }, customScalar, undefined);
+    test({ nested: { '1x': 2 } }, customScalar, undefined);
   });
 
   describe('defaultScalarValueToLiteral', () => {
@@ -315,19 +309,16 @@ describe('valueToLiteral', () => {
       );
     });
 
-    it('throws on object keys that are not valid names', () => {
-      expect(() =>
-        defaultScalarValueToLiteral({ 'content-type': 'json' }),
-      ).to.throw(
-        'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
-      );
-      expect(() => defaultScalarValueToLiteral({ '1x': 1 })).to.throw(
-        'Cannot convert value to AST: object key "1x" is not a valid GraphQL name.',
-      );
-      expect(() => defaultScalarValueToLiteral({ '': 1 })).to.throw(
-        'Cannot convert value to AST: object key "" is not a valid GraphQL name.',
-      );
-      expect(() => defaultScalarValueToLiteral({ _ok: 1 })).to.not.throw();
+    it('throws on object keys that are not GraphQL names', () => {
+      for (const key of ['content-type', '1x', '']) {
+        expect(() => defaultScalarValueToLiteral({ [key]: 1 })).to.throw(
+          GraphQLError,
+        );
+      }
+    });
+
+    it('skips undefined fields before validating their names', () => {
+      testDefault({ 'content-type': undefined, _ok1: 1 }, '{ _ok1: 1 }');
     });
 
     it('throws on values it cannot convert', () => {

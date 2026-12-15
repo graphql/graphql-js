@@ -202,7 +202,7 @@ describe('Type System Printer', () => {
     });
 
     expect(() => printSchema(schema)).to.throw(
-      'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
+      'Cannot convert default value for "Query.singleField(argOne:)" to a literal of type "JSON".',
     );
   });
 
