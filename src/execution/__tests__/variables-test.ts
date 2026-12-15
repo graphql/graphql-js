@@ -1266,6 +1266,25 @@ describe('Execute: Handles inputs', () => {
       });
     });
 
+    it('reports invalid items even when coercion exhausts the iterator', () => {
+      const doc = `
+        query ($input: [String!]) {
+          listNN(input: $input)
+        }
+      `;
+      const result = executeQuery(doc, { input: ['A', null].values() });
+
+      expectJSON(result).toDeepEqual({
+        errors: [
+          {
+            message:
+              'Variable "$input" has invalid value for type "[String!]".',
+            locations: [{ line: 2, column: 16 }],
+          },
+        ],
+      });
+    });
+
     it('does not allow non-null lists of non-nulls to be null', () => {
       const doc = `
         query ($input: [String!]!) {
