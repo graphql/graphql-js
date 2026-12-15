@@ -1099,6 +1099,36 @@ describe('Execute: Handles inputs', () => {
       });
     });
 
+    it('uses the fragment default in a custom scalar when a variable is omitted', () => {
+      const result = executeQueryWithFragmentArguments(`
+        query ($value: String) {
+          ...JSONFragment(input: $value)
+        }
+        fragment JSONFragment($input: String = "foo") on TestType {
+          fieldWithJSONScalarInput(input: { a: $input })
+        }
+      `);
+
+      expectJSON(result).toDeepEqual({
+        data: { fieldWithJSONScalarInput: '{ a: "foo" }' },
+      });
+    });
+
+    it('omits an embedded object field when a forwarded variable has no value', () => {
+      const result = executeQueryWithFragmentArguments(`
+        query ($value: String) {
+          ...JSONFragment(input: $value)
+        }
+        fragment JSONFragment($input: String) on TestType {
+          fieldWithJSONScalarInput(input: { a: $input, b: [$input] })
+        }
+      `);
+
+      expectJSON(result).toDeepEqual({
+        data: { fieldWithJSONScalarInput: '{ b: [null] }' },
+      });
+    });
+
     it('allows custom scalars with embedded nested fragment variables', () => {
       const result = executeQueryWithFragmentArguments(`
         {
