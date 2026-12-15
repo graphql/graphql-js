@@ -174,9 +174,9 @@ export function isConstValueNode(node: ASTNode): node is ConstValueNode {
   return (
     isValueNode(node) &&
     (node.kind === Kind.LIST
-      ? node.values.some(isConstValueNode)
+      ? node.values.every(isConstValueNode)
       : node.kind === Kind.OBJECT
-        ? node.fields.some((field) => isConstValueNode(field.value))
+        ? node.fields.every((field) => isConstValueNode(field.value))
         : node.kind !== Kind.VARIABLE)
   );
 }

@@ -85,9 +85,13 @@ describe('AST node predicates', () => {
 
     expect(isConstValueNode(parseValue('{ field: "value" }'))).to.equal(true);
     expect(isConstValueNode(parseValue('{ field: $var }'))).to.equal(false);
+    expect(isConstValueNode(parseValue('{}'))).to.equal(true);
+    expect(isConstValueNode(parseValue('{ a: 1, b: $var }'))).to.equal(false);
 
     expect(isConstValueNode(parseValue('[ "value" ]'))).to.equal(true);
     expect(isConstValueNode(parseValue('[ $var ]'))).to.equal(false);
+    expect(isConstValueNode(parseValue('[]'))).to.equal(true);
+    expect(isConstValueNode(parseValue('[ 1, $var ]'))).to.equal(false);
   });
 
   it('isTypeNode', () => {
