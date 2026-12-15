@@ -63,10 +63,11 @@ export function valueToLiteral(
   type: GraphQLInputType,
 ): ConstValueNode | undefined {
   if (isNonNullType(type)) {
-    if (value == null) {
+    const literal = valueToLiteral(value, type.ofType);
+    if (literal?.kind === Kind.NULL) {
       return; // Invalid: intentionally return no value.
     }
-    return valueToLiteral(value, type.ofType);
+    return literal;
   }
 
   // Like JSON, a null literal is produced for both null and undefined.

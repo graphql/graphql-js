@@ -45,6 +45,12 @@ describe('valueToLiteral', () => {
     test(null, new GraphQLNonNull(GraphQLString), undefined);
   });
 
+  it('rejects a null literal for a non-null type', () => {
+    const scalar = new GraphQLScalarType({ name: 'CustomScalar' });
+
+    test(Infinity, new GraphQLNonNull(scalar), undefined);
+  });
+
   it('converts boolean values to Boolean ASTs', () => {
     test(true, GraphQLBoolean, 'true');
     test(false, GraphQLBoolean, 'false');
