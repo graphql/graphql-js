@@ -148,12 +148,30 @@ describe('validateInputValue', () => {
       expect(causes).to.deep.equal([undefined]);
     });
 
-    it('returns an error for undefined result', () => {
+    it('reports an error thrown by a scalar', () => {
       const inputValue = { error: 'Some error message.' };
       test(inputValue, TestScalar, [
         {
           error:
             'Expected value of type "TestScalar", but encountered error "Some error message."; found: { error: "Some error message." }.',
+          path: [],
+        },
+      ]);
+    });
+
+    it('reports a string thrown by a scalar', () => {
+      const TestThrowScalar = new GraphQLScalarType({
+        name: 'TestScalar',
+        parseValue() {
+          // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error
+          throw 'Not an error object.';
+        },
+      });
+
+      test({}, TestThrowScalar, [
+        {
+          error:
+            'Expected value of type "TestScalar", but encountered error "Not an error object."; found: {}.',
           path: [],
         },
       ]);
@@ -246,24 +264,6 @@ describe('validateInputValue', () => {
         {
           error:
             'Enum "TestEnum" cannot represent non-string value: { field: "value" }.',
-          path: [],
-        },
-      ]);
-    });
-
-    it('reports thrown non-error', () => {
-      const TestThrowScalar = new GraphQLScalarType({
-        name: 'TestScalar',
-        parseValue() {
-          // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error
-          throw 'Not an error object.';
-        },
-      });
-
-      test({}, TestThrowScalar, [
-        {
-          error:
-            'Expected value of type "TestScalar", but encountered error "Not an error object."; found: {}.',
           path: [],
         },
       ]);
@@ -841,7 +841,7 @@ describe('validateInputLiteral', () => {
       expect(causes).to.deep.equal([undefined]);
     });
 
-    it('returns an error for undefined result', () => {
+    it('reports an error thrown by a scalar', () => {
       const inputValue = '{ error: "Some error message." }';
       test(inputValue, TestScalar, [
         {
@@ -852,7 +852,7 @@ describe('validateInputLiteral', () => {
       ]);
     });
 
-    it('reports thrown non-error', () => {
+    it('reports a string thrown by a scalar', () => {
       const TestThrowScalar = new GraphQLScalarType({
         name: 'TestScalar',
         parseValue() {
