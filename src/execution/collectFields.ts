@@ -96,7 +96,7 @@ interface CollectFieldsContext {
   hideSuggestions: boolean;
   suggestionBudget: SuggestionBudget;
   forbiddenDirectiveInstances: Array<DirectiveNode>;
-  forbidSkipAndInclude: boolean;
+  forSubscriptionValidation: boolean;
   inlineNewDefers?: boolean;
 }
 
@@ -117,7 +117,7 @@ export function collectFields(
   runtimeType: GraphQLObjectType,
   selectionSet: SelectionSetNode,
   hideSuggestions: boolean,
-  forbidSkipAndInclude = false,
+  forSubscriptionValidation = false,
   visit: typeof visitSelectionSets = visitSelectionSets,
   suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): {
@@ -136,7 +136,7 @@ export function collectFields(
     hideSuggestions,
     suggestionBudget,
     forbiddenDirectiveInstances: [],
-    forbidSkipAndInclude,
+    forSubscriptionValidation,
   };
 
   visit(context, selectionSet, groupedFieldSet, newDeferUsages);
@@ -207,7 +207,7 @@ export function collectSubfields(
     hideSuggestions,
     suggestionBudget,
     forbiddenDirectiveInstances: [],
-    forbidSkipAndInclude: false,
+    forSubscriptionValidation: false,
   };
   const subGroupedFieldSet = new AccumulatorMap<string, FieldDetails>();
   const newDeferUsages: Array<DeferUsage> = [];
@@ -498,6 +498,12 @@ function getDeferUsage(
   node: FragmentSpreadNode | InlineFragmentNode,
   parentDeferUsage: DeferUsage | undefined,
 ): DeferUsage | undefined {
+  // Subscription validation only needs the root fields. Other rules validate
+  // directive arguments, which may not be valid for execution yet.
+  if (context.forSubscriptionValidation) {
+    return;
+  }
+
   const directiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLDeferDirective.name,
   );
@@ -556,7 +562,7 @@ function shouldIncludeNode(
   const skipDirectiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLSkipDirective.name,
   );
-  if (skipDirectiveNode && context.forbidSkipAndInclude) {
+  if (skipDirectiveNode && context.forSubscriptionValidation) {
     context.forbiddenDirectiveInstances.push(skipDirectiveNode);
     return false;
   }
@@ -576,7 +582,7 @@ function shouldIncludeNode(
   const includeDirectiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLIncludeDirective.name,
   );
-  if (includeDirectiveNode && context.forbidSkipAndInclude) {
+  if (includeDirectiveNode && context.forSubscriptionValidation) {
     context.forbiddenDirectiveInstances.push(includeDirectiveNode);
     return false;
   }

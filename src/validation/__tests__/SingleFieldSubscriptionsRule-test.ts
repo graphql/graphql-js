@@ -44,6 +44,16 @@ const schema = buildSchema(`
 `);
 
 describe('Validate: Subscriptions with single field', () => {
+  it('leaves invalid @defer arguments to other rules', () => {
+    expectValid(`
+      subscription {
+        ... @defer(if: 1) {
+          importantEmails
+        }
+      }
+    `);
+  });
+
   it('valid subscription', () => {
     expectValid(`
       subscription ImportantEmails {
