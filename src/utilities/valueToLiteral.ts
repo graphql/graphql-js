@@ -119,6 +119,12 @@ export function valueToLiteral(
         });
       }
     }
+    if (
+      type.isOneOf &&
+      (fields.length !== 1 || fields[0].value.kind === Kind.NULL)
+    ) {
+      return; // Invalid: intentionally return no value.
+    }
     return { kind: Kind.OBJECT, fields };
   }
 
