@@ -640,6 +640,24 @@ describe('Validate: Overlapping fields can be merged', () => {
     `);
   });
 
+  it('compares each occurrence of a repeated argument', () => {
+    expectErrors(`
+      fragment conflictingArgs on Dog {
+        doesKnowCommand(dogCommand: SIT, dogCommand: SIT)
+        doesKnowCommand(dogCommand: HEEL, dogCommand: SIT)
+      }
+    `).toDeepEqual([
+      {
+        message:
+          'Fields "doesKnowCommand" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+        locations: [
+          { line: 3, column: 9 },
+          { line: 4, column: 9 },
+        ],
+      },
+    ]);
+  });
+
   it('allows different order of args', () => {
     const schema = buildSchema(`
       type Query {
@@ -1969,6 +1987,32 @@ second line"""
           a(x: $x)
           b(y: $y)
         }
+      `);
+    });
+
+    it('compares repeated argument names on written spread calls', () => {
+      expectErrors(`
+        {
+          ...F(x: 1, x: 1)
+          ...F(x: 1)
+        }
+        fragment F($x: Int) on Type { a(x: $x) }
+      `).toDeepEqual([
+        {
+          message:
+            'Spreads "F" conflict because F(x: 1, x: 1) and F(x: 1) have different fragment arguments.',
+          locations: [
+            { line: 3, column: 11 },
+            { line: 4, column: 11 },
+          ],
+        },
+      ]);
+    });
+
+    it('does not report a conflict for identical repeated arguments', () => {
+      expectValid(`
+        { ...F(x: 1, x: 2) ...F(x: 1, x: 2) }
+        fragment F($x: Int) on Type { a(x: $x) }
       `);
     });
 

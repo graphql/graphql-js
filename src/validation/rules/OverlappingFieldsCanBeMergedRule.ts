@@ -13,6 +13,7 @@ import type {
   FragmentArgumentNode,
   FragmentDefinitionNode,
   FragmentSpreadNode,
+  NameNode,
   SelectionSetNode,
   ValueNode,
 } from '../../language/ast.ts';
@@ -181,8 +182,8 @@ interface FieldDetails {
 interface FieldInfo {
   comparisons: Map<FieldInfo, FieldComparison>;
   namedType: Maybe<GraphQLNamedType>;
-  arguments: ArgumentInfo | undefined;
-  streamArguments: ArgumentInfo | undefined;
+  arguments: ArgumentNodes | undefined;
+  streamArguments: ArgumentNodes | undefined;
   typeString?: string;
 }
 interface FieldComparison {
@@ -209,7 +210,7 @@ type VariableScope = FragmentSignature;
 interface FragmentSpread {
   node: FragmentSpreadNode;
   signature: Maybe<FragmentSignature>;
-  arguments: ArgumentInfo | undefined;
+  arguments: ArgumentNodes | undefined;
   info?: FragmentSpreadInfo;
 }
 interface ResolvedFragmentSpread {
@@ -228,13 +229,7 @@ interface CollectFieldsResult {
   spreads: Array<FragmentSpread>;
   byScope?: Map<VariableScope | undefined, ScopedSelections>;
 }
-type ArgumentNodes =
-  | ReadonlyArray<ArgumentNode>
-  | ReadonlyArray<FragmentArgumentNode>;
-interface ArgumentInfo {
-  nodes: ArgumentNodes;
-  values: Map<string, ValueNode>;
-}
+type ArgumentNodes = ReadonlyArray<ArgumentNode | FragmentArgumentNode>;
 interface FragmentSpreadInfo {
   values: ReadonlyArray<ValueInfo>;
   // Cache the resulting fragment scope by the arguments' enclosing scope.
@@ -873,60 +868,67 @@ function findConflict(
   }
 }
 
-// Prepare argument and directive lookups only when a field overlaps.
+// Prepare field and directive arguments only when a field overlaps.
 function getFieldInfo(fieldDetails: FieldDetails): FieldInfo {
   return (fieldDetails.info ??= {
     comparisons: new Map(),
     namedType: getNamedType(fieldDetails.definition?.type),
-    arguments: getArgumentInfo(fieldDetails.node.arguments),
-    streamArguments: getArgumentInfo(fieldDetails.streamDirective?.arguments),
+    arguments: getSortedArguments(fieldDetails.node.arguments),
+    streamArguments: getSortedArguments(
+      fieldDetails.streamDirective?.arguments,
+    ),
   });
 }
 
-function getArgumentInfo(
+// Keep repeated arguments in source order so each occurrence is compared.
+function getSortedArguments(
   args: ArgumentNodes | undefined,
-): ArgumentInfo | undefined {
+): ArgumentNodes | undefined {
   if (args === undefined || args.length === 0) {
     return;
   }
-  const values = new Map<string, ValueNode>();
-  for (const { name, value } of args) {
-    values.set(name.value, value);
+  return args.length === 1 ? args : args.slice().sort(compareByName);
+}
+
+function compareByName(
+  first: { readonly name: NameNode },
+  second: { readonly name: NameNode },
+): number {
+  if (first.name.value === second.name.value) {
+    return 0;
   }
-  return {
-    nodes: args,
-    values,
-  };
+  return first.name.value < second.name.value ? -1 : 1;
 }
 
 // Compare names and source values once per field pair. Retain only values
 // containing variables, whose meaning can differ between fragment scopes.
 function compareArguments(
   ruleContext: RuleContext,
-  argumentInfo1: ArgumentInfo | undefined,
-  argumentInfo2: ArgumentInfo | undefined,
+  args1: ArgumentNodes | undefined,
+  args2: ArgumentNodes | undefined,
 ): ArgumentComparison {
   const valuesWithVariables: Array<ValueInfo> = [];
-  if (argumentInfo1 === undefined) {
+  if (args1 === undefined) {
     return {
-      sameStructure: argumentInfo2 === undefined,
+      sameStructure: args2 === undefined,
       valuesWithVariables,
     };
   }
-  if (argumentInfo1.nodes.length !== argumentInfo2?.nodes.length) {
+  if (args1.length !== args2?.length) {
     return { sameStructure: false, valuesWithVariables };
   }
-  for (const arg1 of argumentInfo1.nodes) {
+  for (let i = 0; i < args1.length; ++i) {
     // A prepared argument list can participate in many field-pair comparisons.
     spendComplexityBudget(ruleContext, 1);
-    const value2 = argumentInfo2.values.get(arg1.name.value);
-    if (value2 === undefined) {
+    const arg1 = args1[i];
+    const arg2 = args2[i];
+    if (arg1.name.value !== arg2.name.value) {
       return { sameStructure: false, valuesWithVariables };
     }
     const valueInfo1 = getValueInfo(ruleContext, arg1.value);
     if (
       valueInfo1.comparisonKey !==
-      getValueInfo(ruleContext, value2).comparisonKey
+      getValueInfo(ruleContext, arg2.value).comparisonKey
     ) {
       return { sameStructure: false, valuesWithVariables };
     }
@@ -1006,18 +1008,7 @@ function getValueInfo(ruleContext: RuleContext, value: ValueNode): ValueInfo {
         variables.push(node.name.value);
         return [node.kind, node.name.value];
       case Kind.OBJECT:
-        return [
-          node.kind,
-          node.fields
-            .slice()
-            .sort((first, second) =>
-              first.name.value < second.name.value
-                ? -1
-                : first.name.value > second.name.value
-                  ? 1
-                  : 0,
-            ),
-        ];
+        return [node.kind, node.fields.slice().sort(compareByName)];
       case Kind.OBJECT_FIELD:
         return [node.name.value, node.value];
       case Kind.LIST:
@@ -1165,7 +1156,7 @@ function collectFieldsImpl(
           node: selection,
           signature,
           arguments: signature
-            ? getArgumentInfo(selection.arguments)
+            ? getSortedArguments(selection.arguments)
             : undefined,
         });
         break;
@@ -1237,24 +1228,15 @@ function getFragmentSpread(
 ): ResolvedFragmentSpread {
   let fragmentSpreadInfo = spread.info;
   if (fragmentSpreadInfo === undefined) {
-    const argumentInfo = spread.arguments;
     const parts: Array<string> = [];
     const values: Array<ValueInfo> = [];
-    if (argumentInfo !== undefined) {
-      const argMap = argumentInfo.values;
-      // Order only supplied, declared arguments, once per source spread.
-      const names: Array<string> = [];
-      for (const name of argMap.keys()) {
-        if (spread.signature?.variableDefinitions.has(name)) {
-          names.push(name);
+    if (spread.arguments !== undefined) {
+      for (const { name, value } of spread.arguments) {
+        if (!spread.signature?.variableDefinitions.has(name.value)) {
+          continue;
         }
-      }
-      for (const name of names.sort()) {
-        const argument = getValueInfo(
-          ruleContext,
-          argMap.get(name) as ValueNode,
-        );
-        parts.push(name, argument.comparisonKey);
+        const argument = getValueInfo(ruleContext, value);
+        parts.push(name.value, argument.comparisonKey);
         if (argument.variables.length !== 0) {
           values.push(argument);
         }
