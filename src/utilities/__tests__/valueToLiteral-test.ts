@@ -179,6 +179,23 @@ describe('valueToLiteral', () => {
     test({ foo: 'bar' }, customScalar, '{ foo: "bar" }');
   });
 
+  it('custom scalar types without valueToLiteral reject object keys that are not names', () => {
+    const customScalar = new GraphQLScalarType({
+      name: 'CustomScalar',
+    });
+
+    expect(() =>
+      valueToLiteral({ 'content-type': 'json' }, customScalar),
+    ).to.throw(
+      'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
+    );
+    expect(() =>
+      valueToLiteral({ nested: { '1x': 2 } }, customScalar),
+    ).to.throw(
+      'Cannot convert value to AST: object key "1x" is not a valid GraphQL name.',
+    );
+  });
+
   describe('defaultScalarValueToLiteral', () => {
     function testDefault(value: unknown, expected: string) {
       return expect(defaultScalarValueToLiteral(value)).to.deep.equal(
@@ -228,6 +245,21 @@ describe('valueToLiteral', () => {
         { foo: 'abc', bar: null, baz: undefined },
         '{ foo: "abc", bar: null }',
       );
+    });
+
+    it('throws on object keys that are not valid names', () => {
+      expect(() =>
+        defaultScalarValueToLiteral({ 'content-type': 'json' }),
+      ).to.throw(
+        'Cannot convert value to AST: object key "content-type" is not a valid GraphQL name.',
+      );
+      expect(() => defaultScalarValueToLiteral({ '1x': 1 })).to.throw(
+        'Cannot convert value to AST: object key "1x" is not a valid GraphQL name.',
+      );
+      expect(() => defaultScalarValueToLiteral({ '': 1 })).to.throw(
+        'Cannot convert value to AST: object key "" is not a valid GraphQL name.',
+      );
+      expect(() => defaultScalarValueToLiteral({ _ok: 1 })).to.not.throw();
     });
 
     it('throws on values it cannot convert', () => {
