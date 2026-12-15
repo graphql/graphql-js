@@ -2118,6 +2118,88 @@ describe('Type System: Argument default values must be valid', () => {
     ]);
   });
 
+  it('rejects an argument with invalid legacy default values (programmatic)', () => {
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: GraphQLInt,
+            args: {
+              arg: { type: GraphQLInt, defaultValue: 3.14 },
+            },
+          },
+        },
+      }),
+      directives: [
+        new GraphQLDirective({
+          name: 'bad',
+          args: {
+            arg: { type: GraphQLInt, defaultValue: 2.718 },
+          },
+          locations: [DirectiveLocation.FIELD],
+        }),
+      ],
+    });
+
+    expectJSON(validateSchema(schema)).toDeepEqual([
+      {
+        message:
+          '@bad(arg:) has invalid default value: Int cannot represent non-integer value: 2.718',
+      },
+      {
+        message:
+          'Query.field(arg:) has invalid default value: Int cannot represent non-integer value: 3.14',
+      },
+    ]);
+  });
+
+  it('accepts a legacy default holding an internal enum value (programmatic)', () => {
+    const internalValue = { someRandomObject: new Date() };
+
+    const complexEnum = new GraphQLEnumType({
+      name: 'Complex',
+      values: {
+        ONE: { value: internalValue },
+      },
+    });
+
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: GraphQLInt,
+            args: {
+              arg: { type: complexEnum, defaultValue: internalValue },
+            },
+          },
+        },
+      }),
+    });
+
+    expectJSON(validateSchema(schema)).toDeepEqual([]);
+  });
+
+  it('accepts valid legacy default values (programmatic)', () => {
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: GraphQLInt,
+            args: {
+              withNull: { type: GraphQLInt, defaultValue: null },
+              withValue: { type: GraphQLInt, defaultValue: 42 },
+            },
+          },
+        },
+      }),
+    });
+
+    expectJSON(validateSchema(schema)).toDeepEqual([]);
+  });
+
   it('Attempts to offer a suggested fix if possible (programmatic)', () => {
     const Exotic = Symbol('Exotic');
 
@@ -2407,6 +2489,67 @@ describe('Type System: Input Object field default values must be valid', () => {
           'SomeInputObject.field has invalid default value: Int cannot represent non-integer value: 3.14',
       },
     ]);
+  });
+
+  it('rejects an Input Object field with invalid legacy default values (programmatic)', () => {
+    const someInputObject = new GraphQLInputObjectType({
+      name: 'SomeInputObject',
+      fields: {
+        field: {
+          type: GraphQLInt,
+          defaultValue: 3.14,
+        },
+      },
+    });
+
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: GraphQLInt,
+            args: {
+              arg: { type: someInputObject },
+            },
+          },
+        },
+      }),
+    });
+
+    expectJSON(validateSchema(schema)).toDeepEqual([
+      {
+        message:
+          'SomeInputObject.field has invalid default value: Int cannot represent non-integer value: 3.14',
+      },
+    ]);
+  });
+
+  it('accepts valid legacy default values on Input Object fields (programmatic)', () => {
+    const someInputObject = new GraphQLInputObjectType({
+      name: 'SomeInputObject',
+      fields: {
+        field: {
+          type: GraphQLInt,
+          defaultValue: null,
+        },
+      },
+    });
+
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: {
+          field: {
+            type: GraphQLInt,
+            args: {
+              arg: { type: someInputObject },
+            },
+          },
+        },
+      }),
+    });
+
+    expectJSON(validateSchema(schema)).toDeepEqual([]);
   });
 });
 
