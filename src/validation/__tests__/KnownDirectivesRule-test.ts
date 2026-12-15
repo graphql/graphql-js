@@ -318,6 +318,28 @@ describe('Validate: Known directives', () => {
       ]);
     });
 
+    it('extends a directive defined later in the document', () => {
+      expectValidSDL(`
+        extend directive @test @deprecated
+        directive @test on FIELD
+      `);
+    });
+
+    it('extends a directive defined in the schema', () => {
+      const schema = buildSchema('directive @test on FIELD');
+      expectValidSDL('extend directive @test @deprecated', schema);
+    });
+
+    it('rejects an extension of an unknown directive', () => {
+      expectSDLErrors('extend directive @missing @deprecated').toDeepEqual([
+        {
+          message:
+            'Cannot extend directive "@missing" because it is not defined.',
+          locations: [{ line: 1, column: 19 }],
+        },
+      ]);
+    });
+
     it('with well placed directives', () => {
       expectValidSDL(
         `

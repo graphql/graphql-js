@@ -75,6 +75,17 @@ export function KnownDirectivesRule(
   }
 
   return {
+    DirectiveExtension(node) {
+      const name = node.name.value;
+      if (!locationsMap.has(name)) {
+        context.reportError(
+          new GraphQLError(
+            `Cannot extend directive "@${name}" because it is not defined.`,
+            { nodes: node.name },
+          ),
+        );
+      }
+    },
     Directive(node, _key, _parent, _path, ancestors) {
       const name = node.name.value;
       const locations = locationsMap.get(name);
