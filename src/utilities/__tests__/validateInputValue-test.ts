@@ -699,6 +699,16 @@ describe('validateInputLiteral', () => {
       expect(coerceInputLiteral.mock.calls[0].arguments).to.have.lengthOf(1);
     });
 
+    it('passes variable values to parseLiteral', () => {
+      testWithVariables(
+        '($var: Int)',
+        { var: 1 },
+        '{ value: $var }',
+        TestScalar,
+        [],
+      );
+    });
+
     it('does not pass hideSuggestions to parseLiteral', (t) => {
       const parseLiteral = t.mock.method(TestScalar, 'parseLiteral');
 
