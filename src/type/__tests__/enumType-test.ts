@@ -4,6 +4,8 @@ import { expect } from 'chai';
 
 import { expectJSON } from '../../__testUtils__/expectJSON.ts';
 
+import { parseConstValue } from '../../language/parser.ts';
+
 import { introspectionFromSchema } from '../../utilities/introspectionFromSchema.ts';
 
 import { graphqlSync } from '../../graphql.ts';
@@ -199,6 +201,32 @@ describe('Type System: Enum Values', () => {
     const prefix = 'A'.repeat(100);
     expect(() => ColorType.coerceInputValue(prefix + 'B')).to.throw(
       `Value "${prefix}..." does not exist in "Color" enum.`,
+    );
+  });
+
+  it('uses the full enum literal for suggestions', () => {
+    const name = 'A'.repeat(1000);
+    const type = new GraphQLEnumType({
+      name: 'Color',
+      values: { [name]: {} },
+    });
+    const value = name + name;
+
+    expect(() => type.coerceInputLiteral(parseConstValue(value))).to.throw(
+      /^Value "A{1000}\.\.\." does not exist in "Color" enum\.$/,
+    );
+  });
+
+  it('omits suggestions for truncated non-enum literals', () => {
+    const name = 'A'.repeat(1000);
+    const type = new GraphQLEnumType({
+      name: 'Color',
+      values: { [name]: {} },
+    });
+    const value = parseConstValue(`"${name}${name}"`);
+
+    expect(() => type.coerceInputLiteral(value)).to.throw(
+      /^Enum "Color" cannot represent non-enum value: "A{999}\.\.\.\.$/,
     );
   });
 

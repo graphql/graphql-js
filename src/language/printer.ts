@@ -1,5 +1,6 @@
 /** @category Printing */
 
+import { truncateString } from '../jsutils/inspect.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 
 import type { ASTNode } from './ast.ts';
@@ -52,9 +53,11 @@ export function print(
   );
 }
 
+const MAX_ERROR_LENGTH = 1000;
+
 /** @internal */
 export function printForError(ast: ASTNode): string {
-  return print(ast, { maxIndentDepth: 100 });
+  return render(reduce(ast, printDocASTReducer), 100, MAX_ERROR_LENGTH);
 }
 
 // The wrapping limit applies to total string length, including newlines.
@@ -102,7 +105,11 @@ class PrintBuffer {
 
 const EMPTY = new PrintBuffer();
 
-function render(buffer: PrintBuffer, maxDepth: number): string {
+function render(
+  buffer: PrintBuffer,
+  maxDepth: number,
+  maxLength = Infinity,
+): string {
   let output = '';
   let text = '';
   let depth = 0;
@@ -124,9 +131,15 @@ function render(buffer: PrintBuffer, maxDepth: number): string {
       const newline =
         !part.isBlockString && depth >= maxDepth ? ' ' : '\n' + indentation;
       for (let i = 1; i < lines.length; i++) {
+        if (output.length + text.length > maxLength) {
+          break;
+        }
         output += text;
         text = newline + lines[i];
       }
+    }
+    if (output.length + text.length > maxLength) {
+      return output + truncateString(text, maxLength - output.length);
     }
     if (part.dedentAfter) {
       depth--;
