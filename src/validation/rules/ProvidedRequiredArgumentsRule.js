@@ -1,4 +1,4 @@
-import inspect from '../../jsutils/inspect';
+import inspect, { truncateString } from '../../jsutils/inspect';
 import keyMap from '../../jsutils/keyMap';
 
 import { GraphQLError } from '../../error/GraphQLError';
@@ -100,6 +100,8 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(
           const argNodeMap = keyMap(argNodes, (arg) => arg.name.value);
           for (const argName of Object.keys(requiredArgs)) {
             if (!argNodeMap[argName]) {
+              const printedDirective = truncateString(directiveName);
+              const printedArg = truncateString(argName);
               const argType = requiredArgs[argName].type;
               const argTypeStr = isType(argType)
                 ? inspect(argType)
@@ -107,7 +109,7 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(
 
               context.reportError(
                 new GraphQLError(
-                  `Directive "@${directiveName}" argument "${argName}" of type "${argTypeStr}" is required, but it was not provided.`,
+                  `Directive "@${printedDirective}" argument "${printedArg}" of type "${argTypeStr}" is required, but it was not provided.`,
                   directiveNode,
                 ),
               );

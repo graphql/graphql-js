@@ -1,7 +1,7 @@
 import objectValues from '../../polyfills/objectValues';
 
 import keyMap from '../../jsutils/keyMap';
-import inspect from '../../jsutils/inspect';
+import inspect, { truncateString } from '../../jsutils/inspect';
 
 import { GraphQLError } from '../../error/GraphQLError';
 
@@ -68,6 +68,7 @@ export function ValuesOfCorrectTypeRule(
       const parentType = getNamedType(context.getParentInputType());
       const fieldType = context.getInputType();
       if (!fieldType && isInputObjectType(parentType)) {
+        const printedName = truncateString(node.name.value);
         const suggestion = suggestInputField(
           parentType.getFields(),
           node.name.value,
@@ -76,7 +77,7 @@ export function ValuesOfCorrectTypeRule(
         );
         context.reportError(
           new GraphQLError(
-            `Field "${node.name.value}" is not defined by type "${parentType.name}".` +
+            `Field "${printedName}" is not defined by type "${parentType.name}".` +
               suggestion,
             node,
           ),

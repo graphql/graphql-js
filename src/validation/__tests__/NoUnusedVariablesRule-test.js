@@ -100,6 +100,21 @@ describe('Validate: No unused variables', () => {
     `);
   });
 
+  it('shortens the operation and variable names in the error', () => {
+    const op = 'O'.repeat(100);
+    const variable = 'v'.repeat(100);
+    expectErrors(`
+      query ${op}X(
+        $${variable}Y: String
+      ) { field }
+    `).to.deep.equal([
+      {
+        message: `Variable "$${variable}..." is never used in operation "${op}...".`,
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
   it('variable not used', () => {
     expectErrors(`
       query ($a: String, $b: String, $c: String) {

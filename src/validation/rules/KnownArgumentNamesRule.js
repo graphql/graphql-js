@@ -1,4 +1,5 @@
 import didYouMean from '../../jsutils/didYouMean';
+import { truncateString } from '../../jsutils/inspect';
 import suggestionList from '../../jsutils/suggestionList';
 
 import { GraphQLError } from '../../error/GraphQLError';
@@ -33,9 +34,10 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
         const suggestions = context.hideSuggestions
           ? []
           : suggestionList(argName, fieldDef.args, context.suggestionBudget);
+        const printedArg = truncateString(argName);
         context.reportError(
           new GraphQLError(
-            `Unknown argument "${argName}" on field "${parentType.name}.${fieldDef.name}".` +
+            `Unknown argument "${printedArg}" on field "${parentType.name}.${fieldDef.name}".` +
               didYouMean(suggestions),
             argNode,
           ),
@@ -91,9 +93,11 @@ export function KnownArgumentNamesOnDirectivesRule(
                   (add) => knownArgs.forEach(add),
                   context.suggestionBudget,
                 );
+            const printedDirective = truncateString(directiveName);
+            const printedArg = truncateString(argName);
             context.reportError(
               new GraphQLError(
-                `Unknown argument "${argName}" on directive "@${directiveName}".` +
+                `Unknown argument "${printedArg}" on directive "@${printedDirective}".` +
                   didYouMean(suggestions),
                 argNode,
               ),

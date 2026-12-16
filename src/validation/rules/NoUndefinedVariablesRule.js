@@ -1,3 +1,5 @@
+import { truncateString } from '../../jsutils/inspect';
+
 import { GraphQLError } from '../../error/GraphQLError';
 
 import type { ASTVisitor } from '../../language/visitor';
@@ -26,11 +28,14 @@ export function NoUndefinedVariablesRule(
         for (const { node } of usages) {
           const varName = node.name.value;
           if (variableNameDefined[varName] !== true) {
+            const printedName = truncateString(varName);
             context.reportError(
               new GraphQLError(
                 operation.name
-                  ? `Variable "$${varName}" is not defined by operation "${operation.name.value}".`
-                  : `Variable "$${varName}" is not defined.`,
+                  ? `Variable "$${printedName}" is not defined by operation "${truncateString(
+                      operation.name.value,
+                    )}".`
+                  : `Variable "$${printedName}" is not defined.`,
                 [node, operation],
               ),
             );
