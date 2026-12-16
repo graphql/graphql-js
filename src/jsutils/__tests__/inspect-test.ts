@@ -85,6 +85,31 @@ describe('inspect', () => {
     expect(inspect(map)).to.equal('{ a: true, b: null }');
   });
 
+  it('shows up to ten object properties without reading the rest', () => {
+    const object = {
+      a: 1,
+      b: 2,
+      c: 3,
+      d: 4,
+      e: 5,
+      f: 6,
+      g: 7,
+      h: 8,
+      i: 9,
+      j: 10,
+    };
+    const shown = 'a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10';
+    expect(inspect(object)).to.equal(`{ ${shown} }`);
+    expect(
+      inspect({
+        ...object,
+        get extra() {
+          throw new Error('Unexpected property access');
+        },
+      }),
+    ).to.equal(`{ ${shown}, ... }`);
+  });
+
   it('use toJSON if provided', () => {
     const object = {
       toJSON() {

@@ -1,4 +1,6 @@
-const MAX_ARRAY_LENGTH = 10;
+import { enumerableKeys } from './enumerableKeys.ts';
+
+const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 
 /**
@@ -70,19 +72,21 @@ function formatObject(
   object: object,
   seenValues: ReadonlyArray<unknown>,
 ): string {
-  const entries = Object.entries(object);
-  if (entries.length === 0) {
-    return '{}';
-  }
+  const properties = [];
+  for (const key of enumerableKeys(object)) {
+    if (seenValues.length > MAX_RECURSIVE_DEPTH) {
+      return '[' + getObjectTag(object) + ']';
+    }
 
-  if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-    return '[' + getObjectTag(object) + ']';
-  }
+    if (properties.length === MAX_ITEMS) {
+      properties.push('...');
+      break;
+    }
 
-  const properties = entries.map(
-    ([key, value]) => key + ': ' + formatValue(value, seenValues),
-  );
-  return '{ ' + properties.join(', ') + ' }';
+    const value = (object as { [key: string]: unknown })[key];
+    properties.push(key + ': ' + formatValue(value, seenValues));
+  }
+  return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
 
 function formatArray(
@@ -97,7 +101,7 @@ function formatArray(
     return '[Array]';
   }
 
-  const len = Math.min(MAX_ARRAY_LENGTH, array.length);
+  const len = Math.min(MAX_ITEMS, array.length);
   const remaining = array.length - len;
   const items = [];
 
