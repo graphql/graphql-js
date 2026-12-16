@@ -58,6 +58,19 @@ describe('reduce', () => {
     expect(count).to.equal(10_000);
   });
 
+  it('finishes the current object field and skips later array entries at the node limit', () => {
+    const visited: Array<string> = [];
+    reduce(
+      parseValue('[{ a: 1, b: 2 }, 3]'),
+      {
+        Name: (node) => visited.push(node.value),
+        IntValue: (node) => visited.push(node.value),
+      },
+      3,
+    );
+    expect(visited).to.deep.equal(['a', '1']);
+  });
+
   it('uses undefined for missing callbacks', () => {
     expect(reduce(parseValue('1'), {})).to.equal(undefined);
     expect(

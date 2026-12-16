@@ -46,6 +46,43 @@ describe('Printer: Query document', () => {
     );
   });
 
+  it('skips later items when one escaped string fills the preview', () => {
+    const last = { ...parseValue('1') };
+    const values = [parseValue('"' + '\\n'.repeat(600) + '"'), last];
+    const printed = print({ kind: Kind.LIST, values });
+    Object.defineProperty(last, 'kind', {
+      get() {
+        throw new Error('Unexpected read');
+      },
+    });
+    expect(printForError({ kind: Kind.LIST, values })).to.equal(
+      printed.slice(0, 1000) + '...',
+    );
+  });
+
+  it('counts nested values once and skips items beyond the preview', () => {
+    const item = parseValue('["' + 'a'.repeat(400) + '"]');
+    const last = { ...parseValue('1') };
+    const values = [item, item, item, last];
+    const printed = print({ kind: Kind.LIST, values });
+    Object.defineProperty(last, 'kind', {
+      get() {
+        throw new Error('Unexpected read');
+      },
+    });
+    expect(printForError({ kind: Kind.LIST, values })).to.equal(
+      printed.slice(0, 1000) + '...',
+    );
+  });
+
+  it('keeps line wrapping for a list starting near the preview cutoff', () => {
+    const prefix = '"' + 'a'.repeat(980) + '"';
+    const value = parseValue(
+      '[' + prefix + ' [123456789012345678 ' + prefix + ']]',
+    );
+    expect(printForError(value)).to.equal(print(value).slice(0, 1000) + '...');
+  });
+
   it('keeps a whole Unicode character at the error preview boundary', () => {
     const prefix = '"' + 'a'.repeat(997);
     const emoji = '\u{1F600}';
