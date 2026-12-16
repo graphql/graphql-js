@@ -509,6 +509,19 @@ describe('Execute: Handles inputs', () => {
           ],
         });
       });
+
+      it('reuses the input preview for missing and unknown fields', () => {
+        let reads = 0;
+        const extra = {
+          get value() {
+            return ++reads;
+          },
+        };
+        const result = executeQuery(doc, { input: { extra } });
+
+        expect(result.errors).to.have.length(2);
+        expect(reads).to.equal(1);
+      });
     });
   });
 
