@@ -9,7 +9,7 @@ import type {
   VariableDefinitionNode,
 } from '../../language/ast.ts';
 import { Kind } from '../../language/kinds.ts';
-import { print } from '../../language/printer.ts';
+import { printForError as print } from '../../language/printer.ts';
 import type { ASTVisitor } from '../../language/visitor.ts';
 
 import type { GraphQLArgument } from '../../type/definition.ts';
