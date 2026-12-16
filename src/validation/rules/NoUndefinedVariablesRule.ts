@@ -1,5 +1,7 @@
 /** @category Validation Rules */
 
+import { truncateString } from '../../jsutils/inspect.ts';
+
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
 import type { ASTVisitor } from '../../language/visitor.ts';
@@ -57,11 +59,12 @@ export function NoUndefinedVariablesRule(
         }
         const varName = node.name.value;
         if (!variableNameDefined.has(varName)) {
+          const printedName = truncateString(varName);
           context.reportError(
             new GraphQLError(
               operation.name
-                ? `Variable "$${varName}" is not defined by operation "${operation.name.value}".`
-                : `Variable "$${varName}" is not defined.`,
+                ? `Variable "$${printedName}" is not defined by operation "${truncateString(operation.name.value)}".`
+                : `Variable "$${printedName}" is not defined.`,
               { nodes: [node, operation] },
             ),
           );

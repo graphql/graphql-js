@@ -369,6 +369,19 @@ describe('Validate: Provided required arguments', () => {
       `);
     });
 
+    it('truncates fragment and missing argument names', () => {
+      const prefix = 'F'.repeat(100);
+      expectErrors(`
+        { ...${prefix}X }
+        fragment ${prefix}X($${prefix}Y: Int!) on Query { dog }
+      `).toDeepEqual([
+        {
+          message: `Fragment "${prefix}..." argument "${prefix}..." of type "Int!" is required, but it was not provided.`,
+          locations: [{ line: 2, column: 11 }],
+        },
+      ]);
+    });
+
     it('Missing nullable argument with default is allowed', () => {
       expectValid(`
           {

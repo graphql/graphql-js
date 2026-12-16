@@ -1,5 +1,7 @@
 /** @category Validation Rules */
 
+import { truncateString } from '../../jsutils/inspect.ts';
+
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
 import type { ASTVisitor } from '../../language/visitor.ts';
@@ -55,7 +57,7 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
         if (!argumentNameUsed.has(argName)) {
           context.reportError(
             new GraphQLError(
-              `Variable "$${argName}" is never used in fragment "${fragment.name.value}".`,
+              `Variable "$${truncateString(argName)}" is never used in fragment "${truncateString(fragment.name.value)}".`,
               { nodes: varDef },
             ),
           );
@@ -76,11 +78,12 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
       for (const variableDef of variableDefinitions) {
         const variableName = variableDef.variable.name.value;
         if (!operationVariableNameUsed.has(variableName)) {
+          const printedName = truncateString(variableName);
           context.reportError(
             new GraphQLError(
               operation.name
-                ? `Variable "$${variableName}" is never used in operation "${operation.name.value}".`
-                : `Variable "$${variableName}" is never used.`,
+                ? `Variable "$${printedName}" is never used in operation "${truncateString(operation.name.value)}".`
+                : `Variable "$${printedName}" is never used.`,
               { nodes: variableDef },
             ),
           );

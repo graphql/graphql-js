@@ -100,6 +100,21 @@ describe('Validate: No unused variables', () => {
     `);
   });
 
+  it('shortens the operation and variable names in the error', () => {
+    const op = 'O'.repeat(100);
+    const variable = 'v'.repeat(100);
+    expectErrors(`
+      query ${op}X(
+        $${variable}Y: String
+      ) { field }
+    `).toDeepEqual([
+      {
+        message: `Variable "$${variable}..." is never used in operation "${op}...".`,
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
   it('variable not used', () => {
     expectErrors(`
       query ($a: String, $b: String, $c: String) {
@@ -265,6 +280,20 @@ describe('Validate: No unused variables', () => {
       {
         message: 'Variable "$a" is never used in fragment "FragA".',
         locations: [{ line: 5, column: 22 }],
+      },
+    ]);
+  });
+
+  it('shortens the fragment name in an unused fragment variable error', () => {
+    const prefix = 'F'.repeat(100);
+    expectErrors(`
+      fragment ${prefix}X(
+        $arg: String
+      ) on Type { field }
+    `).toDeepEqual([
+      {
+        message: `Variable "$arg" is never used in fragment "${prefix}...".`,
+        locations: [{ line: 3, column: 9 }],
       },
     ]);
   });
