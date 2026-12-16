@@ -195,6 +195,13 @@ describe('Type System: Enum Values', () => {
     });
   });
 
+  it('shortens unknown enum values in variable errors', () => {
+    const prefix = 'A'.repeat(100);
+    expect(() => ColorType.coerceInputValue(prefix + 'B')).to.throw(
+      `Value "${prefix}..." does not exist in "Color" enum.`,
+    );
+  });
+
   it('does not accept values not in the enum', () => {
     const result = executeQuery('{ colorEnum(fromEnum: GREENISH) }');
 
