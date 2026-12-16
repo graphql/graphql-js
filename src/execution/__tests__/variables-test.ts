@@ -754,6 +754,40 @@ describe('Execute: Handles inputs', () => {
         expect(result.errors).to.have.length(2);
         expect(reads).to.equal(1);
       });
+
+      it('shortens the variable name in a nested coercion error', () => {
+        const prefix = 'v'.repeat(100);
+        const name = prefix + 'x';
+        const result = executeQuery(
+          `query ($${name}: TestInputObject) { fieldWithObjectInput(input: $${name}) }`,
+          { [name]: { a: 1, c: 'ok' } },
+        );
+        expect(result.errors?.map((error) => error.message)).to.deep.equal([
+          `Variable "$${prefix}..." has invalid value at .a: String cannot represent a non string value: 1`,
+        ]);
+      });
+
+      it('shortens long keys and values in each input object error', () => {
+        const keyPrefix = 'k'.repeat(100);
+        const valuePrefix = 'v'.repeat(100);
+        const result = executeQuery(doc, {
+          input: { a: valuePrefix + 'x', [keyPrefix + 'y']: 1 },
+        });
+
+        const preview = `{ a: "${valuePrefix}...", ${keyPrefix}...: 1 }`;
+        expectJSON(result).toDeepEqual({
+          errors: [
+            {
+              message: `Variable "$input" has invalid value: Expected value of type "TestInputObject" to include required field "c", found: ${preview}.`,
+              locations: [{ line: 2, column: 16 }],
+            },
+            {
+              message: `Variable "$input" has invalid value: Expected value of type "TestInputObject" not to include unknown field "${keyPrefix}...", found: ${preview}.`,
+              locations: [{ line: 2, column: 16 }],
+            },
+          ],
+        });
+      });
     });
   });
 
@@ -1626,6 +1660,25 @@ describe('Execute: Handles inputs', () => {
         data: {
           fieldWithNonNullableStringInput: '"A"',
         },
+      });
+    });
+
+    it('truncates the names of the fragment and its required variable', () => {
+      const prefix = 'F'.repeat(100);
+      const result = executeQueryWithFragmentArguments(`
+        { ...${prefix}X }
+        fragment ${prefix}X($${prefix}Y: String!) on TestType {
+          fieldWithNullableStringInput(input: $${prefix}Y)
+        }
+      `);
+      expectJSON(result).toDeepEqual({
+        data: null,
+        errors: [
+          {
+            message: `Variable "$${prefix}..." defined by fragment "${prefix}..." of required type "String!" was not provided.`,
+            locations: [{ line: 2, column: 11 }],
+          },
+        ],
       });
     });
 

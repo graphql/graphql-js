@@ -2,7 +2,7 @@
 
 import { didYouMean } from '../jsutils/didYouMean.ts';
 import { enumerableKeys } from '../jsutils/enumerableKeys.ts';
-import { inspect } from '../jsutils/inspect.ts';
+import { inspect, truncateString } from '../jsutils/inspect.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
@@ -248,7 +248,7 @@ function validateInputValueImpl(
         );
         reportInvalidValue(
           onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${
+          `Expected value of type "${type}" not to include unknown field "${truncateString(fieldName)}"${
             suggestion ? `.${suggestion} Found` : ', found'
           }: ${(printedValue ??= inspect(inputValue))}.`,
           path,
@@ -464,14 +464,14 @@ function validateInputLiteralImpl(
       if (value === undefined) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to type "${type}" to provide a runtime value.`,
+          `Expected variable "$${truncateString(valueNode.name.value)}" provided to type "${type}" to provide a runtime value.`,
           valueNode,
           path,
         );
       } else if (value === null) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to non-null type "${type}" not to be null.`,
+          `Expected variable "$${truncateString(valueNode.name.value)}" provided to non-null type "${type}" not to be null.`,
           valueNode,
           path,
         );
@@ -570,14 +570,14 @@ function validateInputLiteralImpl(
             if (value === undefined) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`,
+                `Expected variable "$${truncateString(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`,
                 valueNode,
                 path,
               );
             } else if (value === null) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`,
+                `Expected variable "$${truncateString(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`,
                 valueNode,
                 path,
               );
@@ -613,7 +613,7 @@ function validateInputLiteralImpl(
         );
         reportInvalidLiteral(
           context.onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${
+          `Expected value of type "${type}" not to include unknown field "${truncateString(fieldName)}"${
             suggestion ? `.${suggestion} Found` : ', found'
           }: ${print(valueNode)}.`,
           fieldNode,

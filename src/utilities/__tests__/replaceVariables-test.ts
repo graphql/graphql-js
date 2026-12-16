@@ -129,6 +129,23 @@ describe('replaceVariables', () => {
       });
     });
 
+    it('shortens the variable name when conversion fails', () => {
+      const prefix = 'v'.repeat(100);
+      const name = prefix + 'x';
+      const scalar = new GraphQLScalarType({
+        name: 'Custom',
+        valueToLiteral: () => undefined,
+      });
+      const vars = testVariables(`($${name}: Custom)`, { [name]: 1 }, scalar);
+
+      expectToThrowJSON(() =>
+        replaceVariables(_parseValue(`$${name}`), vars),
+      ).to.deep.equal({
+        message: `Cannot convert variable "$${prefix}..." to a literal of type "Custom".`,
+        locations: [{ line: 1, column: 1 }],
+      });
+    });
+
     it('replaces missing Variables with null', () => {
       const ast = parseValue('$var');
       expect(replaceVariables(ast, undefined)).to.deep.equal(

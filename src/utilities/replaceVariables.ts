@@ -1,5 +1,6 @@
 /** @category Values */
 
+import { truncateString } from '../jsutils/inspect.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 
 import { GraphQLError } from '../error/GraphQLError.ts';
@@ -101,7 +102,7 @@ export function replaceVariables(
       );
       if (literal === undefined) {
         throw new GraphQLError(
-          `Cannot convert variable "$${varName}" to a literal of type "${variableValueSource.signature.type}".`,
+          `Cannot convert variable "$${truncateString(varName)}" to a literal of type "${variableValueSource.signature.type}".`,
           { nodes: valueNode },
         );
       }

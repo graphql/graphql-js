@@ -714,6 +714,24 @@ describe('validateInputLiteral', () => {
     test('$var', TestNonNull, []);
   });
 
+  it('truncates variable names in runtime non-null errors', () => {
+    const prefix = 'V'.repeat(100);
+    const name = prefix + 'X';
+    const type = new GraphQLNonNull(GraphQLInt);
+    testWithVariables(`($${name}: Int)`, { [name]: null }, `$${name}`, type, [
+      {
+        error: `Expected variable "$${prefix}..." provided to non-null type "Int!" not to be null.`,
+        path: [],
+      },
+    ]);
+    testWithVariables(`($${name}: Int)`, {}, `$${name}`, type, [
+      {
+        error: `Expected variable "$${prefix}..." provided to type "Int!" to provide a runtime value.`,
+        path: [],
+      },
+    ]);
+  });
+
   it('returns an error for null variables for non-nullable types', () => {
     const TestNonNull = new GraphQLNonNull(GraphQLInt);
     testWithVariables('($var: Int)', { var: null }, '$var', TestNonNull, [
@@ -1051,6 +1069,16 @@ describe('validateInputLiteral', () => {
       ]);
     });
 
+    it('shortens the unknown field name before the literal preview', () => {
+      const prefix = 'f'.repeat(100);
+      const value = parseValue(`{ foo: 1, ${prefix}X: 2 }`);
+      const messages: Array<string> = [];
+      validateInputLiteral(value, TestInputObject, (error) => {
+        messages.push(error.message);
+      });
+      expect(messages[0]).to.include(`unknown field "${prefix}..."`);
+    });
+
     it('returns error for an unknown field', () => {
       test('{ foo: 123, unknownField: 123 }', TestInputObject, [
         {
@@ -1247,6 +1275,35 @@ describe('validateInputLiteral', () => {
         '{ foo: $var }',
         TestInputObject,
         [],
+      );
+    });
+
+    it('truncates variable names in runtime OneOf errors', () => {
+      const prefix = 'V'.repeat(100);
+      const name = prefix + 'X';
+      testWithVariables(
+        `($${name}: Int)`,
+        { [name]: null },
+        `{ foo: $${name} }`,
+        TestInputObject,
+        [
+          {
+            error: `Expected variable "$${prefix}..." provided to field "foo" for OneOf Input Object type "TestInputObject" not to be null.`,
+            path: [],
+          },
+        ],
+      );
+      testWithVariables(
+        `($${name}: Int)`,
+        {},
+        `{ foo: $${name} }`,
+        TestInputObject,
+        [
+          {
+            error: `Expected variable "$${prefix}..." provided to field "foo" for OneOf Input Object type "TestInputObject" to provide a runtime value.`,
+            path: [],
+          },
+        ],
       );
     });
 

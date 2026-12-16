@@ -1,5 +1,6 @@
 /** @category Values */
 
+import { truncateString } from '../jsutils/inspect.ts';
 import { invariant } from '../jsutils/invariant.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
@@ -217,7 +218,7 @@ function coerceVariableValues(
           (error, path) => {
             onError(
               new GraphQLError(
-                `Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`,
+                `Variable "$${truncateString(varName)}" has invalid default value${printPathArray(path)}: ${error.message}`,
                 { nodes: varDefNode, originalError: error },
               ),
             );
@@ -246,7 +247,7 @@ function coerceVariableValues(
           reportedValidationError = true;
           onError(
             new GraphQLError(
-              `Variable "$${varName}" has invalid value${printPathArray(path)}: ${
+              `Variable "$${truncateString(varName)}" has invalid value${printPathArray(path)}: ${
                 error.message
               }`,
               { nodes: varDefNode, originalError: error },
@@ -262,7 +263,7 @@ function coerceVariableValues(
       if (!reportedValidationError) {
         onError(
           new GraphQLError(
-            `Variable "$${varName}" has invalid value for type "${varType}".`,
+            `Variable "$${truncateString(varName)}" has invalid value for type "${varType}".`,
             { nodes: varDefNode },
           ),
         );
@@ -587,7 +588,7 @@ function printArgumentOrFragmentVariable(
 ): string {
   return isArgument(argDef)
     ? `Argument "${argDef}"`
-    : `Variable "$${argDef.name}" defined by fragment "${node.name.value}"`;
+    : `Variable "$${truncateString(argDef.name)}" defined by fragment "${truncateString(node.name.value)}"`;
 }
 
 /**
