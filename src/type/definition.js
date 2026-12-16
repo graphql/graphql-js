@@ -1392,7 +1392,7 @@ export class GraphQLEnumType /* <T> */ {
           didYouMeanEnumValue(
             this,
             valueStr,
-            hideSuggestions,
+            valueStr.endsWith('...') || hideSuggestions,
             suggestionBudget,
           ),
         valueNode,
@@ -1406,7 +1406,7 @@ export class GraphQLEnumType /* <T> */ {
         `Value "${valueStr}" does not exist in "${this.name}" enum.` +
           didYouMeanEnumValue(
             this,
-            valueStr,
+            valueNode.value,
             hideSuggestions,
             suggestionBudget,
           ),

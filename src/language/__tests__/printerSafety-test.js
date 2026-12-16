@@ -20,7 +20,7 @@ describe('Printer: bounded indentation and iterative reduction', () => {
     const ast = parseValue('"""first\nsecond"""');
     expect(print(ast, { maxIndentDepth: 0 })).to.equal(print(ast));
   });
-  it('caps error indentation at 100 levels', () => {
+  it('caps indentation at 100 levels when requested', () => {
     let selectionSet: SelectionSetNode = {
       kind: Kind.SELECTION_SET,
       selections: [],
@@ -38,12 +38,43 @@ describe('Printer: bounded indentation and iterative reduction', () => {
       };
     }
     const full = print(selectionSet);
-    const bounded = printForError(selectionSet);
+    const bounded = print(selectionSet, { maxIndentDepth: 100 });
     expect(full).to.include('\n' + ' '.repeat(201));
     expect(bounded).to.include('\n' + ' '.repeat(200));
     expect(bounded).not.to.include('\n' + ' '.repeat(201));
     expect(bounded.replace(/\s/g, '')).to.equal(full.replace(/\s/g, ''));
   });
+  it('truncates error previews only when they exceed 1000 characters', () => {
+    const exact = parseValue('"' + 'a'.repeat(998) + '"');
+    expect(printForError(exact)).to.equal(print(exact));
+
+    const longer = parseValue('"' + 'a'.repeat(999) + '"');
+    expect(printForError(longer)).to.equal(
+      print(longer).slice(0, 1000) + '...',
+    );
+  });
+
+  it('keeps a whole Unicode character at the error preview boundary', () => {
+    const prefix = '"' + 'a'.repeat(997);
+    const emoji = '\u{1F600}';
+    expect(printForError(parseValue(prefix + emoji + 'x"'))).to.equal(
+      prefix + emoji + '...',
+    );
+    expect(printForError(parseValue(prefix + 'a' + emoji + 'x"'))).to.equal(
+      prefix + 'a...',
+    );
+  });
+
+  it('truncates lists and multiline block strings in error previews', () => {
+    const list = parseValue('[' + '1 '.repeat(2100) + ']');
+    const blockString = parseValue('[["""' + 'a\n'.repeat(750) + '"""]]');
+    for (const value of [list, blockString]) {
+      expect(printForError(value)).to.equal(
+        print(value).slice(0, 1000) + '...',
+      );
+    }
+  });
+
   it('prints deeply nested types without recursion', () => {
     let type: TypeNode = {
       kind: Kind.NAMED_TYPE,

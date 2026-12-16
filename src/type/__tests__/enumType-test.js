@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
+import { parseValue } from '../../language/parser';
 import { graphqlSync } from '../../graphql';
 import { introspectionFromSchema } from '../../utilities/introspectionFromSchema';
 
@@ -162,6 +163,32 @@ describe('Type System: Enum Values', () => {
     const prefix = 'A'.repeat(100);
     expect(() => ColorType.parseValue(prefix + 'B')).to.throw(
       `Value "${prefix}..." does not exist in "Color" enum.`,
+    );
+  });
+
+  it('uses the full enum literal for suggestions', () => {
+    const name = 'A'.repeat(1000);
+    const type = new GraphQLEnumType({
+      name: 'Color',
+      values: { [name]: {} },
+    });
+    const value = name + name;
+
+    expect(() => type.parseLiteral(parseValue(value), undefined)).to.throw(
+      /^Value "A{1000}\.\.\." does not exist in "Color" enum\.$/,
+    );
+  });
+
+  it('omits suggestions for truncated non-enum literals', () => {
+    const name = 'A'.repeat(1000);
+    const type = new GraphQLEnumType({
+      name: 'Color',
+      values: { [name]: {} },
+    });
+    const value = parseValue(`"${name}${name}"`);
+
+    expect(() => type.parseLiteral(value, undefined)).to.throw(
+      /^Enum "Color" cannot represent non-enum value: "A{999}\.\.\.\.$/,
     );
   });
 
