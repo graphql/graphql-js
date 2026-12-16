@@ -653,9 +653,9 @@ export class Executor<
 
     // Get the resolve function, regardless of if its result is normal or abrupt (error).
     try {
-      // Build a JS object of arguments from the field.arguments AST, using the
-      // variables scope to fulfill any variable references.
-      // TODO: find a way to memoize, in case this field is within a List type.
+      // TODO: Document that resolvers should treat arguments and all nested
+      // values, including custom scalar values, as read-only because field
+      // argument coercion may be memoized in the future.
       const args = getArgumentValues(
         fieldDef,
         firstNode,
