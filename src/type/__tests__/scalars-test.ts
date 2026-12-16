@@ -38,6 +38,10 @@ describe('Type System: Specified scalar types', () => {
       expect(() => coerceInputValue(-2147483649n)).to.throw(
         'Int cannot represent non 32-bit signed integer value: -2147483649',
       );
+      const prefix = '1'.repeat(100);
+      expect(() => coerceInputValue(BigInt(prefix + '2'))).to.throw(
+        `Int cannot represent non 32-bit signed integer value: ${prefix}...`,
+      );
       expect(() => coerceInputValue(0.1)).to.throw(
         'Int cannot represent non-integer value: 0.1',
       );

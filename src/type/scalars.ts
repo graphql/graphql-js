@@ -414,7 +414,7 @@ function coerceIntFromString(value: string): number {
 function coerceIntFromBigInt(value: bigint): number {
   if (value > GRAPHQL_MAX_INT || value < GRAPHQL_MIN_INT) {
     throw new GraphQLError(
-      `Int cannot represent non 32-bit signed integer value: ${String(value)}`,
+      `Int cannot represent non 32-bit signed integer value: ${inspect(value)}`,
     );
   }
   return Number(value);
