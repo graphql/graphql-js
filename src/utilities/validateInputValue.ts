@@ -543,6 +543,7 @@ function validateInputLiteralImpl(
     const fieldDefs = type.getFields();
     const fieldNodes = keyMap(valueNode.fields, (field) => field.name.value);
 
+    let printedValue: string | undefined;
     let nullField: ObjectFieldNode | undefined;
     for (const field of Object.values(fieldDefs)) {
       const fieldNode = fieldNodes[field.name];
@@ -552,7 +553,7 @@ function validateInputLiteralImpl(
             context.onError,
             `Expected value of type "${type}" to include required field "${
               field.name
-            }", found: ${print(valueNode)}.`,
+            }", found: ${(printedValue ??= print(valueNode))}.`,
             valueNode,
             path,
           );
@@ -615,7 +616,7 @@ function validateInputLiteralImpl(
           context.onError,
           `Expected value of type "${type}" not to include unknown field "${truncateString(fieldName)}"${
             suggestion ? `.${suggestion} Found` : ', found'
-          }: ${print(valueNode)}.`,
+          }: ${(printedValue ??= print(valueNode))}.`,
           fieldNode,
           path,
         );

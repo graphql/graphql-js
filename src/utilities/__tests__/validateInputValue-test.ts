@@ -5,6 +5,7 @@ import { expect } from 'chai';
 import { invariant } from '../../jsutils/invariant.ts';
 import type { ReadOnlyObjMap } from '../../jsutils/ObjMap.ts';
 
+import { Kind } from '../../language/kinds.ts';
 import { Parser, parseValue } from '../../language/parser.ts';
 import { TokenKind } from '../../language/tokenKind.ts';
 
@@ -1097,6 +1098,28 @@ describe('validateInputLiteral', () => {
           path: [],
         },
       ]);
+    });
+
+    it('prints an object literal once for missing and unknown field errors', () => {
+      const value = parseValue('{ unknownField: 123 }');
+      invariant(value.kind === Kind.OBJECT);
+      let reads = 0;
+      Object.defineProperty(value.fields[0].value, 'value', {
+        get() {
+          reads++;
+          return '123';
+        },
+      });
+
+      const messages: Array<string> = [];
+      validateInputLiteral(value, TestInputObject, (error) => {
+        messages.push(error.message);
+      });
+      expect(messages).to.deep.equal([
+        'Expected value of type "TestInputObject" to include required field "foo", found: { unknownField: 123 }.',
+        'Expected value of type "TestInputObject" not to include unknown field "unknownField", found: { unknownField: 123 }.',
+      ]);
+      expect(reads).to.equal(1);
     });
 
     it('allows variables in an object, statically', () => {
