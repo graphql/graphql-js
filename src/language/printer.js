@@ -32,7 +32,7 @@ const MAX_ERROR_LENGTH = 1000;
 export function printForError(ast: ASTNode): string {
   const buffer = reduce(
     ast,
-    printDocASTReducer,
+    printErrorASTReducer,
     MAX_ERROR_LENGTH,
     (leaf) => leaf.length,
   );
@@ -217,12 +217,7 @@ const printDocASTReducer: any = {
   IntValue: ({ value }) => new PrintBuffer(value),
   FloatValue: ({ value }) => new PrintBuffer(value),
   StringValue: ({ value, block: isBlockString }, key) =>
-    new PrintBuffer(
-      isBlockString === true
-        ? printBlockString(value, key === 'description' ? '' : '  ')
-        : JSON.stringify(value),
-      isBlockString === true,
-    ),
+    printStringValue(value, isBlockString === true, key),
   BooleanValue: ({ value }) => new PrintBuffer(value ? 'true' : 'false'),
   NullValue: () => new PrintBuffer('null'),
   EnumValue: ({ value }) => new PrintBuffer(value),
@@ -421,6 +416,35 @@ const printDocASTReducer: any = {
   InputObjectTypeExtension: ({ name, directives, fields }) =>
     join(['extend input', name, join(directives, ' '), block(fields)], ' '),
 };
+
+const printErrorASTReducer: any = {
+  ...printDocASTReducer,
+  StringValue({ value, block: isBlockString }, key) {
+    // Escaping never shortens a string, so characters beyond this prefix
+    // cannot appear in the preview.
+    let prefix = value.slice(0, MAX_ERROR_LENGTH);
+    if (isBlockString && value.length > MAX_ERROR_LENGTH) {
+      // Keep the information printBlockString uses to choose its opening.
+      // A newline anywhere in the value, or a quote or backslash at the
+      // end of a single line, can put the text on the next line.
+      prefix += value.includes('\n') ? '\n' : value.slice(-1);
+    }
+    return printStringValue(prefix, isBlockString === true, key);
+  },
+};
+
+function printStringValue(
+  value: string,
+  isBlockString: boolean,
+  key: string | number,
+): PrintBuffer {
+  return new PrintBuffer(
+    isBlockString
+      ? printBlockString(value, key === 'description' ? '' : '  ')
+      : JSON.stringify(value),
+    isBlockString,
+  );
+}
 
 /**
  * Given maybeArray, print an empty string if it is null or empty, otherwise
