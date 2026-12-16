@@ -24,6 +24,13 @@ describe('inspect', () => {
     expect(inspect('"')).to.equal('"\\""');
   });
 
+  it('shortens long strings without splitting a surrogate pair', () => {
+    const prefix = 'a'.repeat(99);
+    expect(inspect(prefix + '"')).to.equal(`"${prefix}\\""`);
+    expect(inspect(prefix + '"b')).to.equal(`"${prefix}\\"..."`);
+    expect(inspect(prefix + '\u{1F600}')).to.equal(`"${prefix}..."`);
+  });
+
   it('number', () => {
     expect(inspect(0.0)).to.equal('0');
     expect(inspect(3.14)).to.equal('3.14');
@@ -46,6 +53,24 @@ describe('inspect', () => {
       expect.fail('Should not be called');
     }
     expect(inspect(namedFunc)).to.equal('[function namedFunc]');
+  });
+
+  it('shortens long symbol descriptions and large integers', () => {
+    const prefix = '1'.repeat(100);
+    expect(inspect(Symbol())).to.equal('Symbol()');
+    expect(inspect(Symbol(prefix + '2'))).to.equal(`Symbol(${prefix}...)`);
+    expect(inspect(BigInt(prefix + '2'))).to.equal(prefix + '...');
+  });
+
+  it('shortens function names and object tags', () => {
+    const prefix = 'a'.repeat(100);
+    const name = prefix + 'b';
+    const fn = Object.defineProperty(class {}, 'name', { value: name });
+    expect(inspect(fn)).to.equal(`[function ${prefix}...]`);
+    expect(inspect([[{ constructor: fn }]])).to.equal(`[[[${prefix}...]]]`);
+    expect(inspect([[{ a: 1, [Symbol.toStringTag]: name }]])).to.equal(
+      `[[[${prefix}...]]]`,
+    );
   });
 
   it('array', () => {
@@ -118,6 +143,11 @@ describe('inspect', () => {
     };
 
     expect(inspect(object)).to.equal('<json value>');
+  });
+
+  it('shortens long strings returned by toJSON', () => {
+    const text = 'a'.repeat(100);
+    expect(inspect({ toJSON: () => text + 'b' })).to.equal(text + '...');
   });
 
   it('handles toJSON that return `this` should work', () => {
