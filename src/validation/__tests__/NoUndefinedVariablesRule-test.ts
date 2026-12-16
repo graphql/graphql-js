@@ -114,6 +114,24 @@ describe('Validate: No undefined variables', () => {
     `);
   });
 
+  it('shortens the operation and variable names in the error', () => {
+    const op = 'O'.repeat(100);
+    const variable = 'v'.repeat(100);
+    expectErrors(`
+      query ${op}X {
+        field(a: $${variable}Y)
+      }
+    `).toDeepEqual([
+      {
+        message: `Variable "$${variable}..." is not defined by operation "${op}...".`,
+        locations: [
+          { line: 3, column: 18 },
+          { line: 2, column: 7 },
+        ],
+      },
+    ]);
+  });
+
   it('variable not defined', () => {
     expectErrors(`
       query Foo($a: String, $b: String, $c: String) {

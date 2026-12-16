@@ -68,6 +68,27 @@ describe('Validate: No circular fragment spreads', () => {
     ]);
   });
 
+  it('truncates long fragment names in the cycle', () => {
+    const a = 'A'.repeat(100);
+    const b = 'B'.repeat(100);
+    expectErrors(`
+      fragment ${a}X on Dog {
+        ...${b}X
+      }
+      fragment ${b}X on Dog {
+        ...${a}X
+      }
+    `).toDeepEqual([
+      {
+        message: `Cannot spread fragment "${a}..." within itself via "${b}...".`,
+        locations: [
+          { line: 3, column: 9 },
+          { line: 6, column: 9 },
+        ],
+      },
+    ]);
+  });
+
   it('limits the cycle path and keeps the closing spread location', () => {
     expectErrors(`
       fragment A on Dog { ...B }

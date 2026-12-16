@@ -1,5 +1,6 @@
 /** @category Validation Rules */
 
+import { truncateString } from '../../jsutils/inspect';
 import type { ObjMap } from '../../jsutils/ObjMap';
 
 import { GraphQLError } from '../../error/GraphQLError';
@@ -85,7 +86,9 @@ export function SingleFieldSubscriptionsRule(
         const schema = context.getSchema();
         const subscriptionType = schema.getSubscriptionType();
         if (subscriptionType) {
-          const operationName = node.name ? node.name.value : null;
+          const operationName = node.name
+            ? truncateString(node.name.value)
+            : null;
           const variableValues: {
             [variable: string]: any;
           } = Object.create(null);

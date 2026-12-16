@@ -1,6 +1,6 @@
 /** @category Validation Rules */
 
-import { inspect } from '../../jsutils/inspect';
+import { inspect, truncateString } from '../../jsutils/inspect';
 import { keyMap } from '../../jsutils/keyMap';
 import type { ObjMap } from '../../jsutils/ObjMap';
 
@@ -108,6 +108,7 @@ export function ValuesOfCorrectTypeRule(
       const parentType = getNamedType(context.getParentInputType());
       const fieldType = context.getInputType();
       if (!fieldType && isInputObjectType(parentType)) {
+        const printedName = truncateString(node.name.value);
         const suggestion = suggestInputField(
           parentType.getFields(),
           node.name.value,
@@ -116,7 +117,7 @@ export function ValuesOfCorrectTypeRule(
         );
         context.reportError(
           new GraphQLError(
-            `Field "${node.name.value}" is not defined by type "${parentType.name}".` +
+            `Field "${printedName}" is not defined by type "${parentType.name}".` +
               suggestion,
             { nodes: node },
           ),
@@ -232,10 +233,14 @@ function validateOneOfInputObject(
   const isNullLiteral = !value || value.kind === Kind.NULL;
 
   if (isNullLiteral) {
+    const printedName = truncateString(keys[0]);
     context.reportError(
-      new GraphQLError(`Field "${type.name}.${keys[0]}" must be non-null.`, {
-        nodes: [node],
-      }),
+      new GraphQLError(
+        `Field "${type.name}.${printedName}" must be non-null.`,
+        {
+          nodes: [node],
+        },
+      ),
     );
   }
 }

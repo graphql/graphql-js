@@ -1141,6 +1141,26 @@ describe('Validate: Values of correct type', () => {
       ]);
     });
 
+    it('Shortens an unknown field name in both OneOf errors', () => {
+      const prefix = 'f'.repeat(100);
+      expectErrors(`
+        {
+          complicatedArgs {
+            oneOfArgField(oneOfArg: { ${prefix}X: null })
+          }
+        }
+      `).toDeepEqual([
+        {
+          message: `Field "OneOfInput.${prefix}..." must be non-null.`,
+          locations: [{ line: 4, column: 37 }],
+        },
+        {
+          message: `Field "${prefix}..." is not defined by type "OneOfInput".`,
+          locations: [{ line: 4, column: 39 }],
+        },
+      ]);
+    });
+
     it('Exactly one null field', () => {
       expectErrors(`
         {
