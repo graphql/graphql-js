@@ -8,7 +8,7 @@ import type {
   ReadOnlyObjMap,
   ReadOnlyObjMapLike,
 } from '../jsutils/ObjMap';
-import inspect from '../jsutils/inspect';
+import inspect, { truncateString } from '../jsutils/inspect';
 import keyMap from '../jsutils/keyMap';
 import mapValue from '../jsutils/mapValue';
 import toObjMap from '../jsutils/toObjMap';
@@ -1364,8 +1364,9 @@ export class GraphQLEnumType /* <T> */ {
 
     const enumValue = this.getValue(inputValue);
     if (enumValue == null) {
+      const valueStr = truncateString(inputValue);
       throw new GraphQLError(
-        `Value "${inputValue}" does not exist in "${this.name}" enum.` +
+        `Value "${valueStr}" does not exist in "${this.name}" enum.` +
           didYouMeanEnumValue(
             this,
             inputValue,
