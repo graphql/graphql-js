@@ -1,6 +1,7 @@
 /* eslint-disable flowtype/no-weak-types */
 import nodejsCustomInspectSymbol from './nodejsCustomInspectSymbol';
 
+const MAX_STRING_LENGTH = 100;
 const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 
@@ -11,19 +12,39 @@ export default function inspect(value: mixed): string {
   return formatValue(value, []);
 }
 
+/** @internal */
+export function truncateString(value: string): string {
+  if (value.length <= MAX_STRING_LENGTH) {
+    return value;
+  }
+  // Drop a trailing high surrogate so the preview ends on a character boundary.
+  return (
+    value.slice(0, MAX_STRING_LENGTH).replace(/[\uD800-\uDBFF]$/, '') + '...'
+  );
+}
+
 function formatValue(value: mixed, seenValues: Array<mixed>): string {
   switch (typeof value) {
     case 'string':
-      return JSON.stringify(value);
-    case 'function':
-      return value.name ? `[function ${value.name}]` : '[function]';
+      return JSON.stringify(truncateString(value));
+    case 'symbol': {
+      // Node 10 has no Symbol.prototype.description.
+      const description = String(value).slice(7, -1);
+      return `Symbol(${truncateString(description)})`;
+    }
+    case 'function': {
+      const name = value.name;
+      return typeof name === 'string' && name !== ''
+        ? `[function ${truncateString(name)}]`
+        : '[function]';
+    }
     case 'object':
       if (value === null) {
         return 'null';
       }
       return formatObjectValue(value, seenValues);
     default:
-      return String(value);
+      return truncateString(String(value));
   }
 }
 
@@ -49,7 +70,7 @@ function formatObjectValue(
     // check for infinite recursion
     if (customValue !== value) {
       return typeof customValue === 'string'
-        ? customValue
+        ? truncateString(customValue)
         : formatValue(customValue, seenValues);
     }
   } else if (Array.isArray(value)) {
@@ -66,7 +87,7 @@ function formatObject(object: Object, seenValues: Array<mixed>): string {
       continue;
     }
     if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-      return '[' + getObjectTag(object) + ']';
+      return '[' + truncateString(getObjectTag(object)) + ']';
     }
 
     if (properties.length === MAX_ITEMS) {
@@ -75,7 +96,9 @@ function formatObject(object: Object, seenValues: Array<mixed>): string {
     }
 
     const value = object[key];
-    properties.push(key + ': ' + formatValue(value, seenValues));
+    properties.push(
+      truncateString(key) + ': ' + formatValue(value, seenValues),
+    );
   }
   return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
