@@ -8,7 +8,7 @@ import { GraphQLError } from '../../error/GraphQLError';
 
 import type { InputValueDefinitionNode } from '../../language/ast';
 import { Kind } from '../../language/kinds';
-import { print } from '../../language/printer';
+import { printForError as print } from '../../language/printer';
 import type { ASTVisitor } from '../../language/visitor';
 
 import type { GraphQLArgument } from '../../type/definition';
