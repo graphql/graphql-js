@@ -36,7 +36,12 @@ function formatObjectValue(
   }
 
   const seenValues = [...previouslySeenValues, value];
-  const customInspectFn = getCustomFn(value);
+
+  // A formatter can return a fresh object on every call.
+  const customInspectFn =
+    previouslySeenValues.length <= MAX_RECURSIVE_DEPTH
+      ? getCustomFn(value)
+      : undefined;
 
   if (customInspectFn !== undefined) {
     const customValue = customInspectFn.call(value);
