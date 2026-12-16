@@ -83,6 +83,16 @@ describe('Printer: Query document', () => {
     expect(printForError(value)).to.equal(print(value).slice(0, 1000) + '...');
   });
 
+  it('preserves the opening of a long block string in a preview', () => {
+    const text = 'a'.repeat(1001);
+    for (const value of [text, ' ' + text, ' ' + text + '\nb', text + '\\']) {
+      const block = parseValue('"""' + value + '\n"""');
+      expect(printForError(block)).to.equal(
+        print(block).slice(0, 1000) + '...',
+      );
+    }
+  });
+
   it('keeps a whole Unicode character at the error preview boundary', () => {
     const prefix = '"' + 'a'.repeat(997);
     const emoji = '\u{1F600}';
