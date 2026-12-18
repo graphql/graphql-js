@@ -22,6 +22,56 @@ GraphQL.js cannot force arbitrary JavaScript work to stop. What it can do is
 track async work it knows about and tell the host when that tracked work has
 finished. The `asyncWorkFinished` hook is that boundary.
 
+## `beforeCompleteListItem`
+
+This synchronous hook runs once when execution starts completing a list item.
+It includes null items, promised items, and each dimension of nested lists.
+
+`beforeCompleteListItem(itemPath, info)` receives the indexed response path
+and the same `GraphQLResolveInfo` object passed to the field resolver. For
+`{ matrix: rows }` with a field of type `[[Int]]`, the first inner item has
+the path `matrix.0.0`. Its `info.path` points to `matrix` and its
+`info.fieldName` is `rows`.
+
+Initial and streamed items receive the same field info. A host that counts
+items by delivery group needs to track that context separately. Synchronous
+streams may buffer items earlier. An item discarded before completion never
+reaches the hook.
+
+A host can keep a counter per request and cancel execution through its signal.
+
+```js
+const controller = new AbortController();
+let items = 0;
+
+await execute({
+  schema,
+  document,
+  abortSignal: controller.signal,
+  hooks: {
+    beforeCompleteListItem() {
+      if (++items > 10_000) {
+        controller.abort(new Error('List item limit exceeded'));
+      }
+    },
+  },
+});
+```
+
+If the hook throws or returns a promise, GraphQL.js reports an error at the
+item path and applies the usual nullability rules. For `[Int]`, the failed
+item becomes null and completion can continue. For `[Int!]`, the list becomes
+null if it is still part of the initial result. If the list is already
+streaming, the error ends that stream.
+
+Execution reports the error immediately. If the hook returned a promise,
+`asyncWorkFinished` waits for that promise to settle.
+
+To cancel the whole execution, use the abort controller.
+During [cleanup](/docs/abort-signals#observing-async-cleanup), GraphQL.js
+drains discarded finite synchronous lists without calling the hook again for
+those items.
+
 ## `asyncWorkFinished`
 
 Pass hooks through `execute()`, `subscribe()`, `graphql()`, or

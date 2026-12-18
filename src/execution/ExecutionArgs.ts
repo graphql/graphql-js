@@ -2,6 +2,7 @@
 
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
+import type { Path } from '../jsutils/Path.ts';
 
 import type {
   DocumentNode,
@@ -12,6 +13,7 @@ import type {
 
 import type {
   GraphQLFieldResolver,
+  GraphQLResolveInfo,
   GraphQLTypeResolver,
 } from '../type/definition.ts';
 import type { GraphQLSchema } from '../type/schema.ts';
@@ -128,6 +130,12 @@ export interface AsyncWorkFinishedInfo {
 
 /** Optional hooks invoked during GraphQL execution. */
 export interface ExecutionHooks {
+  /**
+   * Called synchronously before completing each indexed list item.
+   * Receives the indexed response path and the list field's resolver info.
+   * Throwing or returning a promise produces an error at the item path.
+   */
+  beforeCompleteListItem?: (itemPath: Path, info: GraphQLResolveInfo) => void;
   /** Called after all tracked asynchronous execution work has settled. */
   asyncWorkFinished?: (info: AsyncWorkFinishedInfo) => void;
 }
