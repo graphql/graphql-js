@@ -256,6 +256,7 @@ export type SDLValidationRule = (context: SDLValidationContext) => ASTVisitor;
 /** Validation context passed to query validation rules. */
 export class ValidationContext extends ASTValidationContext {
   private _hideSuggestions: boolean;
+  private _maxFragmentReuseWork: number;
   private _schema: GraphQLSchema;
   private _typeInfo: TypeInfo;
   private _variableUsages: Map<
@@ -275,6 +276,7 @@ export class ValidationContext extends ASTValidationContext {
    * @param typeInfo - TypeInfo instance used to track traversal state.
    * @param onError - Callback invoked for each validation error.
    * @param hideSuggestions - Omit suggestions from error messages.
+   * @param maxFragmentReuseWork - Maximum work from reusing named fragments in one operation.
    * @example
    * ```ts
    * import { parse } from 'graphql/language';
@@ -308,9 +310,11 @@ export class ValidationContext extends ASTValidationContext {
     typeInfo: TypeInfo,
     onError: (error: GraphQLError) => void,
     hideSuggestions?: Maybe<boolean>,
+    maxFragmentReuseWork?: number,
   ) {
     super(ast, onError);
     this._hideSuggestions = hideSuggestions ?? false;
+    this._maxFragmentReuseWork = maxFragmentReuseWork ?? 50_000;
     this._schema = schema;
     this._typeInfo = typeInfo;
     this._variableUsages = new Map();
@@ -323,6 +327,14 @@ export class ValidationContext extends ASTValidationContext {
    */
   get hideSuggestions(): boolean {
     return this._hideSuggestions;
+  }
+
+  /**
+   * Returns the fragment reuse limit for each operation.
+   * @returns The maximum work allowed for repeated fragment expansions.
+   */
+  get maxFragmentReuseWork(): number {
+    return this._maxFragmentReuseWork;
   }
 
   /**
