@@ -443,6 +443,28 @@ describe('Validate: Variables are in allowed positions', () => {
       `);
     });
 
+    it('checks fragment variables when the operation declares none', () => {
+      expectErrors(`
+        query Query {
+          complicatedArgs {
+            ...A
+          }
+        }
+        fragment A($intVar: Int) on ComplicatedArgs {
+          nonNullIntArgField(nonNullIntArg: $intVar)
+        }
+      `).toDeepEqual([
+        {
+          message:
+            'Variable "$intVar" of type "Int" used in position expecting type "Int!".',
+          locations: [
+            { line: 7, column: 20 },
+            { line: 8, column: 45 },
+          ],
+        },
+      ]);
+    });
+
     it('validates fragment variables defined before the operation', () => {
       expectErrors(`
         fragment A($intVar: Int) on ComplicatedArgs {

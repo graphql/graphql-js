@@ -47,11 +47,15 @@ import type { ValidationContext } from '../ValidationContext.ts';
 export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
   return {
     FragmentDefinition(fragment) {
+      const { variableDefinitions } = fragment;
+      if (!variableDefinitions || variableDefinitions.length === 0) {
+        return;
+      }
+
       const usages = context.getVariableUsages(fragment);
       const argumentNameUsed = new Set<string>(
         usages.map(({ node }) => node.name.value),
       );
-      const variableDefinitions = fragment.variableDefinitions ?? [];
       for (const varDef of variableDefinitions) {
         const argName = varDef.variable.name.value;
         if (!argumentNameUsed.has(argName)) {
@@ -65,6 +69,11 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
       }
     },
     OperationDefinition(operation) {
+      const { variableDefinitions } = operation;
+      if (!variableDefinitions || variableDefinitions.length === 0) {
+        return;
+      }
+
       const usages = context.getRecursiveVariableUsages(operation);
       const operationVariableNameUsed = new Set<string>();
       for (const { node, fragmentVariableDefinition } of usages) {
@@ -74,7 +83,6 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
         }
       }
 
-      const variableDefinitions = operation.variableDefinitions ?? [];
       for (const variableDef of variableDefinitions) {
         const variableName = variableDef.variable.name.value;
         if (!operationVariableNameUsed.has(variableName)) {
