@@ -243,7 +243,7 @@ export class ValidationContext extends ASTValidationContext {
     ReadonlyArray<VariableUsage>
   >;
 
-  private _recursiveVariableUsages: Map<
+  private _recursiveVariableUsages?: Map<
     OperationDefinitionNode | ReadonlyArray<FragmentDefinitionNode>,
     ReadonlyArray<VariableUsage>
   >;
@@ -341,7 +341,6 @@ export class ValidationContext extends ASTValidationContext {
     this._schema = schema;
     this._typeInfo = typeInfo;
     this._variableUsages = new Map();
-    this._recursiveVariableUsages = new Map();
     this._hideSuggestions = hideSuggestions ?? false;
     this._allowEmptySelectionSets = allowEmptySelectionSets ?? true;
   }
@@ -526,10 +525,16 @@ export class ValidationContext extends ASTValidationContext {
   getRecursiveVariableUsages(
     operation: OperationDefinitionNode,
   ): ReadonlyArray<VariableUsage> {
-    let usages = this._recursiveVariableUsages.get(operation);
+    if (this.getFragmentSpreads(operation.selectionSet).length === 0) {
+      return this.getVariableUsages(operation);
+    }
+
+    this._recursiveVariableUsages ??= new Map();
+    const cache = this._recursiveVariableUsages;
+    let usages = cache.get(operation);
     if (!usages) {
       const fragments = this.getRecursivelyReferencedFragments(operation);
-      let fragmentUsages = this._recursiveVariableUsages.get(fragments);
+      let fragmentUsages = cache.get(fragments);
       if (!fragmentUsages) {
         this.spendFragmentWork(fragments);
         fragmentUsages = fragments.flatMap((frag) => {
@@ -537,11 +542,15 @@ export class ValidationContext extends ASTValidationContext {
           this.spendFragmentWork(localUsages);
           return localUsages;
         });
-        this._recursiveVariableUsages.set(fragments, fragmentUsages);
+        cache.set(fragments, fragmentUsages);
       }
       this.spendFragmentWork(fragmentUsages);
-      usages = this.getVariableUsages(operation).concat(fragmentUsages);
-      this._recursiveVariableUsages.set(operation, usages);
+      usages = this.getVariableUsages(operation);
+      if (fragmentUsages.length > 0) {
+        usages =
+          usages.length === 0 ? fragmentUsages : usages.concat(fragmentUsages);
+      }
+      cache.set(operation, usages);
     }
     return usages;
   }
