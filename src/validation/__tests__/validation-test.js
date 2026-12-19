@@ -196,6 +196,25 @@ describe('Validate: Supports full validation', () => {
     expect(check(2)).to.deep.equal([]);
     expect(check(1)).to.deep.equal([{ message: 'Validation aborted.' }]);
   });
+
+  it('charges once per distinct name when revisiting a fragment', () => {
+    const doc = parse(`
+      query First { ...Card }
+      query Second { ...Card ...Other }
+      fragment Card on QueryRoot { ...Name ...Name ...Age }
+      fragment Age on QueryRoot { __typename }
+      fragment Name on QueryRoot { __typename }
+      fragment Other on QueryRoot { __typename }
+    `);
+    function check(units: number) {
+      return validate(testSchema, doc, [
+        withRemainingFragmentWork(units),
+        ...specifiedRules,
+      ]);
+    }
+    expect(check(2)).to.deep.equal([]);
+    expect(check(1)).to.deep.equal([{ message: 'Validation aborted.' }]);
+  });
 });
 
 describe('Validate: Limit maximum number of validation errors', () => {

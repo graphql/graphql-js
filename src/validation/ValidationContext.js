@@ -1,3 +1,4 @@
+import memoize1 from '../jsutils/memoize1';
 import { SuggestionBudget } from '../jsutils/suggestionList';
 import { SetMap } from '../jsutils/SetMap';
 
@@ -54,10 +55,10 @@ export class ASTValidationContext {
   _ast: DocumentNode;
   _onError: (err: GraphQLError) => void;
   _fragments: ?ObjMap<FragmentDefinitionNode>;
-  _fragmentSpreads: Map<SelectionSetNode, $ReadOnlyArray<FragmentSpreadNode>>;
-  _recursivelyReferencedFragments: SetMap<
+  _fragmentSpreads: Map<SelectionSetNode, Array<FragmentSpreadNode>>;
+  _recursivelyReferencedFragments: ?SetMap<
     string,
-    $ReadOnlyArray<FragmentDefinitionNode>,
+    Array<FragmentDefinitionNode>,
   >;
 
   constructor(ast: DocumentNode, onError: (err: GraphQLError) => void) {
@@ -66,7 +67,6 @@ export class ASTValidationContext {
     this._ast = ast;
     this._fragments = undefined;
     this._fragmentSpreads = new Map();
-    this._recursivelyReferencedFragments = new SetMap();
     this._onError = onError;
   }
 
@@ -121,43 +121,22 @@ export class ASTValidationContext {
   getRecursivelyReferencedFragments(
     operation: OperationDefinitionNode,
   ): $ReadOnlyArray<FragmentDefinitionNode> {
-    return this.getRecursivelyReferencedFragmentsForOperations([operation]);
+    const spreads = this.getFragmentSpreads(operation.selectionSet);
+    return this._getReferencedFragments(getDirectFragmentNames(spreads), this);
   }
 
   getRecursivelyReferencedFragmentsForOperations(
-    operations: $ReadOnlyArray<OperationDefinitionNode>,
+    operations?: $ReadOnlyArray<OperationDefinitionNode>,
   ): $ReadOnlyArray<FragmentDefinitionNode> {
-    const fragmentNames: Set<string> = new Set();
-    for (const { selectionSet } of operations) {
-      for (const { name } of this.getFragmentSpreads(selectionSet)) {
-        fragmentNames.add(name.value);
+    const names: Set<string> = new Set();
+    for (const node of operations ?? this.getDocument().definitions) {
+      if (node.kind === Kind.OPERATION_DEFINITION) {
+        addFragmentNames(names, this.getFragmentSpreads(node.selectionSet));
       }
     }
-    let fragments = this._recursivelyReferencedFragments.get(fragmentNames);
-    if (!fragments) {
-      fragments = [];
-      this.spendFragmentWork(fragmentNames);
-      const collectedNames = new Set(fragmentNames);
-      const namesToVisit = Array.from(fragmentNames);
-      for (let i = 0; i < namesToVisit.length; i++) {
-        const fragName = namesToVisit[i];
-        const fragment = this.getFragment(fragName);
-        if (fragment) {
-          fragments.push(fragment);
-          const spreads = this.getFragmentSpreads(fragment.selectionSet);
-          this.spendFragmentWork(spreads);
-          for (const spread of spreads) {
-            const name = spread.name.value;
-            if (!collectedNames.has(name)) {
-              collectedNames.add(name);
-              namesToVisit.push(name);
-            }
-          }
-        }
-      }
-      this._recursivelyReferencedFragments.set(fragmentNames, fragments);
-    }
-    return fragments;
+    // The whole document needs only one walk. Selected operations can
+    // revisit the same fragments in different groups.
+    return this._getReferencedFragments(names, operations ? this : undefined);
   }
 
   /** @internal */
@@ -179,7 +158,61 @@ export class ASTValidationContext {
       throw validationAbortedError;
     }
   }
+
+  _getReferencedFragments(
+    fragmentNames: Set<string>,
+    budget?: ASTValidationContext,
+  ): $ReadOnlyArray<FragmentDefinitionNode> {
+    const cache =
+      this._recursivelyReferencedFragments ??
+      (this._recursivelyReferencedFragments = new SetMap());
+    const cached = cache.get(fragmentNames);
+    if (cached) {
+      return cached;
+    }
+    const fragments: Array<FragmentDefinitionNode> = [];
+    const collectedNames = new Set(fragmentNames);
+    // Set.forEach also visits names added while following nested spreads.
+    collectedNames.forEach((fragName) => {
+      const fragment = this.getFragment(fragName);
+      if (!fragment) {
+        return;
+      }
+      fragments.push(fragment);
+      const spreads = this.getFragmentSpreads(fragment.selectionSet);
+      addFragmentNames(collectedNames, spreads, budget);
+    });
+    cache.set(fragmentNames, fragments);
+    return fragments;
+  }
 }
+
+function addFragmentNames(
+  names: Set<string>,
+  spreads: $ReadOnlyArray<FragmentSpreadNode>,
+  budget?: ASTValidationContext,
+): void {
+  if (spreads.length === 1) {
+    budget?.spendFragmentWork(spreads);
+    names.add(spreads[0].name.value);
+  } else if (spreads.length > 1) {
+    const direct = getDirectFragmentNames(spreads);
+    budget?.spendFragmentWork(direct);
+    direct.forEach((name) => names.add(name));
+  }
+}
+
+// Reachability only depends on distinct names. The unused-fragment check
+// and operations that share fragments can reuse them.
+const getDirectFragmentNames = memoize1(
+  (spreads: $ReadOnlyArray<FragmentSpreadNode>) => {
+    const names: Set<string> = new Set();
+    for (const { name } of spreads) {
+      names.add(name.value);
+    }
+    return names;
+  },
+);
 
 export type ASTValidationRule = (ASTValidationContext) => ASTVisitor;
 
