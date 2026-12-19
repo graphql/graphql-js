@@ -82,6 +82,7 @@ import { OverlappingFieldsCanBeMergedRule } from './rules/OverlappingFieldsCanBe
 // Spec Section: "Input Object Field Uniqueness"
 import { UniqueInputFieldNamesRule } from './rules/UniqueInputFieldNamesRule';
 
+import { MaxFragmentReuseRule } from './rules/MaxFragmentReuseRule';
 // TODO: Spec Section
 import { MaxIntrospectionDepthRule } from './rules/MaxIntrospectionDepthRule';
 
@@ -98,7 +99,10 @@ import { PossibleTypeExtensionsRule } from './rules/PossibleTypeExtensionsRule';
  * Technically these aren't part of the spec but they are strongly encouraged
  * validation rules.
  */
-export const recommendedRules = Object.freeze([MaxIntrospectionDepthRule]);
+export const recommendedRules = Object.freeze([
+  MaxIntrospectionDepthRule,
+  MaxFragmentReuseRule,
+]);
 
 /**
  * This set includes all validation rules defined by the GraphQL spec.
