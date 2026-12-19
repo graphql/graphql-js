@@ -28,6 +28,11 @@ import { execute } from './execution/execute';
 export interface GraphQLArgs {
   /** Omit suggestions from validation and input coercion errors. */
   hideSuggestions?: Maybe<boolean>;
+  /**
+   * Per-operation limit for MaxFragmentReuseRule. Defaults to 50,000 units.
+   * Infinity disables this rule. Document-wide limits still apply.
+   */
+  maxFragmentReuseWork?: number;
   /** The GraphQL type system to use when validating and executing a query. */
   schema: GraphQLSchema;
   /**
@@ -223,6 +228,7 @@ function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
     fieldResolver,
     typeResolver,
     hideSuggestions,
+    maxFragmentReuseWork,
   } = args;
 
   // Validate Schema
@@ -242,6 +248,7 @@ function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
   // Validate
   const validationErrors = validate(schema, document, undefined, {
     hideSuggestions,
+    maxFragmentReuseWork,
   });
   if (validationErrors.length > 0) {
     return { errors: validationErrors };
