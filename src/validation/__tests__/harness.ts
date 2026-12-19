@@ -130,6 +130,15 @@ export const testSchema: GraphQLSchema = buildSchema(`
   directive @onField on FIELD
 `);
 
+export function withRemainingFragmentWork(units: number): ValidationRule {
+  return (context) => {
+    const items = new Array<unknown>(50_000 - units);
+    context.spendFragmentWork(items);
+    context.spendFragmentWork(items);
+    return {};
+  };
+}
+
 export function expectValidationErrorsWithSchema(
   schema: GraphQLSchema,
   rule: ValidationRule,

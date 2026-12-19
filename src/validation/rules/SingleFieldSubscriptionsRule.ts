@@ -83,15 +83,15 @@ export function SingleFieldSubscriptionsRule(
     fragmentVariableValues,
     // eslint-disable-next-line max-params
   ) => {
-    context.spendFragmentWork(selectionSet.selections.length);
+    context.spendFragmentWork(selectionSet.selections);
     for (const selection of selectionSet.selections) {
       const directives = selection.directives;
       if (directives !== undefined) {
-        context.spendFragmentWork(directives.length);
+        context.spendFragmentWork(directives);
         const defer = directives.find(
           (directive) => directive.name.value === GraphQLDeferDirective.name,
         );
-        context.spendFragmentWork(defer?.arguments?.length ?? 0);
+        context.spendFragmentWork(defer?.arguments ?? []);
       }
     }
     visitSelectionSetsImpl(

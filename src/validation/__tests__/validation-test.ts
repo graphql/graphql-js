@@ -17,10 +17,11 @@ import { buildSchema } from '../../utilities/buildASTSchema.ts';
 
 import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule.ts';
 import { KnownTypeNamesRule } from '../rules/KnownTypeNamesRule.ts';
+import { specifiedRules } from '../specifiedRules.ts';
 import { validate, validateSDL } from '../validate.ts';
 import type { ValidationContext } from '../ValidationContext.ts';
 
-import { testSchema } from './harness.ts';
+import { testSchema, withRemainingFragmentWork } from './harness.ts';
 
 describe('Validate: Supports full validation', () => {
   it('validates queries', () => {
@@ -59,6 +60,23 @@ describe('Validate: Supports full validation', () => {
     ]);
   });
 
+  it('keeps previous errors when the fragment work limit is exceeded', () => {
+    const errors = validate(testSchema, parse('{ human { name } }'), [
+      withRemainingFragmentWork(0),
+      (context) => ({
+        Document({ definitions }) {
+          context.spendFragmentWork(definitions);
+          context.reportError(new GraphQLError('Earlier error.'));
+          context.spendFragmentWork(definitions);
+        },
+      }),
+    ]);
+    expectJSON(errors).toDeepEqual([
+      { message: 'Earlier error.' },
+      { message: 'Validation aborted.' },
+    ]);
+  });
+
   it('validates using a custom rule', () => {
     const schema = buildSchema(`
       directive @custom(arg: String) on FIELD
@@ -94,6 +112,42 @@ describe('Validate: Supports full validation', () => {
         locations: [{ line: 3, column: 14 }],
       },
     ]);
+  });
+
+  it('checks repeated operation spreads without spending fragment work', () => {
+    const doc = parse(`
+      query First { ...Card ...Card }
+      query Second { ...Card }
+      fragment Card on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      withRemainingFragmentWork(0),
+      ...specifiedRules,
+    ]);
+    expectJSON(errors).toDeepEqual([]);
+  });
+
+  it('charges shared variable usages across different fragment groups', () => {
+    const doc = parse(`
+      query First($v: Boolean!) { ...A }
+      query Second($v: Boolean!) { ...A ...B }
+      query Third($v: Boolean!) { ...A }
+      fragment A on QueryRoot { __typename @include(if: $v) }
+      fragment B on QueryRoot { __typename }
+    `);
+    function check(units: number) {
+      return validate(testSchema, doc, [
+        withRemainingFragmentWork(units),
+        (context) => ({
+          OperationDefinition(operation) {
+            context.getRecursiveVariableUsages(operation);
+          },
+        }),
+      ]);
+    }
+    // Second scans A's usages again. Third reuses First's group.
+    expectJSON(check(2)).toDeepEqual([]);
+    expectJSON(check(1)).toDeepEqual([{ message: 'Validation aborted.' }]);
   });
 });
 

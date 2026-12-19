@@ -54,6 +54,24 @@ describe('Validate: Subscriptions with single field', () => {
     `);
   });
 
+  it('shares subscription root field work across operations', () => {
+    const fragment = `fragment Inbox on SubscriptionRoot {
+      ${'importantEmails '.repeat(249)}
+    }`;
+    const operations = Array.from(
+      { length: 200 },
+      (_, i) => `subscription Inbox${i} { ...Inbox }`,
+    ).join('\n');
+    const document = fragment + operations;
+    // Each additional subscription revisits the 249 fields of Inbox.
+    expectValid(document);
+    expectValid(document + 'subscription Extra { importantEmails }');
+    expectErrors(
+      document +
+        'subscription Extra { ...Inbox } subscription Last { ...Inbox }',
+    ).toDeepEqual([{ message: 'Validation aborted.' }]);
+  });
+
   it('valid subscription', () => {
     expectValid(`
       subscription ImportantEmails {
