@@ -175,10 +175,12 @@ describe('Validate: Supports full validation', () => {
       query Second { ...Card }
       fragment Card on QueryRoot { __typename }
     `);
-    const errors = validate(testSchema, doc, [
-      withRemainingFragmentWork(0),
-      ...specifiedRules,
-    ]);
+    const errors = validate(
+      testSchema,
+      doc,
+      [withRemainingFragmentWork(0), ...specifiedRules],
+      { maxFragmentReuseWork: Infinity },
+    );
     expectJSON(errors).toDeepEqual([]);
   });
 
