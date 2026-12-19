@@ -25,6 +25,7 @@ describe('Validate: Max fragment reuse', () => {
     (_, i) => `p${i}: human { ...Fields }`,
   ).join(' ');
   const fragment = `fragment Fields on Human { ${'__typename '.repeat(1000)} }`;
+  const operationAtLimit = parse(`{ ${spreads} } ${fragment}`);
   const largeOperation = parse(
     `{ ${spreads} left: human { ...One } right: human { ...One } } ${fragment} fragment One on Human { __typename }`,
   );
@@ -33,7 +34,7 @@ describe('Validate: Max fragment reuse', () => {
     schema: typeof testSchema,
     document: DocumentNode,
     work: number,
-    rules: ReadonlyArray<ValidationRule> = [MaxFragmentReuseRule],
+    rules?: ReadonlyArray<ValidationRule>,
   ) {
     const atLimit = validate(schema, document, rules, {
       maxFragmentReuseWork: work,
@@ -64,6 +65,45 @@ describe('Validate: Max fragment reuse', () => {
     const errors = check(work - 1);
     expectJSON(errors).toDeepEqual([{ message: 'Validation aborted.' }]);
   }
+
+  it('allows each operation its own fragment reuse budget', () => {
+    const schema = buildSchema(`
+      directive @defer(label: String) on FRAGMENT_SPREAD
+
+      type Query {
+        nested: Query
+        name: String
+      }
+    `);
+    const document = parse(`
+      query Left { nested { ...Card } }
+      fragment Card on Query {
+        nested {
+          ...Name @defer(label: "name")
+          ...Name
+        }
+      }
+      query Right { ...Card }
+      fragment Name on Query { name }
+    `);
+    // Each operation uses Card once and Name twice. Only the extra name counts.
+    expectJSON(
+      validate(schema, document, undefined, { maxFragmentReuseWork: 1 }),
+    ).toDeepEqual([]);
+    const errors = validate(schema, document, undefined, {
+      maxFragmentReuseWork: 0,
+    });
+    expectJSON(errors).toDeepEqual([
+      {
+        message: 'Maximum fragment reuse exceeded',
+        locations: [{ line: 2, column: 7 }],
+      },
+      {
+        message: 'Maximum fragment reuse exceeded',
+        locations: [{ line: 9, column: 7 }],
+      },
+    ]);
+  });
 
   it('counts skip and include arguments in reused fragments', () => {
     const doc = parse(`
@@ -100,6 +140,57 @@ describe('Validate: Max fragment reuse', () => {
     `);
     // One field, two lists, and two objects.
     expectReuseWork(schema, document, 5);
+  });
+
+  it('allows 50,000 units of fragment reuse and rejects 50,001 by default', () => {
+    expectJSON(
+      validate(testSchema, operationAtLimit, [MaxFragmentReuseRule]),
+    ).toDeepEqual([]);
+    const errors = validate(testSchema, largeOperation);
+    expectJSON(errors).toDeepEqual([
+      {
+        message: 'Maximum fragment reuse exceeded',
+        locations: [{ line: 1, column: 1 }],
+      },
+    ]);
+  });
+
+  it('continues validating after reporting excessive fragment reuse', () => {
+    const doc = parse(`
+      query First { ...Name ...Name }
+      query Second { ...Name ...Name }
+      query Third { ...Missing }
+      fragment Name on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, undefined, {
+      maxFragmentReuseWork: 0,
+    });
+    expect(errors.map((error) => error.message)).to.deep.equal([
+      'Maximum fragment reuse exceeded',
+      'Maximum fragment reuse exceeded',
+      'Unknown fragment "Missing".',
+    ]);
+  });
+
+  it('uses the default limit when maxFragmentReuseWork is null', () => {
+    const doc = parse(
+      '{ ...Name ...Name } fragment Name on QueryRoot { __typename }',
+    );
+    function check(document: DocumentNode) {
+      return validate(testSchema, document, undefined, {
+        // @ts-expect-error (null is not part of the typed option)
+        maxFragmentReuseWork: null,
+      });
+    }
+    expectJSON(check(doc)).toDeepEqual([]);
+    expectJSON(check(operationAtLimit)).toDeepEqual([]);
+    expect(check(largeOperation).map((error) => error.message)).to.deep.equal([
+      'Maximum fragment reuse exceeded',
+    ]);
+  });
+
+  it('skips the limit when custom rules omit MaxFragmentReuseRule', () => {
+    expectJSON(validate(testSchema, largeOperation, [])).toDeepEqual([]);
   });
 
   it('allows written selections and single-use fragments at zero', () => {
@@ -307,5 +398,22 @@ describe('Validate: Max fragment reuse', () => {
     ).toDeepEqual([]);
     expect(inlineLookup.callCount).to.equal(0);
     expect(spreadLookup.callCount).to.equal(0);
+  });
+
+  it('reports a reachable fragment cycle with its spread locations', () => {
+    const schema = buildSchema('type Query { name: String }');
+    const doc = parse(
+      '{ ...A }\nfragment A on Query { ...B }\nfragment B on Query { ...A }',
+    );
+    const errors = validate(schema, doc);
+    expectJSON(errors).toDeepEqual([
+      {
+        message: 'Cannot spread fragment "A" within itself via "B".',
+        locations: [
+          { line: 2, column: 23 },
+          { line: 3, column: 23 },
+        ],
+      },
+    ]);
   });
 });
