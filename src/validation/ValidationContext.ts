@@ -265,6 +265,8 @@ export type SDLValidationRule = (context: SDLValidationContext) => ASTVisitor;
 
 /** Options used when constructing a {@link ValidationContext}. */
 interface ValidationContextOptions {
+  /** Maximum work from reusing named fragments in one operation. */
+  maxFragmentReuseWork?: number;
   /** Whether suggestion text should be omitted from errors. */
   hideSuggestions?: Maybe<boolean>;
   /**
@@ -289,6 +291,7 @@ export class ValidationContext extends ASTValidationContext {
   >;
   private _hideSuggestions: boolean;
   private _allowEmptySelectionSets: boolean;
+  private _maxFragmentReuseWork: number;
 
   /**
    * Creates a ValidationContext instance.
@@ -383,6 +386,7 @@ export class ValidationContext extends ASTValidationContext {
     this._variableUsages = new Map();
     this._hideSuggestions = hideSuggestions ?? false;
     this._allowEmptySelectionSets = allowEmptySelectionSets ?? true;
+    this._maxFragmentReuseWork = options.maxFragmentReuseWork ?? 50_000;
   }
 
   /**
@@ -399,6 +403,14 @@ export class ValidationContext extends ASTValidationContext {
    */
   get hideSuggestions(): boolean {
     return this._hideSuggestions;
+  }
+
+  /**
+   * Returns the fragment reuse limit for each operation.
+   * @returns The maximum work allowed for repeated fragment expansions.
+   */
+  get maxFragmentReuseWork(): number {
+    return this._maxFragmentReuseWork;
   }
 
   /**

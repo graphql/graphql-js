@@ -107,6 +107,7 @@ export { VariablesAreInputTypesRule } from './rules/VariablesAreInputTypesRule.t
 // Spec Section: "All Variable Usages Are Allowed"
 export { VariablesInAllowedPositionRule } from './rules/VariablesInAllowedPositionRule.ts';
 
+export { MaxFragmentReuseRule } from './rules/MaxFragmentReuseRule.ts';
 export { MaxIntrospectionDepthRule } from './rules/MaxIntrospectionDepthRule.ts';
 
 // SDL-specific validation rules
