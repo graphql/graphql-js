@@ -13,6 +13,8 @@ import { buildSchema } from '../../utilities/buildASTSchema';
 import type { ValidationContext } from '../ValidationContext';
 import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule';
 import { KnownArgumentNamesRule } from '../rules/KnownArgumentNamesRule';
+import { NoUnusedFragmentsRule } from '../rules/NoUnusedFragmentsRule';
+import { NoUnusedVariablesRule } from '../rules/NoUnusedVariablesRule';
 import { specifiedRules } from '../specifiedRules';
 import { validate } from '../validate';
 
@@ -195,6 +197,68 @@ describe('Validate: Supports full validation', () => {
     // Second scans A's usages again. Third reuses First's group.
     expect(check(2)).to.deep.equal([]);
     expect(check(1)).to.deep.equal([{ message: 'Validation aborted.' }]);
+  });
+
+  it('skips a second walk when one operation reaches every fragment', () => {
+    const doc = parse(`
+      query Q($v: Boolean!) { ...Card @include(if: $v) }
+      fragment Card on QueryRoot { ...Name }
+      fragment Name on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      NoUnusedVariablesRule,
+      (context) =>
+        // eslint-disable-next-line new-cap
+        NoUnusedFragmentsRule(
+          Object.assign((Object.create(context): any), {
+            getFragment(name: string) {
+              throw new Error(`Already looked up fragment "${name}".`);
+            },
+          }),
+        ),
+    ]);
+    expect(errors).to.deep.equal([]);
+  });
+
+  it('finds unused fragments across disjoint operations', () => {
+    const doc = parse(`
+      query First { ...A }
+      query Plain { __typename }
+      query Second { ...B }
+      fragment A on QueryRoot { ...Name }
+      fragment B on QueryRoot { ...Age }
+      fragment Name on QueryRoot { __typename }
+      fragment Age on QueryRoot { __typename }
+      fragment Unused on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      withRemainingFragmentWork(0),
+      ...specifiedRules,
+    ]);
+    expect(errors).to.deep.equal([
+      {
+        message: 'Fragment "Unused" is never used.',
+        locations: [{ line: 9, column: 7 }],
+      },
+    ]);
+  });
+
+  it('checks unused fragments independently of variable checks', () => {
+    const doc = parse(`
+      query First { ...Card }
+      query Second($v: Boolean!) { ...Name @include(if: $v) }
+      fragment Card on QueryRoot { ...Name ...Age }
+      fragment Name on QueryRoot { ...Details }
+      fragment Details on QueryRoot { __typename }
+      fragment Age on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      // The variable rule revisits the spread in Name.
+      withRemainingFragmentWork(1),
+      NoUnusedVariablesRule,
+      NoUnusedFragmentsRule,
+    ]);
+    expect(errors).to.deep.equal([]);
   });
 
   it('charges once per distinct name when revisiting a fragment', () => {
