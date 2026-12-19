@@ -28,6 +28,10 @@ import { SDLValidationContext, ValidationContext } from './ValidationContext';
  * (see the language/visitor API). Visitor methods are expected to return
  * GraphQLErrors, or Arrays of GraphQLErrors when invalid.
  *
+ * maxFragmentReuseWork sets the per-operation work limit for MaxFragmentReuseRule.
+ * The first use is free. An omitted or null limit defaults to 50,000 units.
+ * Infinity disables this rule. The document-wide validation limits still apply.
+ *
  * Optionally a custom TypeInfo instance may be provided. If not provided, one
  * will be created from the provided schema.
  */
@@ -36,9 +40,11 @@ export function validate(
   documentAST: DocumentNode,
   rules: $ReadOnlyArray<ValidationRule> = specifiedRules,
   typeInfo: TypeInfo = new TypeInfo(schema),
-  options: $ReadOnly<{| maxErrors?: number, hideSuggestions?: ?boolean |}> = {
-    maxErrors: undefined,
-  },
+  options: $ReadOnly<{|
+    maxErrors?: number,
+    maxFragmentReuseWork?: number,
+    hideSuggestions?: ?boolean,
+  |}> = { maxErrors: undefined },
 ): $ReadOnlyArray<GraphQLError> {
   devAssert(documentAST, 'Must provide document.');
   // If the schema used for validation is invalid, throw an error.
@@ -62,6 +68,7 @@ export function validate(
       errors.push(error);
     },
     options.hideSuggestions,
+    options.maxFragmentReuseWork,
   );
 
   // This uses a specialized visitor which runs multiple visitors in parallel,

@@ -1,0 +1,176 @@
+import memoize1 from '../../jsutils/memoize1';
+
+import { GraphQLError } from '../../error/GraphQLError';
+
+import type {
+  DirectiveNode,
+  FragmentDefinitionNode,
+  FragmentSpreadNode,
+  ListValueNode,
+  ObjectValueNode,
+  OperationDefinitionNode,
+  SelectionSetNode,
+  ValueNode,
+} from '../../language/ast';
+import { Kind } from '../../language/kinds';
+import type { ASTVisitor } from '../../language/visitor';
+
+import {
+  GraphQLIncludeDirective,
+  GraphQLSkipDirective,
+} from '../../type/directives';
+
+import { getFragmentGraph } from '../getFragmentGraph';
+import type { ValidationContext } from '../ValidationContext';
+
+/**
+ * Limits the work of expanding named fragments in one operation.
+ * The first use of each fragment is free. Reusing a fragment repeats its
+ * nested spreads, even when the fields merge.
+ *
+ * Each selection and directive counts as one unit. Add one unit for each
+ * argument to `@skip` or `@include` and for each value node in field arguments.
+ */
+export function MaxFragmentReuseRule(context: ValidationContext): ASTVisitor {
+  const limit = context.maxFragmentReuseWork;
+  if (limit === Infinity) {
+    return {};
+  }
+
+  const measure = memoize1(measureFragment);
+  const firstUseWeight = memoize1(
+    (fragments: $ReadOnlyArray<FragmentDefinitionNode>) => {
+      context.spendFragmentWork(fragments);
+      let weight = 0;
+      for (const fragment of fragments) {
+        weight += measure(fragment.selectionSet);
+      }
+      return weight;
+    },
+  );
+  let expandedWeights: Map<FragmentDefinitionNode, number> | void;
+
+  return {
+    OperationDefinition(operation: OperationDefinitionNode) {
+      const spreads = context.getFragmentSpreads(operation.selectionSet);
+      if (spreads.length === 0) {
+        return;
+      }
+      if (expandedWeights === undefined) {
+        expandedWeights = getExpandedWeights();
+      }
+      const expanded = sumSpreadWeights(spreads, expandedWeights);
+      if (expanded === undefined || expanded <= limit) {
+        return;
+      }
+
+      // Subtract each reachable fragment body once, regardless of spread count.
+      const fragments = context.getRecursivelyReferencedFragments(operation);
+      if (expanded - firstUseWeight(fragments) > limit) {
+        context.reportError(
+          new GraphQLError('Maximum fragment reuse exceeded', operation),
+        );
+      }
+    },
+  };
+
+  function getExpandedWeights(): Map<FragmentDefinitionNode, number> {
+    const weights: Map<FragmentDefinitionNode, number> = new Map();
+    getFragmentGraph(context).dependencyOrder.forEach((fragment) => {
+      const body = fragment.selectionSet;
+      const nested = sumSpreadWeights(
+        context.getFragmentSpreads(body),
+        weights,
+      );
+      if (nested !== undefined) {
+        weights.set(fragment, measure(body) + nested);
+      }
+    });
+    return weights;
+  }
+
+  function sumSpreadWeights(
+    spreads: $ReadOnlyArray<FragmentSpreadNode>,
+    weights: $ReadOnlyMap<FragmentDefinitionNode, number>,
+  ): number | void {
+    let total = 0;
+    for (const spread of spreads) {
+      const fragment = context.getFragment(spread.name.value);
+      if (fragment) {
+        const weight = weights.get(fragment);
+        // A known dependency without a weight reaches a cycle.
+        // NoFragmentCyclesRule reports it.
+        if (weight === undefined) {
+          return undefined;
+        }
+        total += weight;
+      }
+    }
+    return total;
+  }
+}
+
+type PendingNode = SelectionSetNode | ListValueNode | ObjectValueNode;
+
+function measureFragment(set: SelectionSetNode): number {
+  let weight = 0;
+  const pending: Array<PendingNode> = [set];
+  let node: PendingNode | void;
+  while ((node = pending.pop())) {
+    if (node.kind === Kind.SELECTION_SET) {
+      weight += node.selections.length;
+      for (const selection of node.selections) {
+        const { directives } = selection;
+        if (directives && directives.length > 0) {
+          weight += measureDirectives(directives);
+        }
+        if (selection.kind !== Kind.FRAGMENT_SPREAD && selection.selectionSet) {
+          pending.push(selection.selectionSet);
+        }
+        if (selection.kind === Kind.FIELD && selection.arguments) {
+          weight += selection.arguments.length;
+          for (const arg of selection.arguments) {
+            pushNonEmptyContainer(pending, arg.value);
+          }
+        }
+      }
+    } else if (node.kind === Kind.LIST) {
+      weight += node.values.length;
+      for (const value of node.values) {
+        pushNonEmptyContainer(pending, value);
+      }
+    } else {
+      weight += node.fields.length;
+      for (const field of node.fields) {
+        pushNonEmptyContainer(pending, field.value);
+      }
+    }
+  }
+  return weight;
+}
+
+function pushNonEmptyContainer(
+  pending: Array<PendingNode>,
+  value: ValueNode,
+): void {
+  if (
+    (value.kind === Kind.LIST && value.values.length > 0) ||
+    (value.kind === Kind.OBJECT && value.fields.length > 0)
+  ) {
+    pending.push(value);
+  }
+}
+
+function measureDirectives(directives: $ReadOnlyArray<DirectiveNode>): number {
+  let weight = directives.length;
+  for (const { name, arguments: args } of directives) {
+    if (
+      args &&
+      (name.value === GraphQLSkipDirective.name ||
+        name.value === GraphQLIncludeDirective.name)
+    ) {
+      weight += args.length;
+    }
+  }
+  return weight;
+}

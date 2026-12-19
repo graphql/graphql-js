@@ -31,7 +31,16 @@ export function validate(
   documentAST: DocumentNode,
   rules?: ReadonlyArray<ValidationRule>,
   typeInfo?: TypeInfo,
-  options?: { maxErrors?: number; hideSuggestions?: boolean | null },
+  options?: {
+    maxErrors?: number;
+    /**
+     * Per-operation work limit for MaxFragmentReuseRule. The first use of each
+     * fragment is free. An omitted or null limit defaults to 50,000 units.
+     * Infinity disables this rule. Document-wide limits still apply.
+     */
+    maxFragmentReuseWork?: number;
+    hideSuggestions?: boolean | null;
+  },
 ): ReadonlyArray<GraphQLError>;
 
 interface SDLValidationOptions {

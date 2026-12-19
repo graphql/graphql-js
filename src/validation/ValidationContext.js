@@ -240,6 +240,7 @@ export type SDLValidationRule = (SDLValidationContext) => ASTVisitor;
 
 export class ValidationContext extends ASTValidationContext {
   hideSuggestions: boolean;
+  maxFragmentReuseWork: number;
   _schema: GraphQLSchema;
   _typeInfo: TypeInfo;
   _variableUsages: Map<NodeWithSelectionSet, $ReadOnlyArray<VariableUsage>>;
@@ -254,9 +255,11 @@ export class ValidationContext extends ASTValidationContext {
     typeInfo: TypeInfo,
     onError: (err: GraphQLError) => void,
     hideSuggestions?: ?boolean,
+    maxFragmentReuseWork?: number,
   ) {
     super(ast, onError);
     this.hideSuggestions = hideSuggestions ?? false;
+    this.maxFragmentReuseWork = maxFragmentReuseWork ?? 50_000;
     this._schema = schema;
     this._typeInfo = typeInfo;
     this._variableUsages = new Map();

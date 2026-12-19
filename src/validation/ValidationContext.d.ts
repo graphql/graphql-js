@@ -73,6 +73,7 @@ export class SDLValidationContext extends ASTValidationContext {
 export type SDLValidationRule = (context: SDLValidationContext) => ASTVisitor;
 
 export class ValidationContext extends ASTValidationContext {
+  readonly maxFragmentReuseWork: number;
   readonly hideSuggestions: boolean;
   constructor(
     schema: GraphQLSchema,
@@ -80,6 +81,7 @@ export class ValidationContext extends ASTValidationContext {
     typeInfo: TypeInfo,
     onError: (err: GraphQLError) => void,
     hideSuggestions?: Maybe<boolean>,
+    maxFragmentReuseWork?: number,
   );
 
   getSchema(): GraphQLSchema;
