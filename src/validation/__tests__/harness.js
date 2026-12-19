@@ -9,6 +9,15 @@ import { buildSchema } from '../../utilities/buildASTSchema';
 import { validate, validateSDL } from '../validate';
 import type { ValidationRule, SDLValidationRule } from '../ValidationContext';
 
+export function withRemainingFragmentWork(units: number): ValidationRule {
+  return (context) => {
+    const items: Array<mixed> = new Array(50_000 - units);
+    context.spendFragmentWork(items);
+    context.spendFragmentWork(items);
+    return {};
+  };
+}
+
 export const testSchema = buildSchema(`
   interface Being {
     name(surname: Boolean): String
