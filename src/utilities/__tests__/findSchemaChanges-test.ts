@@ -28,6 +28,38 @@ describe('findSchemaChanges', () => {
     ]);
   });
 
+  it('should detect if a root operation type was added', () => {
+    const oldSchema = buildSchema(`
+      schema {
+        query: Query
+      }
+
+      type Query {
+        foo: String
+      }
+
+      type Mutation {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      type Query {
+        foo: String
+      }
+
+      type Mutation {
+        foo: String
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: SafeChangeType.ROOT_OPERATION_TYPE_ADDED,
+        description: 'Mutation was added as the mutation root type.',
+      },
+    ]);
+  });
+
   it('should detect a type changing description', () => {
     const newSchema = buildSchema(`
       "New Description"
