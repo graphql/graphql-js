@@ -125,7 +125,7 @@ describe('collectFields', () => {
         }
         fragment FragmentTwo on Query {
           ...FragmentThree @defer(label: "Baz")
-          }
+        }
         fragment FragmentThree on Query {
           ...FragmentOne @defer(label: "Qux")
           field
