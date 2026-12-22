@@ -312,6 +312,13 @@ after: $cursor)` could become SQL's `WHERE username > $1 LIMIT 10`. Even if
 that user was deleted, you could still continue to paginate from that position
 onwards.
 
+For a concrete example, suppose the first page contains IDs 10 and 20 from the
+ordered list 10, 20, 30, 40, 50. If ID 10 is deleted before the next request,
+`OFFSET 2 LIMIT 2` returns 40 and 50, skipping 30. With a cursor that stores the
+last ID seen (20), `WHERE id > 20 ORDER BY id LIMIT 2` returns 30 and 40.
+This assumes IDs are unique and their order does not change; it does not give
+you a snapshot across requests.
+
 </Callout>
 
 ## Handling edge cases
