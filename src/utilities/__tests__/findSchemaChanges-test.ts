@@ -3,12 +3,14 @@ import { describe, it } from 'node:test';
 import { expect } from 'chai';
 
 import { buildSchema } from '../buildASTSchema.ts';
+import { buildClientSchema } from '../buildClientSchema.ts';
 import {
   BreakingChangeType,
   DangerousChangeType,
   findSchemaChanges,
   SafeChangeType,
 } from '../findSchemaChanges.ts';
+import { introspectionFromSchema } from '../introspectionFromSchema.ts';
 
 describe('findSchemaChanges', () => {
   it('should detect if a type was added', () => {
@@ -470,6 +472,55 @@ describe('findSchemaChanges', () => {
       {
         description:
           'Description of enum value Foo.TEST has changed to "New Description".',
+        type: SafeChangeType.DESCRIPTION_CHANGED,
+      },
+    ]);
+  });
+
+  it('should not treat a null description as different from a missing one', () => {
+    const sdlSchema = buildSchema(`
+      directive @Foo(arg1: String) on FIELD_DEFINITION
+
+      enum Bar {
+        TEST
+      }
+
+      input Baz {
+        x: String
+      }
+
+      type Query {
+        foo(arg: String): String
+      }
+    `);
+
+    const clientSchema = buildClientSchema(introspectionFromSchema(sdlSchema));
+
+    expect(findSchemaChanges(sdlSchema, clientSchema)).to.deep.equal([]);
+    expect(findSchemaChanges(clientSchema, sdlSchema)).to.deep.equal([]);
+  });
+
+  it('should detect a description added where it was null', () => {
+    const oldSchema = buildClientSchema(
+      introspectionFromSchema(
+        buildSchema(`
+          type Query {
+            foo: String
+          }
+        `),
+      ),
+    );
+
+    const newSchema = buildSchema(`
+      type Query {
+        "New Description"
+        foo: String
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        description:
+          'Description of field Query.foo has changed to "New Description".',
         type: SafeChangeType.DESCRIPTION_CHANGED,
       },
     ]);
