@@ -1,5 +1,5 @@
+import addToMap from '../../jsutils/addToMap';
 import inspect from '../../jsutils/inspect';
-import type { ObjMap } from '../../jsutils/ObjMap';
 
 import { GraphQLError } from '../../error/GraphQLError';
 
@@ -129,10 +129,9 @@ interface FieldInfo {
 type ArgumentNodes = $ReadOnlyArray<ArgumentNode>;
 // Map of array of those.
 type FieldDetailsList = Array<FieldDetails>;
-type GroupedFieldSet = ObjMap<FieldDetailsList>;
+type GroupedFieldSet = Map<string, Array<FieldDetails>>;
 interface CollectFieldsResult {
   groupedFieldSet: GroupedFieldSet;
-  responseNames: Array<string>;
   fragments: Array<FragmentDefinitionNode>;
   comparedFragments?: Map<FragmentDefinitionNode, boolean>;
   overlappingFields?: Map<CollectFieldsResult, Array<OverlappingFields>>;
@@ -236,7 +235,7 @@ function findConflictsWithinSelectionSet(
   // Compare fragment uses only with fields or another spread.
   if (
     collectFieldsResult.fragments.length !== 0 &&
-    (collectFieldsResult.responseNames.length !== 0 ||
+    (collectFieldsResult.groupedFieldSet.size !== 0 ||
       collectFieldsResult.fragments.length > 1)
   ) {
     // (B) Then collect conflicts between these fields and those represented by
@@ -283,7 +282,7 @@ function collectConflictsBetweenFieldsAndFragment(
   // Count attempts even when an empty collection or the pair cache skips them.
   spendComplexityBudget(ruleContext, 1);
 
-  if (collectFieldsResult.responseNames.length === 0) {
+  if (collectFieldsResult.groupedFieldSet.size === 0) {
     return;
   }
 
@@ -507,8 +506,7 @@ function collectConflictsWithin(
   // name and the value at that key is a list of all fields which provide that
   // response name. For every response name, if there are multiple fields, they
   // must be compared to find a potential conflict.
-  for (const responseName of collectFieldsResult.responseNames) {
-    const fields = collectFieldsResult.groupedFieldSet[responseName];
+  collectFieldsResult.groupedFieldSet.forEach((fields, responseName) => {
     // This compares every field in the list to every other field in this list
     // (except to itself). If the list only has one item, nothing needs to
     // be compared.
@@ -529,7 +527,7 @@ function collectConflictsWithin(
         }
       }
     }
-  }
+  });
 }
 
 // Collect all Conflicts between two collections of fields. This is similar to,
@@ -546,8 +544,8 @@ function collectConflictsBetween(
   collectFieldsResult2: CollectFieldsResult,
 ): void {
   if (
-    collectFieldsResult1.responseNames.length === 0 ||
-    collectFieldsResult2.responseNames.length === 0
+    collectFieldsResult1.groupedFieldSet.size === 0 ||
+    collectFieldsResult2.groupedFieldSet.size === 0
   ) {
     return;
   }
@@ -594,15 +592,14 @@ function getOverlappingFields(
     return cached;
   }
   const overlappingFields: Array<OverlappingFields> = [];
-  for (const responseName of collectFieldsResult1.responseNames) {
+  collectFieldsResult1.groupedFieldSet.forEach((fields1, responseName) => {
     // A field map can participate in many distinct comparisons.
     spendComplexityBudget(ruleContext, 1);
-    const fields2 = collectFieldsResult2.groupedFieldSet[responseName];
+    const fields2 = collectFieldsResult2.groupedFieldSet.get(responseName);
     if (fields2 !== undefined) {
-      const fields1 = collectFieldsResult1.groupedFieldSet[responseName];
       overlappingFields.push({ responseName, fields1, fields2 });
     }
-  }
+  });
   byCollectFieldsResult.set(collectFieldsResult2, overlappingFields);
   return overlappingFields;
 }
@@ -866,7 +863,7 @@ function collectFields(
   if (cached) {
     return cached;
   }
-  const fieldDetails: GroupedFieldSet = Object.create(null);
+  const fieldDetails: GroupedFieldSet = new Map();
   const fragments: Set<FragmentDefinitionNode> = new Set();
   collectFieldsImpl(
     validationContext,
@@ -877,7 +874,6 @@ function collectFields(
   );
   const result: CollectFieldsResult = {
     groupedFieldSet: fieldDetails,
-    responseNames: Object.keys(fieldDetails),
     fragments: Array.from(fragments),
   };
   bySelectionSet.set(selectionSet, result);
@@ -921,10 +917,7 @@ function collectFieldsImpl(
         const responseName = selection.alias
           ? selection.alias.value
           : fieldName;
-        if (!fieldDetails[responseName]) {
-          fieldDetails[responseName] = [];
-        }
-        fieldDetails[responseName].push({
+        addToMap(fieldDetails, responseName, {
           parentType,
           node: selection,
           definition: fieldDef,
