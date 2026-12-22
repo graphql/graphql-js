@@ -1,5 +1,4 @@
 /** @category Values */
-import { didYouMean } from '../jsutils/didYouMean';
 import { inspect } from '../jsutils/inspect';
 import { invariant } from '../jsutils/invariant';
 import { isIterableObject } from '../jsutils/isIterableObject';
@@ -8,7 +7,6 @@ import type { Maybe } from '../jsutils/Maybe';
 import type { Path } from '../jsutils/Path';
 import { addPath, pathToArray } from '../jsutils/Path';
 import { printPathArray } from '../jsutils/printPathArray';
-import { suggestionList } from '../jsutils/suggestionList';
 
 import { GraphQLError } from '../error/GraphQLError';
 
@@ -20,6 +18,8 @@ import {
   isListType,
   isNonNullType,
 } from '../type/definition';
+
+import { suggestInputField } from './suggestInputField';
 
 type OnErrorCB = (
   path: ReadonlyArray<string | number>,
@@ -210,15 +210,17 @@ function coerceInputValueImpl(
     // Ensure every provided field is defined.
     for (const fieldName of Object.keys(inputValue)) {
       if (!fieldDefs[fieldName]) {
-        const suggestions = hideSuggestions
-          ? []
-          : suggestionList(fieldName, Object.keys(type.getFields()));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+        );
         onError(
           pathToArray(path),
           inputValue,
           new GraphQLError(
             `Field "${fieldName}" is not defined by type "${type.name}".` +
-              didYouMean(suggestions),
+              suggestion,
           ),
         );
       }
