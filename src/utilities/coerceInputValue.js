@@ -3,10 +3,8 @@ import objectValues from '../polyfills/objectValues';
 import type { Path } from '../jsutils/Path';
 import inspect from '../jsutils/inspect';
 import invariant from '../jsutils/invariant';
-import didYouMean from '../jsutils/didYouMean';
 import isObjectLike from '../jsutils/isObjectLike';
 import safeArrayFrom from '../jsutils/safeArrayFrom';
-import suggestionList from '../jsutils/suggestionList';
 import printPathArray from '../jsutils/printPathArray';
 import { addPath, pathToArray } from '../jsutils/Path';
 
@@ -20,6 +18,8 @@ import {
   isListType,
   isNonNullType,
 } from '../type/definition';
+
+import { suggestInputField } from './suggestInputField';
 
 type OnErrorCB = (
   path: $ReadOnlyArray<string | number>,
@@ -165,16 +165,17 @@ function coerceInputValueImpl(
     // Ensure every provided field is defined.
     for (const fieldName of Object.keys(inputValue)) {
       if (!fieldDefs[fieldName]) {
-        const suggestions =
-          hideSuggestions === true
-            ? []
-            : suggestionList(fieldName, Object.keys(type.getFields()));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+        );
         onError(
           pathToArray(path),
           inputValue,
           new GraphQLError(
             `Field "${fieldName}" is not defined by type "${type.name}".` +
-              didYouMean(suggestions),
+              suggestion,
           ),
         );
       }
