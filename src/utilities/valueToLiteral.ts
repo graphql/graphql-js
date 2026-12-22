@@ -5,6 +5,7 @@ import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 
 import type { ConstObjectFieldNode, ConstValueNode } from '../language/ast.ts';
+import { isNameContinue, isNameStart } from '../language/characterClasses.ts';
 import { Kind } from '../language/kinds.ts';
 
 import type { GraphQLInputType } from '../type/definition.ts';
@@ -188,6 +189,11 @@ export function defaultScalarValueToLiteral(value: unknown): ConstValueNode {
         const fieldValue = objValue[fieldName];
         // Like JSON, undefined fields are not included in the literal result.
         if (fieldValue !== undefined) {
+          if (!isValidName(fieldName)) {
+            throw new TypeError(
+              `Cannot convert value to AST: object key ${inspect(fieldName)} is not a valid GraphQL name.`,
+            );
+          }
           fields.push({
             kind: Kind.OBJECT_FIELD,
             name: { kind: Kind.NAME, value: fieldName },
@@ -200,4 +206,16 @@ export function defaultScalarValueToLiteral(value: unknown): ConstValueNode {
   }
 
   throw new TypeError(`Cannot convert value to AST: ${inspect(value)}.`);
+}
+
+function isValidName(name: string): boolean {
+  if (name.length === 0 || !isNameStart(name.charCodeAt(0))) {
+    return false;
+  }
+  for (let i = 1; i < name.length; ++i) {
+    if (!isNameContinue(name.charCodeAt(i))) {
+      return false;
+    }
+  }
+  return true;
 }
