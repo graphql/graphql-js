@@ -127,19 +127,20 @@ interface FieldInfo {
   arguments: ArgumentNodes | void;
 }
 type ArgumentNodes = $ReadOnlyArray<ArgumentNode>;
-// Map of array of those.
-type FieldDetailsList = Array<FieldDetails>;
 type GroupedFieldSet = Map<string, Array<FieldDetails>>;
 interface CollectFieldsResult {
   groupedFieldSet: GroupedFieldSet;
   fragments: Array<FragmentDefinitionNode>;
   comparedFragments?: Map<FragmentDefinitionNode, boolean>;
-  overlappingFields?: Map<CollectFieldsResult, Array<OverlappingFields>>;
+  overlappingFields?: Map<
+    CollectFieldsResult,
+    Array<OverlappingGroup<FieldDetails>>,
+  >;
 }
-interface OverlappingFields {
-  responseName: string;
-  fields1: FieldDetailsList;
-  fields2: FieldDetailsList;
+interface OverlappingGroup<T> {
+  name: string;
+  first: $ReadOnlyArray<T>;
+  second: $ReadOnlyArray<T>;
 }
 interface RuleContext {
   remainingComplexityBudget: number;
@@ -553,57 +554,69 @@ function collectConflictsBetween(
     return;
   }
 
-  // A field map is a keyed collection, where each key represents a response
-  // name and the value at that key is a list of all fields which provide that
-  // response name. For any response name which appears in both provided field
-  // maps, each field from the first field map must be compared to every field
-  // in the second field map to find potential conflicts.
-  for (const { responseName, fields1, fields2 } of getOverlappingFields(
-    ruleContext,
-    collectFieldsResult1,
-    collectFieldsResult2,
-  )) {
-    for (let i = 0; i < fields1.length; i++) {
-      for (let j = 0; j < fields2.length; j++) {
-        const conflict = findConflict(
-          validationContext,
-          ruleContext,
-          parentFieldsAreMutuallyExclusive,
-          responseName,
-          fields1[i],
-          fields2[j],
-        );
-        if (conflict) {
-          conflicts.push(conflict);
-        }
+  forEachPairBetween(
+    getOverlappingFields(
+      ruleContext,
+      collectFieldsResult1,
+      collectFieldsResult2,
+    ),
+    (responseName, field1, field2) => {
+      const conflict = findConflict(
+        validationContext,
+        ruleContext,
+        parentFieldsAreMutuallyExclusive,
+        responseName,
+        field1,
+        field2,
+      );
+      if (conflict) {
+        conflicts.push(conflict);
+      }
+    },
+  );
+}
+
+function forEachPairBetween<T>(
+  overlaps: $ReadOnlyArray<OverlappingGroup<T>>,
+  visit: (name: string, first: T, second: T) => void,
+): void {
+  for (const group of overlaps) {
+    for (const selection1 of group.first) {
+      for (const selection2 of group.second) {
+        visit(group.name, selection1, selection2);
       }
     }
   }
 }
 
+// The collections belong to this validation. Cache their matching fields
+// on the first collection so repeated comparisons can reuse them.
 function getOverlappingFields(
   ruleContext: RuleContext,
-  collectFieldsResult1: CollectFieldsResult,
-  collectFieldsResult2: CollectFieldsResult,
-): Array<OverlappingFields> {
-  // Reuse matching response groups when these collections are compared again.
-  const byCollectFieldsResult =
-    collectFieldsResult1.overlappingFields ??
-    (collectFieldsResult1.overlappingFields = new Map());
-  const cached = byCollectFieldsResult.get(collectFieldsResult2);
+  first: CollectFieldsResult,
+  second: CollectFieldsResult,
+): Array<OverlappingGroup<FieldDetails>> {
+  const cache =
+    first.overlappingFields ?? (first.overlappingFields = new Map());
+  const cached = cache.get(second);
   if (cached !== undefined) {
     return cached;
   }
-  const overlappingFields: Array<OverlappingFields> = [];
-  collectFieldsResult1.groupedFieldSet.forEach((fields1, responseName) => {
+
+  const overlappingFields: Array<OverlappingGroup<FieldDetails>> = [];
+  first.groupedFieldSet.forEach((fields1, responseName) => {
     // A field map can participate in many distinct comparisons.
     spendComplexityBudget(ruleContext, 1);
-    const fields2 = collectFieldsResult2.groupedFieldSet.get(responseName);
+    const fields2 = second.groupedFieldSet.get(responseName);
     if (fields2 !== undefined) {
-      overlappingFields.push({ responseName, fields1, fields2 });
+      overlappingFields.push({
+        name: responseName,
+        first: fields1,
+        second: fields2,
+      });
     }
   });
-  byCollectFieldsResult.set(collectFieldsResult2, overlappingFields);
+  cache.set(second, overlappingFields);
   return overlappingFields;
 }
 
