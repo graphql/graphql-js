@@ -1,5 +1,7 @@
 name: Push
-on: push
+on:
+  push:
+    branches: [17.x.x, 16.x.x, 15.x.x]
 permissions: {}
 jobs:
   ci:
