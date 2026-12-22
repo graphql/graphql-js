@@ -58,7 +58,7 @@ describe('Validate: Subscriptions with single field', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Subscription "NoRootField" must select one top level field.',
+        message: 'Subscription NoRootField must select one top level field.',
         locations: [{ line: 2, column: 32 }],
       },
     ]);
@@ -135,7 +135,7 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must select only one top level field.',
+          'Subscription ImportantEmails must select only one top level field.',
         locations: [{ line: 4, column: 9 }],
       },
     ]);
@@ -150,12 +150,12 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must select only one top level field.',
+          'Subscription ImportantEmails must select only one top level field.',
         locations: [{ line: 4, column: 9 }],
       },
       {
         message:
-          'Subscription "ImportantEmails" must not select an introspection top level field.',
+          'Subscription ImportantEmails must not select an introspection top level field.',
         locations: [{ line: 4, column: 9 }],
       },
     ]);
@@ -173,12 +173,12 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must select only one top level field.',
+          'Subscription ImportantEmails must select only one top level field.',
         locations: [{ line: 7, column: 9 }],
       },
       {
         message:
-          'Subscription "ImportantEmails" must not select an introspection top level field.',
+          'Subscription ImportantEmails must not select an introspection top level field.',
         locations: [{ line: 7, column: 9 }],
       },
     ]);
@@ -194,7 +194,7 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must select only one top level field.',
+          'Subscription ImportantEmails must select only one top level field.',
         locations: [
           { line: 4, column: 9 },
           { line: 5, column: 9 },
@@ -223,7 +223,7 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must select only one top level field.',
+          'Subscription ImportantEmails must select only one top level field.',
         locations: [
           { line: 5, column: 11 },
           { line: 10, column: 9 },
@@ -244,8 +244,7 @@ describe('Validate: Subscriptions with single field', () => {
       }
     `).toDeepEqual([
       {
-        message:
-          'Subscription "NoInfiniteLoop" must select one top level field.',
+        message: 'Subscription NoInfiniteLoop must select one top level field.',
         locations: [{ line: 2, column: 35 }],
       },
     ]);
@@ -311,7 +310,7 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "ImportantEmails" must not select an introspection top level field.',
+          'Subscription ImportantEmails must not select an introspection top level field.',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -343,7 +342,7 @@ describe('Validate: Subscriptions with single field', () => {
     `).toDeepEqual([
       {
         message:
-          'Subscription "RequiredRuntimeValidation" must not use `@skip` or `@include` directives in the top level selection.',
+          'Subscription RequiredRuntimeValidation must not use `@skip` or `@include` directives in the top level selection.',
         locations: [
           { line: 3, column: 20 },
           { line: 7, column: 35 },

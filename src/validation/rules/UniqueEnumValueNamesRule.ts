@@ -70,7 +70,7 @@ export function UniqueEnumValueNamesRule(
       if (isEnumType(existingType) && existingType.getValue(valueName)) {
         context.reportError(
           new GraphQLError(
-            `Enum value "${typeName}.${valueName}" already exists in the schema. It cannot also be defined in this type extension.`,
+            `Enum value ${typeName}.${valueName} already exists in the schema. It cannot also be defined in this type extension.`,
             { nodes: valueDef.name },
           ),
         );
@@ -81,7 +81,7 @@ export function UniqueEnumValueNamesRule(
       if (knownValueName != null) {
         context.reportError(
           new GraphQLError(
-            `Enum value "${typeName}.${valueName}" can only be defined once.`,
+            `Enum value ${typeName}.${valueName} can only be defined once.`,
             { nodes: [knownValueName, valueDef.name] },
           ),
         );

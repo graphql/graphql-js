@@ -275,7 +275,7 @@ describe('coerceInputValue', () => {
       });
 
       expect(() => coerceInputValue({}, typeWithInvalidDefault)).to.throw(
-        'Expected value of type "String" to be valid, found: 123.',
+        'Expected value of type String to be valid, found: 123.',
       );
     });
   });
@@ -562,7 +562,7 @@ describe('coerceInputLiteral', () => {
     expect(() =>
       coerceInputLiteral(parseValue('{}'), typeWithInvalidDefault),
     ).to.throw(
-      'Expected value of type "String" to be valid, found: { kind: "IntValue", value: "123" }.',
+      'Expected value of type String to be valid, found: { kind: "IntValue", value: "123" }.',
     );
   });
 

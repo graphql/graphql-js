@@ -53,7 +53,7 @@ export function StreamDirectiveOnListFieldRule(
       ) {
         context.reportError(
           new GraphQLError(
-            `Directive "@stream" cannot be used on non-list field "${parentType}.${fieldDef.name}".`,
+            `Directive @stream cannot be used on non-list field ${parentType}.${fieldDef.name}.`,
             { nodes: node },
           ),
         );

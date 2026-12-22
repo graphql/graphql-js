@@ -91,7 +91,7 @@ export function KnownTypeNamesRule(
           );
         }
         context.reportError(
-          new GraphQLError(`Unknown type "${typeName}".` + suggestion, {
+          new GraphQLError(`Unknown type ${typeName}.` + suggestion, {
             nodes: node,
           }),
         );

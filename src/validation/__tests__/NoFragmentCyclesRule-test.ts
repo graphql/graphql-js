@@ -62,7 +62,7 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragA on Human { relatives { ...fragA } },
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself.',
+        message: 'Cannot spread fragment fragA within itself.',
         locations: [{ line: 2, column: 45 }],
       },
     ]);
@@ -73,7 +73,7 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragA on Dog { ...fragA }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself.',
+        message: 'Cannot spread fragment fragA within itself.',
         locations: [{ line: 2, column: 31 }],
       },
     ]);
@@ -88,7 +88,7 @@ describe('Validate: No circular fragment spreads', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself.',
+        message: 'Cannot spread fragment fragA within itself.',
         locations: [{ line: 4, column: 11 }],
       },
     ]);
@@ -100,7 +100,7 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragB on Dog { ...fragA }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself via "fragB".',
+        message: 'Cannot spread fragment fragA within itself via fragB.',
         locations: [
           { line: 2, column: 31 },
           { line: 3, column: 31 },
@@ -115,7 +115,7 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragA on Dog { ...fragB }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragB" within itself via "fragA".',
+        message: 'Cannot spread fragment fragB within itself via fragA.',
         locations: [
           { line: 2, column: 31 },
           { line: 3, column: 31 },
@@ -138,7 +138,7 @@ describe('Validate: No circular fragment spreads', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself via "fragB".',
+        message: 'Cannot spread fragment fragA within itself via fragB.',
         locations: [
           { line: 4, column: 11 },
           { line: 9, column: 11 },
@@ -160,7 +160,7 @@ describe('Validate: No circular fragment spreads', () => {
     `).toDeepEqual([
       {
         message:
-          'Cannot spread fragment "fragA" within itself via "fragB", "fragC", "fragO", "fragP".',
+          'Cannot spread fragment fragA within itself via fragB, fragC, fragO, fragP.',
         locations: [
           { line: 2, column: 31 },
           { line: 3, column: 31 },
@@ -171,7 +171,7 @@ describe('Validate: No circular fragment spreads', () => {
       },
       {
         message:
-          'Cannot spread fragment "fragO" within itself via "fragP", "fragX", "fragY", "fragZ".',
+          'Cannot spread fragment fragO within itself via fragP, fragX, fragY, fragZ.',
         locations: [
           { line: 8, column: 31 },
           { line: 9, column: 41 },
@@ -190,14 +190,14 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragC on Dog { ...fragA }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself via "fragB".',
+        message: 'Cannot spread fragment fragA within itself via fragB.',
         locations: [
           { line: 2, column: 31 },
           { line: 3, column: 31 },
         ],
       },
       {
-        message: 'Cannot spread fragment "fragA" within itself via "fragC".',
+        message: 'Cannot spread fragment fragA within itself via fragC.',
         locations: [
           { line: 2, column: 41 },
           { line: 4, column: 31 },
@@ -213,14 +213,14 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragC on Dog { ...fragA, ...fragB }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragA" within itself via "fragC".',
+        message: 'Cannot spread fragment fragA within itself via fragC.',
         locations: [
           { line: 2, column: 31 },
           { line: 4, column: 31 },
         ],
       },
       {
-        message: 'Cannot spread fragment "fragC" within itself via "fragB".',
+        message: 'Cannot spread fragment fragC within itself via fragB.',
         locations: [
           { line: 4, column: 41 },
           { line: 3, column: 31 },
@@ -236,12 +236,11 @@ describe('Validate: No circular fragment spreads', () => {
       fragment fragC on Dog { ...fragA, ...fragB }
     `).toDeepEqual([
       {
-        message: 'Cannot spread fragment "fragB" within itself.',
+        message: 'Cannot spread fragment fragB within itself.',
         locations: [{ line: 3, column: 31 }],
       },
       {
-        message:
-          'Cannot spread fragment "fragA" within itself via "fragB", "fragC".',
+        message: 'Cannot spread fragment fragA within itself via fragB, fragC.',
         locations: [
           { line: 2, column: 31 },
           { line: 3, column: 41 },
@@ -249,7 +248,7 @@ describe('Validate: No circular fragment spreads', () => {
         ],
       },
       {
-        message: 'Cannot spread fragment "fragB" within itself via "fragC".',
+        message: 'Cannot spread fragment fragB within itself via fragC.',
         locations: [
           { line: 3, column: 41 },
           { line: 4, column: 41 },

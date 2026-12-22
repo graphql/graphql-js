@@ -75,7 +75,7 @@ describe('Validate: Fragments on composite types', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "scalarFragment" cannot condition on non composite type "Boolean".',
+          'Fragment scalarFragment cannot condition on non composite type Boolean.',
         locations: [{ line: 2, column: 34 }],
       },
     ]);
@@ -89,7 +89,7 @@ describe('Validate: Fragments on composite types', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "scalarFragment" cannot condition on non composite type "FurColor".',
+          'Fragment scalarFragment cannot condition on non composite type FurColor.',
         locations: [{ line: 2, column: 34 }],
       },
     ]);
@@ -103,7 +103,7 @@ describe('Validate: Fragments on composite types', () => {
     `).toDeepEqual([
       {
         message:
-          'Fragment "inputFragment" cannot condition on non composite type "ComplexInput".',
+          'Fragment inputFragment cannot condition on non composite type ComplexInput.',
         locations: [{ line: 2, column: 33 }],
       },
     ]);
@@ -118,7 +118,7 @@ describe('Validate: Fragments on composite types', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Fragment cannot condition on non composite type "String".',
+        message: 'Fragment cannot condition on non composite type String.',
         locations: [{ line: 3, column: 16 }],
       },
     ]);

@@ -132,7 +132,7 @@ describe('Validate: Unique argument definition names', () => {
     `).toDeepEqual([
       {
         message:
-          'Argument "SomeObject.someField(foo:)" can only be defined once.',
+          'Argument SomeObject.someField(foo:) can only be defined once.',
         locations: [
           { line: 4, column: 11 },
           { line: 6, column: 11 },
@@ -140,7 +140,7 @@ describe('Validate: Unique argument definition names', () => {
       },
       {
         message:
-          'Argument "SomeInterface.someField(foo:)" can only be defined once.',
+          'Argument SomeInterface.someField(foo:) can only be defined once.',
         locations: [
           { line: 12, column: 11 },
           { line: 14, column: 11 },
@@ -148,7 +148,7 @@ describe('Validate: Unique argument definition names', () => {
       },
       {
         message:
-          'Argument "SomeObject.anotherField(bar:)" can only be defined once.',
+          'Argument SomeObject.anotherField(bar:) can only be defined once.',
         locations: [
           { line: 21, column: 11 },
           { line: 22, column: 11 },
@@ -156,14 +156,14 @@ describe('Validate: Unique argument definition names', () => {
       },
       {
         message:
-          'Argument "SomeInterface.anotherField(foo:)" can only be defined once.',
+          'Argument SomeInterface.anotherField(foo:) can only be defined once.',
         locations: [
           { line: 29, column: 11 },
           { line: 30, column: 11 },
         ],
       },
       {
-        message: 'Argument "@someDirective(foo:)" can only be defined once.',
+        message: 'Argument @someDirective(foo:) can only be defined once.',
         locations: [
           { line: 35, column: 9 },
           { line: 37, column: 9 },

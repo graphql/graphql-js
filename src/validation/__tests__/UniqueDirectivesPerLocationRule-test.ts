@@ -112,7 +112,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@directive" can only be used once at this location.',
+          'The directive @directive can only be used once at this location.',
         locations: [
           { line: 3, column: 15 },
           { line: 3, column: 26 },
@@ -129,7 +129,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@directive" can only be used once at this location.',
+          'The directive @directive can only be used once at this location.',
         locations: [
           { line: 3, column: 15 },
           { line: 3, column: 26 },
@@ -137,7 +137,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@directive" can only be used once at this location.',
+          'The directive @directive can only be used once at this location.',
         locations: [
           { line: 3, column: 15 },
           { line: 3, column: 37 },
@@ -154,7 +154,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@directiveA" can only be used once at this location.',
+          'The directive @directiveA can only be used once at this location.',
         locations: [
           { line: 3, column: 15 },
           { line: 3, column: 39 },
@@ -162,7 +162,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@directiveB" can only be used once at this location.',
+          'The directive @directiveB can only be used once at this location.',
         locations: [
           { line: 3, column: 27 },
           { line: 3, column: 51 },
@@ -179,7 +179,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@directive" can only be used once at this location.',
+          'The directive @directive can only be used once at this location.',
         locations: [
           { line: 2, column: 29 },
           { line: 2, column: 40 },
@@ -187,7 +187,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@directive" can only be used once at this location.',
+          'The directive @directive can only be used once at this location.',
         locations: [
           { line: 3, column: 15 },
           { line: 3, column: 26 },
@@ -211,7 +211,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 5, column: 14 },
           { line: 5, column: 29 },
@@ -219,7 +219,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 7, column: 25 },
           { line: 7, column: 40 },
@@ -227,7 +227,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 8, column: 23 },
           { line: 8, column: 38 },
@@ -235,7 +235,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 9, column: 31 },
           { line: 9, column: 46 },
@@ -243,7 +243,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 10, column: 23 },
           { line: 10, column: 38 },
@@ -251,7 +251,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 11, column: 23 },
           { line: 11, column: 38 },
@@ -275,7 +275,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 5, column: 21 },
           { line: 5, column: 36 },
@@ -283,7 +283,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 7, column: 32 },
           { line: 7, column: 47 },
@@ -291,7 +291,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 8, column: 30 },
           { line: 8, column: 45 },
@@ -299,7 +299,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 9, column: 38 },
           { line: 9, column: 53 },
@@ -307,7 +307,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 10, column: 30 },
           { line: 10, column: 45 },
@@ -315,7 +315,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 11, column: 30 },
           { line: 11, column: 45 },
@@ -333,7 +333,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 14 },
           { line: 5, column: 21 },
@@ -350,7 +350,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 25 },
           { line: 5, column: 32 },
@@ -358,7 +358,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 25 },
           { line: 6, column: 25 },
@@ -375,7 +375,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 30 },
           { line: 5, column: 23 },
@@ -383,7 +383,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
       },
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 30 },
           { line: 6, column: 30 },
@@ -400,7 +400,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 32 },
           { line: 4, column: 47 },
@@ -417,7 +417,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 39 },
           { line: 4, column: 54 },
@@ -435,7 +435,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 32 },
           { line: 5, column: 39 },
@@ -453,7 +453,7 @@ describe('Validate: Directives Are Unique Per Location', () => {
     `).toDeepEqual([
       {
         message:
-          'The directive "@nonRepeatable" can only be used once at this location.',
+          'The directive @nonRepeatable can only be used once at this location.',
         locations: [
           { line: 4, column: 39 },
           { line: 5, column: 39 },

@@ -129,7 +129,7 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "unless" on directive "@skip".',
+        message: 'Unknown argument unless on directive @skip.',
         locations: [{ line: 3, column: 19 }],
       },
     ]);
@@ -150,7 +150,7 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "if" on directive "@onField".',
+        message: 'Unknown argument if on directive @onField.',
         locations: [{ line: 3, column: 22 }],
       },
     ]);
@@ -163,8 +163,7 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message:
-          'Unknown argument "iff" on directive "@skip". Did you mean "if"?',
+        message: 'Unknown argument iff on directive @skip. Did you mean if?',
         locations: [{ line: 3, column: 19 }],
       },
     ]);
@@ -180,7 +179,7 @@ describe('Validate: Known argument names', () => {
       true,
     ).toDeepEqual([
       {
-        message: 'Unknown argument "iff" on directive "@skip".',
+        message: 'Unknown argument iff on directive @skip.',
         locations: [{ line: 3, column: 19 }],
       },
     ]);
@@ -198,7 +197,7 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "unknown" on fragment "withoutArg".',
+        message: 'Unknown argument unknown on fragment withoutArg.',
         locations: [{ line: 4, column: 25 }],
       },
     ]);
@@ -217,7 +216,7 @@ describe('Validate: Known argument names', () => {
     `).toDeepEqual([
       {
         message:
-          'Unknown argument "command" on fragment "withArg". Did you mean "dogCommand"?',
+          'Unknown argument command on fragment withArg. Did you mean dogCommand?',
         locations: [{ line: 4, column: 22 }],
       },
     ]);
@@ -238,7 +237,7 @@ describe('Validate: Known argument names', () => {
       true,
     ).toDeepEqual([
       {
-        message: 'Unknown argument "command" on fragment "withArg".',
+        message: 'Unknown argument command on fragment withArg.',
         locations: [{ line: 4, column: 22 }],
       },
     ]);
@@ -251,7 +250,7 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "unknown" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument unknown on field Dog.doesKnowCommand.',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -265,7 +264,7 @@ describe('Validate: Known argument names', () => {
     `).toDeepEqual([
       {
         message:
-          'Unknown argument "DogCommand" on field "Dog.doesKnowCommand". Did you mean "dogCommand"?',
+          'Unknown argument DogCommand on field Dog.doesKnowCommand. Did you mean dogCommand?',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -281,8 +280,7 @@ describe('Validate: Known argument names', () => {
       true,
     ).toDeepEqual([
       {
-        message:
-          'Unknown argument "DogCommand" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument DogCommand on field Dog.doesKnowCommand.',
         locations: [{ line: 3, column: 25 }],
       },
     ]);
@@ -295,11 +293,11 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "whoKnows" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument whoKnows on field Dog.doesKnowCommand.',
         locations: [{ line: 3, column: 25 }],
       },
       {
-        message: 'Unknown argument "unknown" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument unknown on field Dog.doesKnowCommand.',
         locations: [{ line: 3, column: 55 }],
       },
     ]);
@@ -321,11 +319,11 @@ describe('Validate: Known argument names', () => {
       }
     `).toDeepEqual([
       {
-        message: 'Unknown argument "unknown" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument unknown on field Dog.doesKnowCommand.',
         locations: [{ line: 4, column: 27 }],
       },
       {
-        message: 'Unknown argument "unknown" on field "Dog.doesKnowCommand".',
+        message: 'Unknown argument unknown on field Dog.doesKnowCommand.',
         locations: [{ line: 9, column: 31 }],
       },
     ]);
@@ -351,7 +349,7 @@ describe('Validate: Known argument names', () => {
         directive @test(arg: String) on FIELD_DEFINITION
       `).toDeepEqual([
         {
-          message: 'Unknown argument "unknown" on directive "@test".',
+          message: 'Unknown argument unknown on directive @test.',
           locations: [{ line: 3, column: 29 }],
         },
       ]);
@@ -366,8 +364,7 @@ describe('Validate: Known argument names', () => {
         directive @test(arg: String) on FIELD_DEFINITION
       `).toDeepEqual([
         {
-          message:
-            'Unknown argument "agr" on directive "@test". Did you mean "arg"?',
+          message: 'Unknown argument agr on directive @test. Did you mean arg?',
           locations: [{ line: 3, column: 29 }],
         },
       ]);
@@ -386,7 +383,7 @@ describe('Validate: Known argument names', () => {
         true,
       ).toDeepEqual([
         {
-          message: 'Unknown argument "agr" on directive "@test".',
+          message: 'Unknown argument agr on directive @test.',
           locations: [{ line: 3, column: 29 }],
         },
       ]);
@@ -399,7 +396,7 @@ describe('Validate: Known argument names', () => {
         }
       `).toDeepEqual([
         {
-          message: 'Unknown argument "unknown" on directive "@deprecated".',
+          message: 'Unknown argument unknown on directive @deprecated.',
           locations: [{ line: 3, column: 35 }],
         },
       ]);
@@ -413,7 +410,7 @@ describe('Validate: Known argument names', () => {
         directive @deprecated(arg: String) on FIELD
       `).toDeepEqual([
         {
-          message: 'Unknown argument "reason" on directive "@deprecated".',
+          message: 'Unknown argument reason on directive @deprecated.',
           locations: [{ line: 3, column: 35 }],
         },
       ]);
@@ -434,7 +431,7 @@ describe('Validate: Known argument names', () => {
         schema,
       ).toDeepEqual([
         {
-          message: 'Unknown argument "unknown" on directive "@test".',
+          message: 'Unknown argument unknown on directive @test.',
           locations: [{ line: 4, column: 36 }],
         },
       ]);
@@ -455,7 +452,7 @@ describe('Validate: Known argument names', () => {
         schema,
       ).toDeepEqual([
         {
-          message: 'Unknown argument "unknown" on directive "@test".',
+          message: 'Unknown argument unknown on directive @test.',
           locations: [{ line: 2, column: 35 }],
         },
       ]);

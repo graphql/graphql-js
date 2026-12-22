@@ -53,7 +53,7 @@ export function UniqueOperationNamesRule(
         if (knownOperationName != null) {
           context.reportError(
             new GraphQLError(
-              `There can be only one operation named "${operationName.value}".`,
+              `There can be only one operation named ${operationName.value}.`,
               { nodes: [knownOperationName, operationName] },
             ),
           );

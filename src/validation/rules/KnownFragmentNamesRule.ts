@@ -48,7 +48,7 @@ export function KnownFragmentNamesRule(context: ValidationContext): ASTVisitor {
       const fragment = context.getFragment(fragmentName);
       if (!fragment) {
         context.reportError(
-          new GraphQLError(`Unknown fragment "${fragmentName}".`, {
+          new GraphQLError(`Unknown fragment ${fragmentName}.`, {
             nodes: node.name,
           }),
         );

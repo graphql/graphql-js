@@ -45,7 +45,7 @@ export function UniqueDirectiveNamesRule(
       if (schema?.getDirective(directiveName)) {
         context.reportError(
           new GraphQLError(
-            `Directive "@${directiveName}" already exists in the schema. It cannot be redefined.`,
+            `Directive @${directiveName} already exists in the schema. It cannot be redefined.`,
             { nodes: node.name },
           ),
         );
@@ -56,7 +56,7 @@ export function UniqueDirectiveNamesRule(
       if (knownName) {
         context.reportError(
           new GraphQLError(
-            `There can be only one directive named "@${directiveName}".`,
+            `There can be only one directive named @${directiveName}.`,
             { nodes: [knownName, node.name] },
           ),
         );

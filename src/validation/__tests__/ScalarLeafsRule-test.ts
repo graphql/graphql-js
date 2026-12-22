@@ -37,7 +37,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "human" of type "Human" must have a selection of subfields. Did you mean "human { ... }"?',
+          'Field human of type Human must have a selection of subfields. Did you mean "human { ... }"?',
         locations: [{ line: 3, column: 9 }],
       },
     ]);
@@ -73,7 +73,7 @@ describe('Validate: Scalar leafs', () => {
     expectJSON(errors).toDeepEqual([
       {
         message:
-          'Field "human" of type "Human" must have at least one field selected.',
+          'Field human of type Human must have at least one field selected.',
       },
     ]);
   });
@@ -92,7 +92,7 @@ describe('Validate: Scalar leafs', () => {
     expectJSON(errors).toDeepEqual([
       {
         message:
-          'Field "name" must not have a selection since type "String" has no subfields.',
+          'Field name must not have a selection since type String has no subfields.',
         locations: [{ line: 1, column: 16 }],
       },
     ]);
@@ -106,7 +106,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "pets" of type "[Pet]" must have a selection of subfields. Did you mean "pets { ... }"?',
+          'Field pets of type [Pet] must have a selection of subfields. Did you mean "pets { ... }"?',
         locations: [{ line: 3, column: 17 }],
       },
     ]);
@@ -128,7 +128,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "barks" must not have a selection since type "Boolean" has no subfields.',
+          'Field barks must not have a selection since type Boolean has no subfields.',
         locations: [{ line: 3, column: 15 }],
       },
     ]);
@@ -142,7 +142,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "furColor" must not have a selection since type "FurColor" has no subfields.',
+          'Field furColor must not have a selection since type FurColor has no subfields.',
         locations: [{ line: 3, column: 18 }],
       },
     ]);
@@ -156,7 +156,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "doesKnowCommand" must not have a selection since type "Boolean" has no subfields.',
+          'Field doesKnowCommand must not have a selection since type Boolean has no subfields.',
         locations: [{ line: 3, column: 42 }],
       },
     ]);
@@ -170,7 +170,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "name" must not have a selection since type "String" has no subfields.',
+          'Field name must not have a selection since type String has no subfields.',
         locations: [{ line: 3, column: 33 }],
       },
     ]);
@@ -184,7 +184,7 @@ describe('Validate: Scalar leafs', () => {
     `).toDeepEqual([
       {
         message:
-          'Field "doesKnowCommand" must not have a selection since type "Boolean" has no subfields.',
+          'Field doesKnowCommand must not have a selection since type Boolean has no subfields.',
         locations: [{ line: 3, column: 61 }],
       },
     ]);

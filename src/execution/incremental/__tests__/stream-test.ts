@@ -820,7 +820,7 @@ describe('Execute: stream directive', () => {
             errors: [
               {
                 message:
-                  'Expected Iterable, but did not find one for field "Query.scalarListList".',
+                  'Expected Iterable, but did not find one for field Query.scalarListList.',
                 locations: [{ line: 1, column: 3 }],
                 path: ['scalarListList', 0],
               },

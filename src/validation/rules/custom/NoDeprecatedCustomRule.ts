@@ -78,7 +78,7 @@ export function NoDeprecatedCustomRule(context: ValidationContext): ASTVisitor {
       if (argDef && deprecationReason != null) {
         context.reportError(
           new GraphQLError(
-            `The argument "${argDef}" is deprecated. ${deprecationReason}`,
+            `The argument ${argDef} is deprecated. ${deprecationReason}`,
             { nodes: node },
           ),
         );
@@ -105,7 +105,7 @@ export function NoDeprecatedCustomRule(context: ValidationContext): ASTVisitor {
       if (enumValueDef && deprecationReason != null) {
         context.reportError(
           new GraphQLError(
-            `The enum value "${enumValueDef}" is deprecated. ${deprecationReason}`,
+            `The enum value ${enumValueDef} is deprecated. ${deprecationReason}`,
             { nodes: node },
           ),
         );

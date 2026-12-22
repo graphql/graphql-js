@@ -335,7 +335,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Argument "TestType.fieldWithObjectInput(input:)" has invalid value: Expected value of type "TestInputObject" to be an object, found: ["foo", "bar", "baz"].',
+                'Argument TestType.fieldWithObjectInput(input:) has invalid value: Expected value of type TestInputObject to be an object, found: ["foo", "bar", "baz"].',
               path: ['fieldWithObjectInput'],
               locations: [{ line: 3, column: 41 }],
             },
@@ -371,7 +371,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Argument "TestType.fieldWithObjectInput(input:)" has invalid value at .e: FaultyScalarErrorMessage',
+                'Argument TestType.fieldWithObjectInput(input:) has invalid value at .e: FaultyScalarErrorMessage',
               path: ['fieldWithObjectInput'],
               locations: [{ line: 3, column: 13 }],
               extensions: { code: 'FaultyScalarErrorExtensionCode' },
@@ -491,7 +491,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid default value: String cannot represent a non string value: 123',
+                'Variable $input has invalid default value: String cannot represent a non string value: 123',
               locations: [{ line: 1, column: 8 }],
             },
           ],
@@ -506,7 +506,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$v" has invalid default value: FaultyScalarErrorMessage',
+                'Variable $v has invalid default value: FaultyScalarErrorMessage',
               locations: [{ line: 1, column: 8 }],
               extensions: { code: 'FaultyScalarErrorExtensionCode' },
             },
@@ -526,7 +526,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid default value: Expected value of type "TestInputObject" not to include unknown field "aa". Did you mean "a"? Found: { c: "ok", aa: "x" }.',
+                'Variable $input has invalid default value: Expected value of type TestInputObject not to include unknown field aa. Did you mean a? Found: { c: "ok", aa: "x" }.',
               locations: [{ line: 1, column: 8 }],
             },
           ],
@@ -546,7 +546,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid default value: Expected value of type "TestInputObject" not to include unknown field "aa", found: { c: "ok", aa: "x" }.',
+                'Variable $input has invalid default value: Expected value of type TestInputObject not to include unknown field aa, found: { c: "ok", aa: "x" }.',
               locations: [{ line: 1, column: 8 }],
             },
           ],
@@ -650,7 +650,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value at .e: FaultyScalarErrorMessage',
+                'Variable $input has invalid value at .e: FaultyScalarErrorMessage',
               locations: [{ line: 2, column: 16 }],
               extensions: { code: 'FaultyScalarErrorExtensionCode' },
             },
@@ -666,7 +666,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value at .c: Expected value of non-null type "String!" not to be null.',
+                'Variable $input has invalid value at .c: Expected value of non-null type String! not to be null.',
               locations: [{ line: 2, column: 16 }],
             },
           ],
@@ -680,7 +680,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value: Expected value of type "TestInputObject" to be an object, found: "foo bar".',
+                'Variable $input has invalid value: Expected value of type TestInputObject to be an object, found: "foo bar".',
               locations: [{ line: 2, column: 16 }],
             },
           ],
@@ -694,7 +694,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value: Expected value of type "TestInputObject" to include required field "c", found: { a: "foo", b: "bar" }.',
+                'Variable $input has invalid value: Expected value of type TestInputObject to include required field c, found: { a: "foo", b: "bar" }.',
               locations: [{ line: 2, column: 16 }],
             },
           ],
@@ -713,12 +713,12 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value at .na: Expected value of type "TestInputObject" to include required field "c", found: { a: "foo" }.',
+                'Variable $input has invalid value at .na: Expected value of type TestInputObject to include required field c, found: { a: "foo" }.',
               locations: [{ line: 2, column: 18 }],
             },
             {
               message:
-                'Variable "$input" has invalid value: Expected value of type "TestNestedInputObject" to include required field "nb", found: { na: { a: "foo" } }.',
+                'Variable $input has invalid value: Expected value of type TestNestedInputObject to include required field nb, found: { na: { a: "foo" } }.',
               locations: [{ line: 2, column: 18 }],
             },
           ],
@@ -735,7 +735,7 @@ describe('Execute: Handles inputs', () => {
           errors: [
             {
               message:
-                'Variable "$input" has invalid value: Expected value of type "TestInputObject" not to include unknown field "extra", found: { a: "foo", b: "bar", c: "baz", extra: "dog" }.',
+                'Variable $input has invalid value: Expected value of type TestInputObject not to include unknown field extra, found: { a: "foo", b: "bar", c: "baz", extra: "dog" }.',
               locations: [{ line: 2, column: 16 }],
             },
           ],
@@ -910,7 +910,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" has invalid value: Expected a value of non-null type "String!" to be provided.',
+              'Variable $value has invalid value: Expected a value of non-null type String! to be provided.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -929,7 +929,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" has invalid value: Expected value of non-null type "String!" not to be null.',
+              'Variable $value has invalid value: Expected value of non-null type String! not to be null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -975,7 +975,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Argument "TestType.fieldWithNonNullableStringInput(input:)" of required type "String!" was not provided.',
+              'Argument TestType.fieldWithNonNullableStringInput(input:) of required type String! was not provided.',
             locations: [{ line: 1, column: 3 }],
             path: ['fieldWithNonNullableStringInput'],
           },
@@ -995,7 +995,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" has invalid value: String cannot represent a non string value: [1, 2, 3]',
+              'Variable $value has invalid value: String cannot represent a non string value: [1, 2, 3]',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -1023,7 +1023,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Argument "TestType.fieldWithNonNullableStringInput(input:)" has invalid value: Expected variable "$foo" provided to type "String!" to provide a runtime value.',
+              'Argument TestType.fieldWithNonNullableStringInput(input:) has invalid value: Expected variable $foo provided to type String! to provide a runtime value.',
             locations: [{ line: 3, column: 50 }],
             path: ['fieldWithNonNullableStringInput'],
           },
@@ -1166,7 +1166,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" has invalid value: Expected value of non-null type "[String]!" not to be null.',
+              'Variable $input has invalid value: Expected value of non-null type [String]! not to be null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -1229,7 +1229,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" has invalid value at [1]: Expected value of non-null type "String!" not to be null.',
+              'Variable $input has invalid value at [1]: Expected value of non-null type String! not to be null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -1248,7 +1248,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" has invalid value: Expected value of non-null type "[String!]!" not to be null.',
+              'Variable $input has invalid value: Expected value of non-null type [String!]! not to be null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -1278,7 +1278,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" has invalid value at [1]: Expected value of non-null type "String!" not to be null.',
+              'Variable $input has invalid value at [1]: Expected value of non-null type String! not to be null.',
             locations: [{ line: 2, column: 16 }],
           },
         ],
@@ -1297,7 +1297,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" expected value of type "TestType!" which cannot be used as an input type.',
+              'Variable $input expected value of type TestType! which cannot be used as an input type.',
             locations: [{ line: 2, column: 24 }],
           },
         ],
@@ -1316,7 +1316,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$input" expected value of type "UnknownType!" which cannot be used as an input type.',
+              'Variable $input expected value of type UnknownType! which cannot be used as an input type.',
             locations: [{ line: 2, column: 24 }],
           },
         ],
@@ -1363,7 +1363,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Argument "TestType.fieldWithDefaultArgumentValue(input:)" has invalid value: String cannot represent a non string value: WRONG_TYPE',
+              'Argument TestType.fieldWithDefaultArgumentValue(input:) has invalid value: String cannot represent a non string value: WRONG_TYPE',
             locations: [{ line: 3, column: 48 }],
             path: ['fieldWithDefaultArgumentValue'],
           },
@@ -1418,7 +1418,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Argument "TestTypeWithInvalidDefaultArgumentValue.fieldWithInvalidDefaultArgumentValue(input:)" has invalid default value: String cannot represent a non string value: 123',
+              'Argument TestTypeWithInvalidDefaultArgumentValue.fieldWithInvalidDefaultArgumentValue(input:) has invalid default value: String cannot represent a non string value: 123',
             locations: [{ line: 1, column: 3 }],
             path: ['fieldWithInvalidDefaultArgumentValue'],
           },
@@ -1444,7 +1444,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Argument "TestTypeWithInvalidNestedDefaultArgumentValue.fieldWithInvalidNestedDefaultArgumentValue(input:)" has invalid default value: Expected value of type "String" to be valid, found: 123.',
+              'Argument TestTypeWithInvalidNestedDefaultArgumentValue.fieldWithInvalidNestedDefaultArgumentValue(input:) has invalid default value: Expected value of type String to be valid, found: 123.',
             locations: [{ line: 1, column: 3 }],
             path: ['fieldWithInvalidNestedDefaultArgumentValue'],
           },
@@ -1469,7 +1469,7 @@ describe('Execute: Handles inputs', () => {
 
     function invalidValueError(value: number, index: number) {
       return {
-        message: `Variable "$input" has invalid value at [${index}]: String cannot represent a non string value: ${value}`,
+        message: `Variable $input has invalid value at [${index}]: String cannot represent a non string value: ${value}`,
         locations: [{ line: 2, column: 14 }],
       };
     }
@@ -1572,7 +1572,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" defined by fragment "a" of required type "String!" was not provided.',
+              'Variable $value defined by fragment a of required type String! was not provided.',
             locations: [{ line: 3, column: 11 }],
           },
         ],
@@ -1621,7 +1621,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" defined by fragment "a" has invalid default value: String cannot represent a non string value: 123',
+              'Variable $value defined by fragment a has invalid default value: String cannot represent a non string value: 123',
             locations: [{ line: 1, column: 9 }],
           },
         ],
@@ -1637,7 +1637,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$v" defined by fragment "F" has invalid default value: FaultyScalarErrorMessage',
+              'Variable $v defined by fragment F has invalid default value: FaultyScalarErrorMessage',
             locations: [{ line: 1, column: 9 }],
             extensions: { code: 'FaultyScalarErrorExtensionCode' },
           },
@@ -1659,7 +1659,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" expected value of type "TestType!" which cannot be used as an input type.',
+              'Variable $value expected value of type TestType! which cannot be used as an input type.',
             locations: [{ line: 5, column: 28 }],
           },
         ],
@@ -1700,7 +1700,7 @@ describe('Execute: Handles inputs', () => {
         errors: [
           {
             message:
-              'Variable "$value" defined by fragment "a" has invalid value: Expected value of non-null type "String!" not to be null.',
+              'Variable $value defined by fragment a has invalid value: Expected value of non-null type String! not to be null.',
             locations: [{ line: 3, column: 23 }],
           },
         ],

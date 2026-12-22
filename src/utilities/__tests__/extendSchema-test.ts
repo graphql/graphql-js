@@ -1183,7 +1183,7 @@ describe('extendSchema', () => {
     const extendAST = parse('extend schema @unknown');
 
     expect(() => extendSchema(schema, extendAST)).to.throw(
-      'Unknown directive "@unknown".',
+      'Unknown directive @unknown.',
     );
   });
 
@@ -1193,13 +1193,13 @@ describe('extendSchema', () => {
     expect(() =>
       extendSchema(schema, extension, { hideSuggestions: null }),
     ).to.throw(
-      'Cannot extend type "QueryXYZ" because it is not defined. Did you mean "Query"?',
+      'Cannot extend type QueryXYZ because it is not defined. Did you mean Query?',
     );
     expect(() => extendSchema(schema, extension, { hideSuggestions: true }))
       .to.throw()
       .with.property(
         'message',
-        'Cannot extend type "QueryXYZ" because it is not defined.',
+        'Cannot extend type QueryXYZ because it is not defined.',
       );
   });
 
@@ -1219,7 +1219,7 @@ describe('extendSchema', () => {
       }
     `);
     expect(() => extendSchema(schema, ast, { assumeValidSDL: true })).to.throw(
-      'Unknown type: "UnknownType".',
+      'Unknown type: UnknownType.',
     );
   });
 
@@ -1230,7 +1230,7 @@ describe('extendSchema', () => {
     `);
 
     expect(() => extendSchema(schema, extendAST)).to.throw(
-      'Directive "@include" already exists in the schema. It cannot be redefined.',
+      'Directive @include already exists in the schema. It cannot be redefined.',
     );
   });
 
@@ -1247,7 +1247,7 @@ describe('extendSchema', () => {
     `);
 
     expect(() => extendSchema(schema, extendAST)).to.throw(
-      'Enum value "SomeEnum.ONE" already exists in the schema. It cannot also be defined in this type extension.',
+      'Enum value SomeEnum.ONE already exists in the schema. It cannot also be defined in this type extension.',
     );
   });
 
