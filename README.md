@@ -4,6 +4,7 @@ The JavaScript reference implementation for GraphQL, a query language for APIs c
 
 [![npm version](https://badge.fury.io/js/graphql.svg)](https://badge.fury.io/js/graphql)
 [![Build Status](https://github.com/graphql/graphql-js/actions/workflows/push.yml/badge.svg?branch=17.x.x)](https://github.com/graphql/graphql-js/actions/workflows/push.yml?query=branch%3A17.x.x)
+[![Socket Badge](https://badge.socket.dev/npm/package/graphql)](https://socket.dev/npm/package/graphql)
 
 See more complete documentation at https://graphql.org/ and
 https://graphql.org/graphql-js/.
