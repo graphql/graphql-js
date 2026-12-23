@@ -948,47 +948,33 @@ function collectReferencedTypes(
   typeSet: Set<GraphQLNamedType>,
 ): Set<GraphQLNamedType> {
   const namedType = getNamedType(type);
+
   if (!typeSet.has(namedType)) {
-    collectNamedType(namedType, typeSet);
-  }
-  return typeSet;
-}
-
-function collectNamedType(
-  namedType: GraphQLNamedType,
-  typeSet: Set<GraphQLNamedType>,
-): void {
-  typeSet.add(namedType);
-  if (isObjectType(namedType) || isInterfaceType(namedType)) {
-    for (const interfaceType of namedType.getInterfaces()) {
-      collectReferencedTypes(interfaceType, typeSet);
-    }
-
-    const fields = namedType.getFields();
-    for (const fieldName of Object.keys(fields)) {
-      const field = fields[fieldName];
-      const fieldType = getNamedType(field.type);
-      if (!typeSet.has(fieldType)) {
-        collectNamedType(fieldType, typeSet);
+    typeSet.add(namedType);
+    if (isUnionType(namedType)) {
+      for (const memberType of namedType.getTypes()) {
+        collectReferencedTypes(memberType, typeSet);
       }
-      for (const arg of field.args) {
-        const argType = getNamedType(arg.type);
-        if (!typeSet.has(argType)) {
-          collectNamedType(argType, typeSet);
+    } else if (isObjectType(namedType) || isInterfaceType(namedType)) {
+      for (const interfaceType of namedType.getInterfaces()) {
+        collectReferencedTypes(interfaceType, typeSet);
+      }
+
+      const fields = namedType.getFields();
+      for (const fieldName of Object.keys(fields)) {
+        const field = fields[fieldName];
+        collectReferencedTypes(field.type, typeSet);
+        for (const arg of field.args) {
+          collectReferencedTypes(arg.type, typeSet);
         }
       }
-    }
-  } else if (isUnionType(namedType)) {
-    for (const memberType of namedType.getTypes()) {
-      collectReferencedTypes(memberType, typeSet);
-    }
-  } else if (isInputObjectType(namedType)) {
-    const fields = namedType.getFields();
-    for (const fieldName of Object.keys(fields)) {
-      const fieldType = getNamedType(fields[fieldName].type);
-      if (!typeSet.has(fieldType)) {
-        collectNamedType(fieldType, typeSet);
+    } else if (isInputObjectType(namedType)) {
+      const fields = namedType.getFields();
+      for (const fieldName of Object.keys(fields)) {
+        collectReferencedTypes(fields[fieldName].type, typeSet);
       }
     }
   }
+
+  return typeSet;
 }
