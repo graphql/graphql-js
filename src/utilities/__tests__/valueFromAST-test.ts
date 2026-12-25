@@ -7,7 +7,7 @@ import { assert, expect } from 'chai';
 import { identityFunc } from '../../jsutils/identityFunc.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 
-import { parseValue } from '../../language/parser.ts';
+import { parseConstValue, parseValue } from '../../language/parser.ts';
 
 import type { GraphQLInputType } from '../../type/definition.ts';
 import {
@@ -286,6 +286,39 @@ describe('valueFromAST', () => {
     );
     expectValueFrom('{}', testOneOfInputObj).to.equal(undefined);
     expectValueFrom('{ c: "abc" }', testOneOfInputObj).to.equal(undefined);
+  });
+
+  it('uses default values provided as values or literals', () => {
+    const inputObj = new GraphQLInputObjectType({
+      name: 'TestInputWithDefaults',
+      fields: {
+        value: { type: GraphQLInt, default: { value: 42 } },
+        literal: {
+          type: new GraphQLNonNull(GraphQLInt),
+          default: { literal: parseConstValue('5') },
+        },
+        nullable: {
+          type: GraphQLInt,
+          default: { literal: parseConstValue('null') },
+        },
+      },
+    });
+
+    expectValueFrom('{}', inputObj).to.deep.equal({
+      value: 42,
+      literal: 5,
+      nullable: null,
+    });
+    expectValueFrom(
+      '{ value: $foo, literal: $foo }',
+      inputObj,
+      {},
+    ).to.deep.equal({ value: 42, literal: 5, nullable: null });
+    expectValueFrom(
+      '{ value: 1, literal: 2, nullable: 3 }',
+      inputObj,
+    ).to.deep.equal({ value: 1, literal: 2, nullable: 3 });
+    expectValueFrom('{ literal: null }', inputObj).to.equal(undefined);
   });
 
   it('accepts variable values assuming already coerced', () => {
