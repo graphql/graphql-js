@@ -16,6 +16,8 @@ import {
   isNonNullType,
 } from '../type/definition.ts';
 
+import { coerceDefaultValue } from './coerceInputValue.ts';
+
 /**
  * Produces a JavaScript value given a GraphQL Value AST.
  *
@@ -167,8 +169,9 @@ export function valueFromAST(
     for (const field of Object.values(fieldDefs)) {
       const fieldNode = fieldNodes.get(field.name);
       if (fieldNode == null || isMissingVariable(fieldNode.value, variables)) {
-        if (field.defaultValue !== undefined) {
-          coercedObj[field.name] = field.defaultValue;
+        const coercedDefaultValue = coerceDefaultValue(field);
+        if (coercedDefaultValue !== undefined) {
+          coercedObj[field.name] = coercedDefaultValue;
         } else if (isNonNullType(field.type)) {
           return; // Invalid: intentionally return no value.
         }
