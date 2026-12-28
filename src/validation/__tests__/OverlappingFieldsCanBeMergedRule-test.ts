@@ -861,6 +861,38 @@ second line"""
     expect(errors[0].locations?.[0].line).to.equal(4);
   });
 
+  it('compares forwarded variables through distinct written callers', () => {
+    const schema = buildSchema(
+      'type Query { child: Query value(arg: Int): Int }',
+    );
+    const document = parse(
+      `
+        {
+          equal: child { ...Outer(x: 1) child { ...Outer(x: 1) } }
+          different: child { ...Outer(x: 1) child { ...Outer(x: 2) } }
+        }
+        fragment Outer($x: Int) on Query { ...Middle(x: $x) }
+        fragment Middle($x: Int) on Query { ...Inner(x: $x) }
+        fragment Inner($x: Int) on Query {
+          value(arg: $x)
+          child { value(arg: $x) }
+        }
+      `,
+      { experimentalFragmentArguments: true },
+    );
+    const errors = validate(schema, document, [
+      OverlappingFieldsCanBeMergedRule,
+    ]);
+    expect(errors.map((error) => error.locations)).to.deep.equal([
+      [
+        { line: 4, column: 45 },
+        { line: 10, column: 19 },
+        { line: 10, column: 11 },
+        { line: 9, column: 11 },
+      ],
+    ]);
+  });
+
   it('keeps variable scopes separate when fields share their argument nodes', () => {
     const schema = buildSchema('type Query { value(arg: Int): Int }');
     const document = parse(
