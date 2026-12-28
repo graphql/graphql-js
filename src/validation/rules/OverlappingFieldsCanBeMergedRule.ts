@@ -198,11 +198,13 @@ interface ArgumentComparison {
   sameStructure: boolean;
   valuesWithVariables: ReadonlyArray<ValueInfo>;
 }
-type FieldDetailsList = Array<FieldDetails>;
-interface OverlappingFields {
-  responseName: string;
-  fieldDetailsList1: FieldDetailsList;
-  fieldDetailsList2: FieldDetailsList;
+interface SelectionGroups<T> extends AccumulatorMap<string, T> {
+  overlaps?: Map<SelectionGroups<T>, Array<OverlappingGroup<T>>>;
+}
+interface OverlappingGroup<T> {
+  name: string;
+  first: ReadonlyArray<T>;
+  second: ReadonlyArray<T>;
 }
 // Equivalent spreads share a scope. The signature identifies declarations;
 // object identity distinguishes scopes with different fragment arguments.
@@ -217,10 +219,9 @@ interface FragmentSpread {
 type FragmentSpreads = ReadonlyArray<FragmentSpread>;
 
 interface CollectFieldsResult {
-  groupedFieldSet: AccumulatorMap<string, FieldDetails>;
+  groupedFieldSet: SelectionGroups<FieldDetails>;
   spreads: ReadonlyArray<FragmentSpreadNode>;
   byScope?: Map<VariableScope | undefined, FragmentSpreads>;
-  overlappingFields?: Map<CollectFieldsResult, Array<OverlappingFields>>;
 }
 type ArgumentNodes =
   | ReadonlyArray<ArgumentNode>
@@ -734,13 +735,13 @@ function collectConflictsBetween(
   // maps, each field from the first field map must be compared to every field
   // in the second field map to find potential conflicts.
   for (const {
-    responseName,
-    fieldDetailsList1,
-    fieldDetailsList2,
-  } of getOverlappingFields(
+    name: responseName,
+    first: fieldDetailsList1,
+    second: fieldDetailsList2,
+  } of getOverlappingGroups(
     ruleContext,
-    collectFieldsResult1,
-    collectFieldsResult2,
+    collectFieldsResult1.groupedFieldSet,
+    collectFieldsResult2.groupedFieldSet,
   )) {
     for (const fieldDetails1 of fieldDetailsList1) {
       for (const fieldDetails2 of fieldDetailsList2) {
@@ -762,38 +763,29 @@ function collectConflictsBetween(
   }
 }
 
-function getOverlappingFields(
+// The groups belong to this validation. Cache their matching names here
+// so different scopes can reuse them while comparing their own arguments.
+function getOverlappingGroups<T>(
   ruleContext: RuleContext,
-  collectFieldsResult1: CollectFieldsResult,
-  collectFieldsResult2: CollectFieldsResult,
-): Array<OverlappingFields> {
-  // Matching response names is independent of variable scopes. Reuse that
-  // matching across scopes, while still comparing fields in their own scope.
-  const byCollectFieldsResult = (collectFieldsResult1.overlappingFields ??=
-    new Map());
-  const cached = byCollectFieldsResult.get(collectFieldsResult2);
+  first: SelectionGroups<T>,
+  second: SelectionGroups<T>,
+): Array<OverlappingGroup<T>> {
+  const cache = (first.overlaps ??= new Map());
+  const cached = cache.get(second);
   if (cached !== undefined) {
     return cached;
   }
-  const overlappingFields: Array<OverlappingFields> = [];
-  for (const [
-    responseName,
-    fieldDetailsList1,
-  ] of collectFieldsResult1.groupedFieldSet.entries()) {
-    // A field map can participate in many distinct comparisons.
+
+  const overlaps: Array<OverlappingGroup<T>> = [];
+  for (const [name, selections] of first) {
     spendComplexityBudget(ruleContext, 1);
-    const fieldDetailsList2 =
-      collectFieldsResult2.groupedFieldSet.get(responseName);
-    if (fieldDetailsList2 != null) {
-      overlappingFields.push({
-        responseName,
-        fieldDetailsList1,
-        fieldDetailsList2,
-      });
+    const other = second.get(name);
+    if (other !== undefined) {
+      overlaps.push({ name, first: selections, second: other });
     }
   }
-  byCollectFieldsResult.set(collectFieldsResult2, overlappingFields);
-  return overlappingFields;
+  cache.set(second, overlaps);
+  return overlaps;
 }
 
 // Determines if there is a conflict between two particular fields, including
@@ -1189,7 +1181,7 @@ function collectFieldsImpl(
   validationContext: ValidationContext,
   parentType: Maybe<GraphQLNamedType>,
   selectionSet: SelectionSetNode,
-  groupedFieldSet: AccumulatorMap<string, FieldDetails>,
+  groupedFieldSet: SelectionGroups<FieldDetails>,
   fragmentSpreads: Array<FragmentSpreadNode>,
 ): void {
   for (const selection of selectionSet.selections) {
