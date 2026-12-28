@@ -4,6 +4,7 @@ import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import type { ConstObjectFieldNode, ConstValueNode } from '../language/ast.ts';
 import { Kind } from '../language/kinds.ts';
+import { assertName } from '../type/assertName.ts';
 import type { GraphQLInputType } from '../type/definition.ts';
 import {
   assertLeafType,
@@ -186,7 +187,7 @@ export function defaultScalarValueToLiteral(value: unknown): ConstValueNode {
         if (fieldValue !== undefined) {
           fields.push({
             kind: Kind.OBJECT_FIELD,
-            name: { kind: Kind.NAME, value: fieldName },
+            name: { kind: Kind.NAME, value: assertName(fieldName) },
             value: defaultScalarValueToLiteral(fieldValue),
           });
         }
