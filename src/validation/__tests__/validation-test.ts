@@ -17,6 +17,8 @@ import { buildSchema } from '../../utilities/buildASTSchema.ts';
 
 import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule.ts';
 import { KnownTypeNamesRule } from '../rules/KnownTypeNamesRule.ts';
+import { NoUnusedVariablesRule } from '../rules/NoUnusedVariablesRule.ts';
+import { VariablesInAllowedPositionRule } from '../rules/VariablesInAllowedPositionRule.ts';
 import { specifiedRules } from '../specifiedRules.ts';
 import { validate, validateSDL } from '../validate.ts';
 import type { ValidationContext } from '../ValidationContext.ts';
@@ -123,6 +125,21 @@ describe('Validate: Supports full validation', () => {
     const errors = validate(testSchema, doc, [
       withRemainingFragmentWork(0),
       ...specifiedRules,
+    ]);
+    expectJSON(errors).toDeepEqual([]);
+  });
+
+  it('skips variable usage checks that require a definition', () => {
+    const doc = parse(`
+      query First { ...Card }
+      query Second { ...Card ...Name }
+      fragment Card on QueryRoot { ...Name }
+      fragment Name on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      withRemainingFragmentWork(0),
+      NoUnusedVariablesRule,
+      VariablesInAllowedPositionRule,
     ]);
     expectJSON(errors).toDeepEqual([]);
   });
