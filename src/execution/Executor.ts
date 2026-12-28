@@ -1102,8 +1102,6 @@ export class Executor<
       returnType,
     );
 
-    // This is specified as a simple map, however we're optimizing the path
-    // where the list contains no Promises by avoiding creating another Promise.
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
     let index = 0;
@@ -1174,6 +1172,7 @@ export class Executor<
       throw error;
     }
 
+    // Return the array directly if every collected item completed synchronously.
     return containsPromise
       ? this.promiseAll(completedResults)
       : completedResults;
