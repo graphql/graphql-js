@@ -3,6 +3,8 @@ import { describe, it } from 'mocha';
 
 import { expectJSON } from '../../__testUtils__/expectJSON';
 
+import { DEFAULT_SUGGESTION_BUDGET } from '../../jsutils/suggestionList';
+
 import { GraphQLError } from '../../error/GraphQLError';
 
 import type { DirectiveNode } from '../../language/ast';
@@ -11,6 +13,8 @@ import { parse } from '../../language/parser';
 import { buildSchema } from '../../utilities/buildASTSchema';
 import { TypeInfo } from '../../utilities/TypeInfo';
 
+import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule';
+import { KnownArgumentNamesRule } from '../rules/KnownArgumentNamesRule';
 import { validate } from '../validate';
 import { validationAbortedError } from '../validationAbortedError';
 import type { ValidationContext } from '../ValidationContext';
@@ -18,6 +22,27 @@ import type { ValidationContext } from '../ValidationContext';
 import { testSchema } from './harness';
 
 describe('Validate: Supports full validation', () => {
+  it('shares the suggestion allowance across rules in one validation', () => {
+    const schema = buildSchema('type Query { name(id: Int): String }');
+    const doc = parse('{ nam name(i: 1) }');
+    const rules = [FieldsOnCorrectTypeRule, KnownArgumentNamesRule];
+    const errors = validate(schema, doc, [
+      (context) => {
+        context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET);
+        return {};
+      },
+      ...rules,
+    ]);
+    expect(errors.map((err) => err.message)).to.deep.equal([
+      'Cannot query field "nam" on type "Query".',
+      'Unknown argument "i" on field "Query.name".',
+    ]);
+    const freshErrors = validate(schema, doc, rules);
+    expect(
+      freshErrors.every((err) => err.message.includes('Did you mean')),
+    ).to.equal(true);
+  });
+
   it('handles a rule abort without discarding previous errors', () => {
     const errors = validate(testSchema, parse('{ human { name } }'), [
       (context) => ({

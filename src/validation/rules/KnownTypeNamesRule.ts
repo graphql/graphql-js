@@ -88,6 +88,7 @@ export function KnownTypeNamesRule(
                 enumerableKeys(existingTypesMap),
                 enumerableKeys(definedTypes),
               ),
+              context.suggestionBudget,
             );
         context.reportError(
           new GraphQLError(

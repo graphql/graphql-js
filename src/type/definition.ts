@@ -3662,6 +3662,7 @@ export class GraphQLEnumType /* <T> */ {
    * @param valueNode - AST value literal to parse.
    * @param _variables - Runtime variable values; ignored because enum literals cannot contain variables.
    * @param hideSuggestions - Omit suggestions from error messages.
+   * @param suggestionBudget - Shared work allowance for computing error suggestions.
    * @returns The internal enum value represented by the literal.
    * @example
    * ```ts
@@ -3685,13 +3686,19 @@ export class GraphQLEnumType /* <T> */ {
     valueNode: ValueNode,
     _variables: Maybe<ObjMap<unknown>>,
     hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
   ): Maybe<any> /* T */ {
     // Note: variables will be resolved to a value before calling this function.
     if (valueNode.kind !== Kind.ENUM) {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         { nodes: valueNode },
       );
     }
@@ -3701,7 +3708,12 @@ export class GraphQLEnumType /* <T> */ {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Value "${valueStr}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         { nodes: valueNode },
       );
     }

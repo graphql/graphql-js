@@ -101,6 +101,7 @@ export function PossibleTypeExtensionsRule(
           enumerableKeys(definedTypes),
           enumerableKeys(schema?.getTypeMap() ?? {}),
         ),
+        context.suggestionBudget,
       );
       context.reportError(
         new GraphQLError(

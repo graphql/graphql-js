@@ -2,6 +2,7 @@
 import type { Maybe } from '../jsutils/Maybe';
 import type { ObjMap } from '../jsutils/ObjMap';
 import { SetMap } from '../jsutils/SetMap';
+import { SuggestionBudget } from '../jsutils/suggestionList';
 
 import type { GraphQLError } from '../error/GraphQLError';
 
@@ -48,6 +49,8 @@ interface VariableUsage {
  * @internal
  */
 export class ASTValidationContext {
+  /** @internal */
+  suggestionBudget = new SuggestionBudget();
   private _remainingFragmentWork: number = 50_000;
   private _ast: DocumentNode;
   private _onError: (error: GraphQLError) => void;
