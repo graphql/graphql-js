@@ -3,7 +3,7 @@
 import { devAssert } from '../jsutils/devAssert.ts';
 import { didYouMean } from '../jsutils/didYouMean.ts';
 import { identityFunc } from '../jsutils/identityFunc.ts';
-import { inspect } from '../jsutils/inspect.ts';
+import { inspect, truncateString } from '../jsutils/inspect.ts';
 import { instanceOf } from '../jsutils/instanceOf.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
 import { keyValMap } from '../jsutils/keyValMap.ts';
@@ -4410,8 +4410,9 @@ export class GraphQLEnumType /* <T> */ implements GraphQLSchemaElement {
 
     const enumValue = this.getValue(inputValue);
     if (enumValue == null) {
+      const valueStr = truncateString(inputValue);
       throw new GraphQLError(
-        `Value "${inputValue}" does not exist in "${this.name}" enum.` +
+        `Value "${valueStr}" does not exist in "${this.name}" enum.` +
           didYouMeanEnumValue(
             this,
             inputValue,
