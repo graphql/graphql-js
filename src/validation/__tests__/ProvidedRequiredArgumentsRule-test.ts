@@ -416,6 +416,23 @@ describe('Validate: Provided required arguments', () => {
       ]);
     });
 
+    it('reports the declared type even when it is unknown', () => {
+      expectErrors(`
+        {
+          ...F
+        }
+        fragment F($items: [Missing!]!) on Query {
+          foo
+        }
+      `).toDeepEqual([
+        {
+          message:
+            'Fragment "F" argument "items" of type "[Missing!]!" is required, but it was not provided.',
+          locations: [{ line: 3, column: 11 }],
+        },
+      ]);
+    });
+
     it('Supplies required variables', () => {
       expectValid(`
           {
