@@ -55,7 +55,7 @@ export class ASTValidationContext {
     operations: ReadonlyArray<OperationDefinitionNode>,
   ): ReadonlyArray<FragmentDefinitionNode>;
   /** @internal */
-  spendFragmentWork(cost: number): void;
+  spendFragmentWork<T>(items: ReadonlyArray<T> | ReadonlySet<string>): void;
 }
 
 export class SDLValidationContext extends ASTValidationContext {
