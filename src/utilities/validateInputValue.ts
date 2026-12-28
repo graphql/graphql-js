@@ -197,6 +197,7 @@ function validateInputValueImpl(
 
     const fieldDefs = type.getFields();
 
+    let printedValue: string | undefined;
     // Schema lookup can also find inherited and non-enumerable fields.
     let matchedFieldCount = 0;
     let nullField: string | undefined;
@@ -211,7 +212,7 @@ function validateInputValueImpl(
             onError,
             `Expected value of type "${type}" to include required field "${
               field.name
-            }", found: ${inspect(inputValue)}.`,
+            }", found: ${(printedValue ??= inspect(inputValue))}.`,
             path,
           );
         }
@@ -249,7 +250,7 @@ function validateInputValueImpl(
           onError,
           `Expected value of type "${type}" not to include unknown field "${fieldName}"${
             suggestion ? `.${suggestion} Found` : ', found'
-          }: ${inspect(inputValue)}.`,
+          }: ${(printedValue ??= inspect(inputValue))}.`,
           path,
         );
       }
