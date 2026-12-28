@@ -13,6 +13,10 @@ export default function suggestionList(
   input: string,
   options: Candidates,
 ): Array<string> {
+  return rankedSuggestions(input, options);
+}
+
+function rankedSuggestions(input: string, options: Candidates): Array<string> {
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
 
