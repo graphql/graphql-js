@@ -89,6 +89,7 @@ export function KnownTypeNamesRule(
                 enumerableKeys(existingTypesMap),
                 definedTypeNames,
               ),
+              context.suggestionBudget,
             ),
           );
         }
