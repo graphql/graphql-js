@@ -294,7 +294,7 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
     shouldDefer(parentDeferUsages: undefined | DeferUsageSet, deferUsages: DeferUsageSet): boolean;
     handleStream(index: number, path: Path, iterator: ListIterator, streamUsage: StreamUsage, info: GraphQLResolveInfo, itemType: GraphQLOutputType): void;
     buildStreamItemQueue(initialIndex: number, streamPath: Path, iterator: ListIterator, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): Queue<StreamItemResult>;
-    completeStreamItem(itemPath: Path, item: unknown, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): PromiseLike<StreamItemResult> | StreamItemResult;
+    completeStreamItem(itemPath: Path, rawItem: unknown, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemType: GraphQLOutputType): PromiseLike<StreamItemResult> | StreamItemResult;
     buildStreamItemResult(item: unknown): StreamItemResult;
     cancelWorkAt(path: Path | undefined, error: GraphQLError): void;
 }

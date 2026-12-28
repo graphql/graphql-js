@@ -13,11 +13,12 @@ const suggestionList_ts_1 = require("../jsutils/suggestionList.js");
 const ensureGraphQLError_ts_1 = require("../error/ensureGraphQLError.js");
 const GraphQLError_ts_1 = require("../error/GraphQLError.js");
 const kinds_ts_1 = require("../language/kinds.js");
+const predicates_ts_1 = require("../language/predicates.js");
 const printer_ts_1 = require("../language/printer.js");
 const definition_ts_1 = require("../type/definition.js");
 const replaceVariables_ts_1 = require("./replaceVariables.js");
 function validateInputValue(inputValue, type, onError, hideSuggestions, suggestionBudget = new suggestionList_ts_1.SuggestionBudget()) {
-    return validateInputValueImpl(inputValue, type, onError, hideSuggestions, suggestionBudget, undefined);
+    validateInputValueImpl(inputValue, type, onError, hideSuggestions, suggestionBudget, undefined);
 }
 function validateInputValueImpl(inputValue, type, onError, hideSuggestions, suggestionBudget, path) {
     if ((0, definition_ts_1.isNonNullType)(type)) {
@@ -32,7 +33,7 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, sugg
         return validateInputValueImpl(inputValue, type.ofType, onError, hideSuggestions, suggestionBudget, path);
     }
     if (inputValue == null) {
-        return;
+        return null;
     }
     if ((0, definition_ts_1.isListType)(type)) {
         if (!(0, isIterableObject_ts_1.isIterableObject)(inputValue)) {
@@ -51,37 +52,42 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, sugg
             return;
         }
         const fieldDefs = type.getFields();
+        let printedValue;
+        let matchedFieldCount = 0;
+        let nullField;
         for (const field of Object.values(fieldDefs)) {
             const fieldValue = inputValue[field.name];
             if (fieldValue === undefined) {
                 if ((0, definition_ts_1.isRequiredInputField)(field)) {
-                    reportInvalidValue(onError, `Expected value of type "${type}" to include required field "${field.name}", found: ${(0, inspect_ts_1.inspect)(inputValue)}.`, path);
+                    reportInvalidValue(onError, `Expected value of type "${type}" to include required field "${field.name}", found: ${(printedValue ??= (0, inspect_ts_1.inspect)(inputValue))}.`, path);
                 }
             }
             else {
-                validateInputValueImpl(fieldValue, field.type, onError, hideSuggestions, suggestionBudget, (0, Path_ts_1.addPath)(path, field.name, type.name));
+                matchedFieldCount++;
+                const result = validateInputValueImpl(fieldValue, field.type, onError, hideSuggestions, suggestionBudget, (0, Path_ts_1.addPath)(path, field.name, type.name));
+                if (result === null) {
+                    nullField = field.name;
+                }
             }
         }
-        const fields = [];
+        let suppliedKeyCount = 0;
         for (const fieldName of Object.keys(inputValue)) {
-            if (inputValue[fieldName] === undefined) {
-                continue;
+            if (Object.hasOwn(fieldDefs, fieldName)) {
+                if (type.isOneOf && inputValue[fieldName] !== undefined) {
+                    suppliedKeyCount++;
+                }
             }
-            if (!Object.hasOwn(fieldDefs, fieldName)) {
+            else if (inputValue[fieldName] !== undefined) {
                 const suggestion = suggestInputField(fieldDefs, fieldName, hideSuggestions, suggestionBudget);
-                reportInvalidValue(onError, `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(0, inspect_ts_1.inspect)(inputValue)}.`, path);
-                continue;
+                reportInvalidValue(onError, `Expected value of type "${type}" not to include unknown field "${(0, inspect_ts_1.truncateString)(fieldName)}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(printedValue ??= (0, inspect_ts_1.inspect)(inputValue))}.`, path);
             }
-            fields.push(fieldName);
         }
         if (type.isOneOf) {
-            if (fields.length !== 1) {
+            if (suppliedKeyCount !== 1 || matchedFieldCount !== 1) {
                 reportInvalidValue(onError, getOneOfInputObjectErrorMessage(type), path);
             }
-            const field = fields[0];
-            const value = inputValue[field];
-            if (value === null) {
-                reportInvalidValue(onError, getOneOfInputObjectErrorMessage(type), (0, Path_ts_1.addPath)(path, field, type.name));
+            else if (nullField !== undefined) {
+                reportInvalidValue(onError, getOneOfInputObjectErrorMessage(type), (0, Path_ts_1.addPath)(path, nullField, type.name));
             }
         }
     }
@@ -104,9 +110,10 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, sugg
             originalError = (0, ensureGraphQLError_ts_1.ensureGraphQLError)(error);
         }
         if (result === undefined) {
-            reportInvalidValue(onError, `Expected value of type "${type}"${caughtError != null
-                ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${(0, inspect_ts_1.inspect)(inputValue)}.`, path, originalError);
+            reportInvalidValue(onError, getInvalidScalarMessage(type, (0, inspect_ts_1.inspect)(inputValue), caughtError), path, originalError);
+        }
+        else if (result === null) {
+            return null;
         }
     }
 }
@@ -126,7 +133,7 @@ function validateInputLiteral(valueNode, type, onError, variables, fragmentVaria
         variables,
         fragmentVariableValues,
     };
-    return validateInputLiteralImpl(context, valueNode, type, hideSuggestions, undefined);
+    validateInputLiteralImpl(context, valueNode, type, hideSuggestions, undefined);
 }
 function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, path) {
     if (valueNode.kind === kinds_ts_1.Kind.VARIABLE) {
@@ -137,10 +144,10 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         const value = scopedVariableValues?.coerced[valueNode.name.value];
         if ((0, definition_ts_1.isNonNullType)(type)) {
             if (value === undefined) {
-                reportInvalidLiteral(context.onError, `Expected variable "$${valueNode.name.value}" provided to type "${type}" to provide a runtime value.`, valueNode, path);
+                reportInvalidLiteral(context.onError, `Expected variable "$${(0, inspect_ts_1.truncateString)(valueNode.name.value)}" provided to type "${type}" to provide a runtime value.`, valueNode, path);
             }
             else if (value === null) {
-                reportInvalidLiteral(context.onError, `Expected variable "$${valueNode.name.value}" provided to non-null type "${type}" not to be null.`, valueNode, path);
+                reportInvalidLiteral(context.onError, `Expected variable "$${(0, inspect_ts_1.truncateString)(valueNode.name.value)}" provided to non-null type "${type}" not to be null.`, valueNode, path);
             }
         }
         return;
@@ -153,7 +160,7 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         return validateInputLiteralImpl(context, valueNode, type.ofType, hideSuggestions, path);
     }
     if (valueNode.kind === kinds_ts_1.Kind.NULL) {
-        return;
+        return null;
     }
     if ((0, definition_ts_1.isListType)(type)) {
         if (valueNode.kind !== kinds_ts_1.Kind.LIST) {
@@ -173,11 +180,13 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         }
         const fieldDefs = type.getFields();
         const fieldNodes = (0, keyMap_ts_1.keyMap)(valueNode.fields, (field) => field.name.value);
+        let printedValue;
+        let nullField;
         for (const field of Object.values(fieldDefs)) {
             const fieldNode = fieldNodes[field.name];
             if (fieldNode === undefined) {
                 if ((0, definition_ts_1.isRequiredInputField)(field)) {
-                    reportInvalidLiteral(context.onError, `Expected value of type "${type}" to include required field "${field.name}", found: ${(0, printer_ts_1.printForError)(valueNode)}.`, valueNode, path);
+                    reportInvalidLiteral(context.onError, `Expected value of type "${type}" to include required field "${field.name}", found: ${(printedValue ??= (0, printer_ts_1.printForError)(valueNode))}.`, valueNode, path);
                 }
             }
             else {
@@ -188,41 +197,40 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
                     const value = scopedVariableValues?.coerced[variableName];
                     if (type.isOneOf) {
                         if (value === undefined) {
-                            reportInvalidLiteral(context.onError, `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`, valueNode, path);
+                            reportInvalidLiteral(context.onError, `Expected variable "$${(0, inspect_ts_1.truncateString)(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`, valueNode, path);
                         }
                         else if (value === null) {
-                            reportInvalidLiteral(context.onError, `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`, valueNode, path);
+                            reportInvalidLiteral(context.onError, `Expected variable "$${(0, inspect_ts_1.truncateString)(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`, valueNode, path);
                         }
                     }
                     else if (value === undefined && !(0, definition_ts_1.isRequiredInputField)(field)) {
                         continue;
                     }
                 }
-                validateInputLiteralImpl(context, fieldValueNode, field.type, hideSuggestions, (0, Path_ts_1.addPath)(path, field.name, type.name));
+                const result = validateInputLiteralImpl(context, fieldValueNode, field.type, hideSuggestions, (0, Path_ts_1.addPath)(path, field.name, type.name));
+                if (result === null) {
+                    nullField = fieldNode;
+                }
             }
         }
-        const fields = valueNode.fields;
-        const knownFields = [];
-        for (const fieldNode of fields) {
+        let providedFieldCount = 0;
+        for (const fieldNode of valueNode.fields) {
             const fieldName = fieldNode.name.value;
             if (!Object.hasOwn(fieldDefs, fieldName)) {
                 const suggestion = suggestInputField(fieldDefs, fieldName, hideSuggestions, context.suggestionBudget);
-                reportInvalidLiteral(context.onError, `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(0, printer_ts_1.printForError)(valueNode)}.`, fieldNode, path);
+                reportInvalidLiteral(context.onError, `Expected value of type "${type}" not to include unknown field "${(0, inspect_ts_1.truncateString)(fieldName)}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(printedValue ??= (0, printer_ts_1.printForError)(valueNode))}.`, fieldNode, path);
             }
             else {
-                knownFields.push(fieldNode);
+                providedFieldCount++;
             }
         }
         if (type.isOneOf) {
-            const isNotExactlyOneField = knownFields.length !== 1;
-            if (isNotExactlyOneField) {
+            if (providedFieldCount !== 1) {
                 reportInvalidLiteral(context.onError, getOneOfInputObjectErrorMessage(type), valueNode, path);
-                return;
             }
-            const fieldValueNode = knownFields[0].value;
-            if (fieldValueNode.kind === kinds_ts_1.Kind.NULL) {
-                const fieldName = knownFields[0].name.value;
-                reportInvalidLiteral(context.onError, getOneOfInputObjectErrorMessage(type), valueNode, (0, Path_ts_1.addPath)(path, fieldName, undefined));
+            else if (nullField !== undefined &&
+                (!context.static || (0, predicates_ts_1.isConstValueNode)(nullField.value))) {
+                reportInvalidLiteral(context.onError, getOneOfInputObjectErrorMessage(type), nullField.value.kind === kinds_ts_1.Kind.NULL ? valueNode : nullField.value, (0, Path_ts_1.addPath)(path, nullField.name.value, type.name));
             }
         }
     }
@@ -239,7 +247,7 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
                     : leafType.coerceInputLiteral(literal);
             }
             else {
-                result = leafType.parseLiteral(valueNode, undefined);
+                result = leafType.parseLiteral(valueNode, context.variables?.coerced);
             }
         }
         catch (error) {
@@ -251,9 +259,10 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
             originalError = (0, ensureGraphQLError_ts_1.ensureGraphQLError)(error);
         }
         if (result === undefined) {
-            reportInvalidLiteral(context.onError, `Expected value of type "${type}"${caughtError != null
-                ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-                : ', found'}: ${(0, printer_ts_1.printForError)(valueNode)}.`, valueNode, path, originalError);
+            reportInvalidLiteral(context.onError, getInvalidScalarMessage(type, (0, printer_ts_1.printForError)(valueNode), caughtError), valueNode, path, originalError);
+        }
+        else if (result === null) {
+            return null;
         }
     }
 }
@@ -270,6 +279,12 @@ function reportInvalidLiteral(onError, message, valueNode, path, originalError) 
         originalError,
     }), (0, Path_ts_1.pathToArray)(path));
 }
+function getInvalidScalarMessage(type, value, caughtError) {
+    const message = caughtError == null ? undefined : getCaughtErrorMessage(caughtError);
+    return `Expected value of type "${type}"${message === undefined
+        ? ', found'
+        : `, but encountered error "${message}"; found`}: ${value}.`;
+}
 function getCaughtErrorMessage(caughtError) {
     if ((0, isObjectLike_ts_1.isObjectLike)(caughtError)) {
         const message = caughtError.message;
@@ -277,7 +292,11 @@ function getCaughtErrorMessage(caughtError) {
             return message;
         }
     }
-    return String(caughtError);
+    try {
+        return String(caughtError);
+    }
+    catch {
+    }
 }
 function getOneOfInputObjectErrorMessage(type) {
     return `Within OneOf Input Object type "${type}", exactly one field must be specified, and the value for that field must be non-null.`;

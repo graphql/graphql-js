@@ -45,9 +45,9 @@ function isValueNode(node) {
 function isConstValueNode(node) {
     return (isValueNode(node) &&
         (node.kind === kinds_ts_1.Kind.LIST
-            ? node.values.some(isConstValueNode)
+            ? node.values.every(isConstValueNode)
             : node.kind === kinds_ts_1.Kind.OBJECT
-                ? node.fields.some((field) => isConstValueNode(field.value))
+                ? node.fields.every((field) => isConstValueNode(field.value))
                 : node.kind !== kinds_ts_1.Kind.VARIABLE));
 }
 function isTypeNode(node) {

@@ -1,6 +1,6 @@
+import { truncateString } from "../../jsutils/inspect.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { Kind } from "../../language/kinds.mjs";
-import { GraphQLDeferDirective } from "../../type/directives.mjs";
 import { collectFields, visitSelectionSets as visitSelectionSetsImpl, } from "../../execution/collectFields.mjs";
 function toNodes(fieldDetailsList) {
     return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
@@ -8,13 +8,10 @@ function toNodes(fieldDetailsList) {
 export function SingleFieldSubscriptionsRule(context) {
     let fragments;
     const visitSelectionSets = (visitContext, selectionSet, groupedFieldSet, newDeferUsages, deferUsage, fragmentVariableValues) => {
-        context.spendFragmentWork(selectionSet.selections.length);
-        for (const selection of selectionSet.selections) {
-            const directives = selection.directives;
-            if (directives !== undefined) {
-                context.spendFragmentWork(directives.length);
-                const defer = directives.find((directive) => directive.name.value === GraphQLDeferDirective.name);
-                context.spendFragmentWork(defer?.arguments?.length ?? 0);
+        context.spendFragmentWork(selectionSet.selections);
+        for (const { directives } of selectionSet.selections) {
+            if (directives && directives.length > 0) {
+                context.spendFragmentWork(directives);
             }
         }
         visitSelectionSetsImpl(visitContext, selectionSet, groupedFieldSet, newDeferUsages, deferUsage, fragmentVariableValues, visitSelectionSets);
@@ -25,7 +22,9 @@ export function SingleFieldSubscriptionsRule(context) {
                 const schema = context.getSchema();
                 const subscriptionType = schema.getSubscriptionType();
                 if (subscriptionType) {
-                    const operationName = node.name ? node.name.value : null;
+                    const operationName = node.name
+                        ? truncateString(node.name.value)
+                        : null;
                     const variableValues = {
                         sources: Object.create(null),
                         coerced: Object.create(null),

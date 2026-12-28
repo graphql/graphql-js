@@ -1,36 +1,41 @@
+import { truncateString } from "../../jsutils/inspect.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { Kind } from "../../language/kinds.mjs";
 import { getNamedType, isInputObjectType, isNonNullType, isNullableType, } from "../../type/definition.mjs";
 import { isTypeSubTypeOf } from "../../utilities/typeComparators.mjs";
 import { typeFromAST } from "../../utilities/typeFromAST.mjs";
 export function VariablesInAllowedPositionRule(context) {
-    let varDefMap;
+    const { definitions } = context.getDocument();
+    let hasFragmentVariables;
     return {
         OperationDefinition: {
-            enter(operation) {
-                varDefMap = new Map();
-                if (operation.variableDefinitions) {
-                    for (const varDef of operation.variableDefinitions) {
-                        varDefMap.set(varDef.variable.name.value, varDef);
+            leave(operation) {
+                const variableDefinitions = operation.variableDefinitions ?? [];
+                if (variableDefinitions.length === 0) {
+                    hasFragmentVariables ??= definitions.some((definition) => definition.kind === Kind.FRAGMENT_DEFINITION &&
+                        (definition.variableDefinitions?.length ?? 0) > 0);
+                    if (!hasFragmentVariables) {
+                        return;
                     }
                 }
-            },
-            leave(operation) {
+                const varDefMap = new Map();
+                for (const varDef of variableDefinitions) {
+                    varDefMap.set(varDef.variable.name.value, varDef);
+                }
                 const usages = context.getRecursiveVariableUsages(operation);
                 for (const usage of usages) {
                     const { node, type, fragmentVariableDefinition } = usage;
                     const varName = node.name.value;
-                    let varDef = fragmentVariableDefinition;
-                    varDef ??= varDefMap.get(varName);
+                    const varDef = fragmentVariableDefinition ?? varDefMap.get(varName);
                     if (varDef && type) {
                         const schema = context.getSchema();
                         const varType = typeFromAST(schema, varDef.type);
                         if (varType &&
                             !allowedVariableUsage(schema, varType, varDef.defaultValue, type, usage.defaultValue)) {
-                            context.reportError(new GraphQLError(`Variable "$${varName}" of type "${varType}" used in position expecting type "${type}".`, { nodes: [varDef, node] }));
+                            context.reportError(new GraphQLError(`Variable "$${truncateString(varName)}" of type "${varType}" used in position expecting type "${type}".`, { nodes: [varDef, node] }));
                         }
                         if (isOneOfFieldPosition(usage) && isNullableType(varType)) {
-                            context.reportError(new GraphQLError(`Variable "$${varName}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`, { nodes: [varDef, node] }));
+                            context.reportError(new GraphQLError(`Variable "$${truncateString(varName)}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`, { nodes: [varDef, node] }));
                         }
                     }
                 }

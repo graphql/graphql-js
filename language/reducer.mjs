@@ -1,6 +1,7 @@
 import { inspect } from "../jsutils/inspect.mjs";
 import { QueryDocumentKeys } from "./ast.mjs";
-export function reduce(root, reducer) {
+export function reduce(root, reducer, maxSize = Infinity, getLeafSize) {
+    let remaining = Math.max(1, maxSize);
     const stack = [];
     let frame = {
         parent: [root],
@@ -11,9 +12,11 @@ export function reduce(root, reducer) {
     let node;
     do {
         let kind;
+        let isLeaf = false;
         frame.index++;
         const length = frame.keys === undefined ? frame.parent.length : frame.keys.length;
-        if (frame.index === length) {
+        if (frame.index === length ||
+            (frame.keys === undefined && remaining <= 0)) {
             node = frame.results;
             kind = frame.keys === undefined ? undefined : frame.results.kind;
             frame = stack.pop();
@@ -41,15 +44,20 @@ export function reduce(root, reducer) {
                     throw new Error(`Invalid AST Node: ${inspect(node)}.`);
                 }
                 if (keys.length !== 0) {
+                    remaining--;
                     stack.push(frame);
                     frame = { parent, keys, results: { ...parent }, index: -1 };
                     continue;
                 }
+                isLeaf = true;
             }
         }
         if (kind !== undefined) {
             const reduceNode = reducer[kind];
             node = reduceNode?.(node);
+            if (isLeaf) {
+                remaining -= getLeafSize?.(node) ?? 1;
+            }
         }
         if (frame.keys === undefined) {
             frame.results.push(node);

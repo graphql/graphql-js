@@ -11,6 +11,12 @@ import type { SDLValidationRule, ValidationRule } from "./ValidationContext.js";
 export interface ValidationOptions {
     /** Maximum number of validation errors before validation stops. */
     maxErrors?: number;
+    /**
+     * Per-operation work limit for MaxFragmentReuseRule. The first use of each
+     * fragment is free. An omitted or null limit defaults to 50,000 units.
+     * Infinity disables this rule. Document-wide limits still apply.
+     */
+    maxFragmentReuseWork?: number;
     /** Whether suggestion text should be omitted from validation errors. */
     hideSuggestions?: Maybe<boolean>;
     /**

@@ -6,6 +6,7 @@ import { isPromiseLike } from "../jsutils/isPromise.mjs";
 import { addPath, pathToArray } from "../jsutils/Path.mjs";
 import { promiseReduce } from "../jsutils/promiseReduce.mjs";
 import { promiseWithResolvers } from "../jsutils/promiseWithResolvers.mjs";
+import { toError } from "../jsutils/toError.mjs";
 import { ensureGraphQLError } from "../error/ensureGraphQLError.mjs";
 import { GraphQLError } from "../error/GraphQLError.mjs";
 import { locatedError } from "../error/locatedError.mjs";
@@ -506,7 +507,8 @@ export class Executor {
             ? this.promiseAll(completedResults)
             : completedResults;
     }
-    completeMaybePromisedListItemValue(item, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext) {
+    completeMaybePromisedListItemValue(rawItem, completedResults, itemType, fieldDetailsList, info, itemPath, positionContext) {
+        const item = this.observeListItem(rawItem, itemType, itemPath, info);
         if (isPromiseLike(item)) {
             const pending = this.completePromisedValue(itemType, fieldDetailsList, info, itemPath, item, positionContext);
             completedResults.push(pending);
@@ -524,6 +526,25 @@ export class Executor {
         catch (rawError) {
             this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
             completedResults.push(null);
+        }
+    }
+    observeListItem(value, type, path, info) {
+        try {
+            const hook = this.validatedExecutionArgs.hooks?.beforeCompleteListItem;
+            if (hook === undefined) {
+                return value;
+            }
+            const result = hook(path, info);
+            if (result !== undefined && isPromiseLike(result)) {
+                this.sharedExecutionContext.asyncWorkTracker.add(result);
+                throw new TypeError('beforeCompleteListItem must complete synchronously.');
+            }
+            this.validatedExecutionArgs.externalAbortSignal?.throwIfAborted();
+            return value;
+        }
+        catch (error) {
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(value, type);
+            return toError(error);
         }
     }
     handleCompletionRejection(completed, returnType, fieldDetailsList, path) {

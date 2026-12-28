@@ -191,7 +191,8 @@ TAlternativeInitialResponse = ExecutionResult> {
     completeListValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ReadonlyArray<unknown>>;
     getListStreamUsage(path: Path, fieldDetailsList: FieldDetailsList, result: unknown, returnType: GraphQLList<GraphQLOutputType>): StreamUsage | undefined;
     completeIterableValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: Iterable<unknown>, positionContext: TPositionContext | undefined): PromiseOrValue<ReadonlyArray<unknown>>;
-    completeMaybePromisedListItemValue(item: unknown, completedResults: Array<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): PromiseLike<unknown> | undefined;
+    completeMaybePromisedListItemValue(rawItem: unknown, completedResults: Array<unknown>, itemType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, itemPath: Path, positionContext: TPositionContext | undefined): PromiseLike<unknown> | undefined;
+    observeListItem(value: unknown, type: GraphQLOutputType, path: Path, info: GraphQLResolveInfo): unknown;
     handleCompletionRejection(completed: PromiseLike<unknown>, returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, path: Path): PromiseLike<unknown>;
     /**
      * Complete a Scalar or Enum by serializing to a valid value, returning

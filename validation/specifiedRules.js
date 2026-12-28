@@ -14,6 +14,7 @@ const KnownOperationTypesRule_ts_1 = require("./rules/KnownOperationTypesRule.js
 const KnownTypeNamesRule_ts_1 = require("./rules/KnownTypeNamesRule.js");
 const LoneAnonymousOperationRule_ts_1 = require("./rules/LoneAnonymousOperationRule.js");
 const LoneSchemaDefinitionRule_ts_1 = require("./rules/LoneSchemaDefinitionRule.js");
+const MaxFragmentReuseRule_ts_1 = require("./rules/MaxFragmentReuseRule.js");
 const MaxIntrospectionDepthRule_ts_1 = require("./rules/MaxIntrospectionDepthRule.js");
 const NoFragmentCyclesRule_ts_1 = require("./rules/NoFragmentCyclesRule.js");
 const NoUndefinedVariablesRule_ts_1 = require("./rules/NoUndefinedVariablesRule.js");
@@ -43,6 +44,7 @@ const VariablesAreInputTypesRule_ts_1 = require("./rules/VariablesAreInputTypesR
 const VariablesInAllowedPositionRule_ts_1 = require("./rules/VariablesInAllowedPositionRule.js");
 exports.recommendedRules = Object.freeze([
     MaxIntrospectionDepthRule_ts_1.MaxIntrospectionDepthRule,
+    MaxFragmentReuseRule_ts_1.MaxFragmentReuseRule,
 ]);
 exports.specifiedRules = Object.freeze([
     ExecutableDefinitionsRule_ts_1.ExecutableDefinitionsRule,

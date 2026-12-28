@@ -72,7 +72,7 @@ function mapSchemaConfig(schemaConfig, configMapperMapFn) {
         return getNamedType(type.name);
     }
     function getNamedType(typeName) {
-        const type = stdTypeMap.get(typeName) ?? mappedTypeMap.get(typeName);
+        const type = mappedTypeMap.get(typeName) ?? stdTypeMap.get(typeName);
         if (!(type !== undefined))
             (0, invariant_ts_1.invariant)(false, `Unknown type: "${typeName}".`);
         return type;

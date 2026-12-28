@@ -1,22 +1,23 @@
-import { invariant } from "../jsutils/invariant.mjs";
 import { astFromValue } from "./astFromValue.mjs";
 import { valueToLiteral } from "./valueToLiteral.mjs";
 export function getDefaultValueAST(argOrInputField) {
-    const type = argOrInputField.type;
-    const defaultInput = argOrInputField.default;
-    if (defaultInput) {
-        const literal = defaultInput.literal ?? valueToLiteral(defaultInput.value, type);
-        if (!(literal != null))
-            invariant(false, 'Invalid default value');
-        return literal;
+    const { type, default: defaultInput, defaultValue } = argOrInputField;
+    if (!defaultInput && defaultValue === undefined) {
+        return;
     }
-    const defaultValue = argOrInputField.defaultValue;
-    if (defaultValue !== undefined) {
-        const valueAST = astFromValue(defaultValue, type);
-        if (!(valueAST != null))
-            invariant(false, 'Invalid default value');
-        return valueAST;
+    let options;
+    try {
+        const literal = defaultInput
+            ? (defaultInput.literal ?? valueToLiteral(defaultInput.value, type))
+            :
+                astFromValue(defaultValue, type);
+        if (literal != null) {
+            return literal;
+        }
     }
-    return undefined;
+    catch (cause) {
+        options = { cause };
+    }
+    throw new Error(`Cannot convert default value for "${argOrInputField}" to a literal of type "${type}".`, options);
 }
 //# sourceMappingURL=getDefaultValueAST.mjs.map

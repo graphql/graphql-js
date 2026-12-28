@@ -1,3 +1,4 @@
+import { truncateString } from "../jsutils/inspect.mjs";
 import { GraphQLError } from "../error/GraphQLError.mjs";
 import { print } from "../language/printer.mjs";
 import { isInputType } from "../type/definition.mjs";
@@ -7,7 +8,7 @@ export function getVariableSignature(schema, varDefNode) {
     const varType = typeFromAST(schema, varDefNode.type);
     if (!isInputType(varType)) {
         const varTypeStr = print(varDefNode.type);
-        return new GraphQLError(`Variable "$${varName}" expected value of type "${varTypeStr}" which cannot be used as an input type.`, { nodes: varDefNode.type });
+        return new GraphQLError(`Variable "$${truncateString(varName)}" expected value of type "${varTypeStr}" which cannot be used as an input type.`, { nodes: varDefNode.type });
     }
     const defaultValue = varDefNode.defaultValue;
     return {

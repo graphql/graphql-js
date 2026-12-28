@@ -40,6 +40,7 @@ export { UniqueVariableNamesRule } from "./rules/UniqueVariableNamesRule.mjs";
 export { ValuesOfCorrectTypeRule } from "./rules/ValuesOfCorrectTypeRule.mjs";
 export { VariablesAreInputTypesRule } from "./rules/VariablesAreInputTypesRule.mjs";
 export { VariablesInAllowedPositionRule } from "./rules/VariablesInAllowedPositionRule.mjs";
+export { MaxFragmentReuseRule } from "./rules/MaxFragmentReuseRule.mjs";
 export { MaxIntrospectionDepthRule } from "./rules/MaxIntrospectionDepthRule.mjs";
 export { LoneSchemaDefinitionRule } from "./rules/LoneSchemaDefinitionRule.mjs";
 export { UniqueOperationTypesRule } from "./rules/UniqueOperationTypesRule.mjs";

@@ -9,6 +9,7 @@ import type { GraphQLDirective } from "../type/directives.mjs";
 import type { GraphQLSchema } from "../type/schema.mjs";
 import type { FragmentSignature } from "../utilities/TypeInfo.mjs";
 import { TypeInfo } from "../utilities/TypeInfo.mjs";
+type FragmentWorkItems = ReadonlyArray<unknown> | ReadonlySet<string>;
 type NodeWithSelectionSet = OperationDefinitionNode | FragmentDefinitionNode;
 /** @internal */
 export interface VariableUsage {
@@ -28,12 +29,13 @@ export interface VariableUsage {
  */
 export declare class ASTValidationContext {
     private _remainingFragmentWork;
+    private _visitedFragmentCollections?;
     private _suggestionBudget;
     private _ast;
     private _onError;
     private _fragments;
     private _fragmentSpreads;
-    private _recursivelyReferencedFragments;
+    private _recursivelyReferencedFragments?;
     constructor(ast: DocumentNode, onError: (error: GraphQLError) => void);
     get [Symbol.toStringTag](): string;
     /** @internal */
@@ -43,9 +45,10 @@ export declare class ASTValidationContext {
     getFragment(name: string): Maybe<FragmentDefinitionNode>;
     getFragmentSpreads(node: SelectionSetNode): ReadonlyArray<FragmentSpreadNode>;
     getRecursivelyReferencedFragments(operation: OperationDefinitionNode): ReadonlyArray<FragmentDefinitionNode>;
-    getRecursivelyReferencedFragmentsForOperations(operations: ReadonlyArray<OperationDefinitionNode>): ReadonlyArray<FragmentDefinitionNode>;
+    getRecursivelyReferencedFragmentsForOperations(operations?: ReadonlyArray<OperationDefinitionNode>): ReadonlyArray<FragmentDefinitionNode>;
     /** @internal */
-    spendFragmentWork(cost: number): void;
+    spendFragmentWork(items: FragmentWorkItems): void;
+    private _getReferencedFragments;
 }
 /** @internal */
 export type ASTValidationRule = (context: ASTValidationContext) => ASTVisitor;
@@ -62,6 +65,8 @@ export declare class SDLValidationContext extends ASTValidationContext {
 export type SDLValidationRule = (context: SDLValidationContext) => ASTVisitor;
 /** Options used when constructing a {@link ValidationContext}. */
 interface ValidationContextOptions {
+    /** Maximum work from reusing named fragments in one operation. */
+    maxFragmentReuseWork?: number;
     /** Whether suggestion text should be omitted from errors. */
     hideSuggestions?: Maybe<boolean>;
     /**
@@ -75,9 +80,10 @@ export declare class ValidationContext extends ASTValidationContext {
     private _schema;
     private _typeInfo;
     private _variableUsages;
-    private _recursiveVariableUsages;
+    private _recursiveVariableUsages?;
     private _hideSuggestions;
     private _allowEmptySelectionSets;
+    private _maxFragmentReuseWork;
     /**
      * Creates a ValidationContext instance.
      * @param schema - Schema used to validate the document.
@@ -150,6 +156,11 @@ export declare class ValidationContext extends ASTValidationContext {
      * @returns True when suggestion text should be omitted from errors.
      */
     get hideSuggestions(): boolean;
+    /**
+     * Returns the fragment reuse limit for each operation.
+     * @returns The maximum work allowed for repeated fragment expansions.
+     */
+    get maxFragmentReuseWork(): number;
     /**
      * Returns whether empty selection sets on composite types are allowed.
      * @returns True when a selection set on a composite type may be empty.

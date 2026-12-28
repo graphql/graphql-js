@@ -1,8 +1,9 @@
 /** @category Execution */
 import type { Maybe } from "../jsutils/Maybe.mjs";
 import type { ObjMap } from "../jsutils/ObjMap.mjs";
+import type { Path } from "../jsutils/Path.mjs";
 import type { DocumentNode, FragmentDefinitionNode, OperationDefinitionNode, SubscriptionOperationDefinitionNode } from "../language/ast.mjs";
-import type { GraphQLFieldResolver, GraphQLTypeResolver } from "../type/definition.mjs";
+import type { GraphQLFieldResolver, GraphQLResolveInfo, GraphQLTypeResolver } from "../type/definition.mjs";
 import type { GraphQLSchema } from "../type/schema.mjs";
 import type { FragmentDetails } from "./collectFields.mjs";
 import type { VariableValues } from "./values.mjs";
@@ -112,6 +113,12 @@ export interface AsyncWorkFinishedInfo {
 }
 /** Optional hooks invoked during GraphQL execution. */
 export interface ExecutionHooks {
+    /**
+     * Called synchronously before completing each indexed list item.
+     * Receives the indexed response path and the list field's resolver info.
+     * Throwing or returning a promise produces an error at the item path.
+     */
+    beforeCompleteListItem?: (itemPath: Path, info: GraphQLResolveInfo) => void;
     /** Called after all tracked asynchronous execution work has settled. */
     asyncWorkFinished?: (info: AsyncWorkFinishedInfo) => void;
 }

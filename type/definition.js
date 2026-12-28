@@ -672,7 +672,8 @@ class GraphQLEnumType {
         }
         const enumValue = this.getValue(inputValue);
         if (enumValue == null) {
-            throw new GraphQLError_ts_1.GraphQLError(`Value "${inputValue}" does not exist in "${this.name}" enum.` +
+            const valueStr = (0, inspect_ts_1.truncateString)(inputValue);
+            throw new GraphQLError_ts_1.GraphQLError(`Value "${valueStr}" does not exist in "${this.name}" enum.` +
                 didYouMeanEnumValue(this, inputValue, hideSuggestions, suggestionBudget));
         }
         return enumValue.value;
@@ -684,13 +685,13 @@ class GraphQLEnumType {
         if (valueNode.kind !== kinds_ts_1.Kind.ENUM) {
             const valueStr = (0, printer_ts_1.printForError)(valueNode);
             throw new GraphQLError_ts_1.GraphQLError(`Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueStr, valueStr.endsWith('...') || hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         const enumValue = this.getValue(valueNode.value);
         if (enumValue == null) {
             const valueStr = (0, printer_ts_1.printForError)(valueNode);
             throw new GraphQLError_ts_1.GraphQLError(`Value "${valueStr}" does not exist in "${this.name}" enum.` +
-                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueNode.value, hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         return enumValue.value;
     }

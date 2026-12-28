@@ -1,11 +1,14 @@
+import { truncateString } from "../jsutils/inspect.mjs";
 import { printBlockString } from "./blockString.mjs";
 import { printString } from "./printString.mjs";
 import { reduce } from "./reducer.mjs";
 export function print(ast, options) {
     return render(reduce(ast, printDocASTReducer), options?.maxIndentDepth ?? Infinity);
 }
+const MAX_ERROR_LENGTH = 1000;
 export function printForError(ast) {
-    return print(ast, { maxIndentDepth: 100 });
+    const buffer = reduce(ast, printErrorASTReducer, MAX_ERROR_LENGTH + MAX_LINE_LENGTH, (leaf) => leaf.length);
+    return render(buffer, 100, MAX_ERROR_LENGTH);
 }
 const MAX_LINE_LENGTH = 80;
 class PrintBuffer {
@@ -41,7 +44,7 @@ class PrintBuffer {
     }
 }
 const EMPTY = new PrintBuffer();
-function render(buffer, maxDepth) {
+function render(buffer, maxDepth, maxLength = Infinity) {
     let output = '';
     let text = '';
     let depth = 0;
@@ -63,9 +66,15 @@ function render(buffer, maxDepth) {
             text += lines[0];
             const newline = !part.isBlockString && depth >= maxDepth ? ' ' : '\n' + indentation;
             for (let i = 1; i < lines.length; i++) {
+                if (output.length + text.length > maxLength) {
+                    break;
+                }
                 output += text;
                 text = newline + lines[i];
             }
+        }
+        if (output.length + text.length > maxLength) {
+            return output + truncateString(text, maxLength - output.length);
         }
         if (part.dedentAfter) {
             depth--;
@@ -138,7 +147,7 @@ const printDocASTReducer = {
     ]),
     IntValue: ({ value }) => new PrintBuffer(value),
     FloatValue: ({ value }) => new PrintBuffer(value),
-    StringValue: ({ value, block: isBlockString }) => new PrintBuffer(isBlockString === true ? printBlockString(value) : printString(value), isBlockString === true),
+    StringValue: ({ value, block: isBlockString }) => printStringValue(value, isBlockString === true),
     BooleanValue: ({ value }) => new PrintBuffer(value ? 'true' : 'false'),
     NullValue: () => new PrintBuffer('null'),
     EnumValue: ({ value }) => new PrintBuffer(value),
@@ -262,6 +271,22 @@ const printDocASTReducer = {
     DirectiveCoordinate: ({ name }) => join(['@', name]),
     DirectiveArgumentCoordinate: ({ name, argumentName }) => join(['@', name, wrap('(', argumentName, ':)')]),
 };
+const printErrorASTReducer = {
+    ...printDocASTReducer,
+    StringValue({ value, block: isBlockString }) {
+        let prefix = value.slice(0, MAX_ERROR_LENGTH);
+        if (isBlockString &&
+            value.length > MAX_ERROR_LENGTH &&
+            /^[ \t]/.test(value) &&
+            /[\r\n]/.test(value)) {
+            prefix += '\n';
+        }
+        return printStringValue(prefix, isBlockString === true);
+    },
+};
+function printStringValue(value, isBlockString) {
+    return new PrintBuffer(isBlockString ? printBlockString(value) : printString(value), isBlockString);
+}
 function join(maybeArray, separator = '') {
     if (maybeArray == null || maybeArray.length === 0) {
         return EMPTY;

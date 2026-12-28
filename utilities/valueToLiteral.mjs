@@ -5,10 +5,11 @@ import { Kind } from "../language/kinds.mjs";
 import { assertLeafType, isInputObjectType, isListType, isNonNullType, isRequiredInputField, } from "../type/definition.mjs";
 export function valueToLiteral(value, type) {
     if (isNonNullType(type)) {
-        if (value == null) {
+        const literal = valueToLiteral(value, type.ofType);
+        if (literal?.kind === Kind.NULL) {
             return;
         }
-        return valueToLiteral(value, type.ofType);
+        return literal;
     }
     if (value == null) {
         return { kind: Kind.NULL };
@@ -28,16 +29,16 @@ export function valueToLiteral(value, type) {
         return { kind: Kind.LIST, values };
     }
     if (isInputObjectType(type)) {
-        if (!isObjectLike(value)) {
+        if (!isObjectLike(value) || Array.isArray(value)) {
             return;
         }
         const fields = [];
         const fieldDefs = type.getFields();
-        const hasUndefinedField = Object.keys(value).some((name) => value[name] !== undefined && !Object.hasOwn(fieldDefs, name));
-        if (hasUndefinedField) {
+        const hasUnknownField = Object.keys(value).some((name) => !Object.hasOwn(fieldDefs, name) && value[name] !== undefined);
+        if (hasUnknownField) {
             return;
         }
-        for (const field of Object.values(type.getFields())) {
+        for (const field of Object.values(fieldDefs)) {
             const fieldValue = value[field.name];
             if (fieldValue === undefined) {
                 if (isRequiredInputField(field)) {
@@ -45,7 +46,7 @@ export function valueToLiteral(value, type) {
                 }
             }
             else {
-                const fieldNode = valueToLiteral(value[field.name], field.type);
+                const fieldNode = valueToLiteral(fieldValue, field.type);
                 if (!fieldNode) {
                     return;
                 }
@@ -56,18 +57,20 @@ export function valueToLiteral(value, type) {
                 });
             }
         }
+        if (type.isOneOf &&
+            (fields.length !== 1 || fields[0].value.kind === Kind.NULL)) {
+            return;
+        }
         return { kind: Kind.OBJECT, fields };
     }
     const leafType = assertLeafType(type);
-    if (leafType.valueToLiteral) {
-        try {
-            return leafType.valueToLiteral(value);
-        }
-        catch (_error) {
-            return;
-        }
+    try {
+        return leafType.valueToLiteral
+            ? leafType.valueToLiteral(value)
+            : defaultScalarValueToLiteral(value);
     }
-    return defaultScalarValueToLiteral(value);
+    catch (_error) {
+    }
 }
 export function defaultScalarValueToLiteral(value) {
     if (value == null) {

@@ -1,3 +1,4 @@
+import { truncateString } from "../jsutils/inspect.mjs";
 import { invariant } from "../jsutils/invariant.mjs";
 import { printPathArray } from "../jsutils/printPathArray.mjs";
 import { SuggestionBudget } from "../jsutils/suggestionList.mjs";
@@ -44,7 +45,7 @@ function coerceVariableValues(schema, varDefNodes, inputs, onError, hideSuggesti
             sources[varName] = { signature: varSignature };
             if (varDefNode.defaultValue) {
                 maybeUseDefaultValue(coerced, varName, varSignature, (error, path) => {
-                    onError(new GraphQLError(`Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
+                    onError(new GraphQLError(`Variable "$${truncateString(varName)}" has invalid default value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
                 }, hideSuggestions, suggestionBudget);
                 continue;
             }
@@ -60,9 +61,14 @@ function coerceVariableValues(schema, varDefNodes, inputs, onError, hideSuggesti
             coerced[varName] = coercedValue;
         }
         else {
+            let reportedValidationError = false;
             validateInputValue(value, varType, (error, path) => {
-                onError(new GraphQLError(`Variable "$${varName}" has invalid value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
+                reportedValidationError = true;
+                onError(new GraphQLError(`Variable "$${truncateString(varName)}" has invalid value${printPathArray(path)}: ${error.message}`, { nodes: varDefNode, originalError: error }));
             }, hideSuggestions, suggestionBudget);
+            if (!reportedValidationError) {
+                onError(new GraphQLError(`Variable "$${truncateString(varName)}" has invalid value for type "${varType}".`, { nodes: varDefNode }));
+            }
         }
     }
     return { sources, coerced };
@@ -170,7 +176,7 @@ function coerceArgument(coercedValues, node, argName, argDef, argumentNode, vari
 function printArgumentOrFragmentVariable(argDef, node) {
     return isArgument(argDef)
         ? `Argument "${argDef}"`
-        : `Variable "$${argDef.name}" defined by fragment "${node.name.value}"`;
+        : `Variable "$${truncateString(argDef.name)}" defined by fragment "${truncateString(node.name.value)}"`;
 }
 export function getDirectiveValues(directiveDef, node, variableValues, fragmentVariableValues, hideSuggestions) {
     const directiveNode = node.directives?.find((directive) => directive.name.value === directiveDef.name);

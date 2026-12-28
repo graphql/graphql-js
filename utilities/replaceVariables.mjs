@@ -1,3 +1,5 @@
+import { truncateString } from "../jsutils/inspect.mjs";
+import { GraphQLError } from "../error/GraphQLError.mjs";
 import { Kind } from "../language/kinds.mjs";
 import { valueToLiteral } from "./valueToLiteral.mjs";
 export function replaceVariables(valueNode, variableValues, fragmentVariableValues) {
@@ -26,7 +28,11 @@ export function replaceVariables(valueNode, variableValues, fragmentVariableValu
                     return defaultValue.literal;
                 }
             }
-            return valueToLiteral(variableValueSource.value, variableValueSource.signature.type);
+            const literal = valueToLiteral(variableValueSource.value, variableValueSource.signature.type);
+            if (literal === undefined) {
+                throw new GraphQLError(`Cannot convert variable "$${truncateString(varName)}" to a literal of type "${variableValueSource.signature.type}".`, { nodes: valueNode });
+            }
+            return literal;
         }
         case Kind.OBJECT: {
             const newFields = [];

@@ -13,9 +13,8 @@ import type { GraphQLVariableSignature } from "./getVariableSignature.mjs";
  * Coerced variable values prepared for execution.
  *
  * The `coerced` map contains runtime values keyed by variable name. The
- * `sources` map records whether each value came from request input, an operation
- * default, or a fragment-variable default so utilities can preserve defaults
- * when replacing variables in literals.
+ * `sources` map records each operation variable's signature and any supplied
+ * input so utilities can preserve defaults when replacing variables in literals.
  */
 export interface VariableValues {
     /** Source metadata for each variable value keyed by variable name. */

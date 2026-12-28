@@ -328,7 +328,8 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
             }
         }, 100);
     }
-    completeStreamItem(itemPath, item, fieldDetailsList, info, itemType) {
+    completeStreamItem(itemPath, rawItem, fieldDetailsList, info, itemType) {
+        const item = this.observeListItem(rawItem, itemType, itemPath, info);
         let pending;
         if ((0, isPromise_ts_1.isPromiseLike)(item)) {
             pending = this.completePromisedValue(itemType, fieldDetailsList, info, itemPath, item, undefined);

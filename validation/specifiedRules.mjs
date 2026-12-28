@@ -11,6 +11,7 @@ import { KnownOperationTypesRule } from "./rules/KnownOperationTypesRule.mjs";
 import { KnownTypeNamesRule } from "./rules/KnownTypeNamesRule.mjs";
 import { LoneAnonymousOperationRule } from "./rules/LoneAnonymousOperationRule.mjs";
 import { LoneSchemaDefinitionRule } from "./rules/LoneSchemaDefinitionRule.mjs";
+import { MaxFragmentReuseRule } from "./rules/MaxFragmentReuseRule.mjs";
 import { MaxIntrospectionDepthRule } from "./rules/MaxIntrospectionDepthRule.mjs";
 import { NoFragmentCyclesRule } from "./rules/NoFragmentCyclesRule.mjs";
 import { NoUndefinedVariablesRule } from "./rules/NoUndefinedVariablesRule.mjs";
@@ -40,6 +41,7 @@ import { VariablesAreInputTypesRule } from "./rules/VariablesAreInputTypesRule.m
 import { VariablesInAllowedPositionRule } from "./rules/VariablesInAllowedPositionRule.mjs";
 export const recommendedRules = Object.freeze([
     MaxIntrospectionDepthRule,
+    MaxFragmentReuseRule,
 ]);
 export const specifiedRules = Object.freeze([
     ExecutableDefinitionsRule,

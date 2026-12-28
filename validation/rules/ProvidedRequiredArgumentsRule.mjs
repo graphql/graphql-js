@@ -1,10 +1,9 @@
-import { inspect } from "../../jsutils/inspect.mjs";
+import { inspect, truncateString } from "../../jsutils/inspect.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { Kind } from "../../language/kinds.mjs";
-import { print } from "../../language/printer.mjs";
+import { printForError as print } from "../../language/printer.mjs";
 import { isRequiredArgument, isType } from "../../type/definition.mjs";
 import { specifiedDirectives } from "../../type/directives.mjs";
-import { typeFromAST } from "../../utilities/typeFromAST.mjs";
 export function ProvidedRequiredArgumentsRule(context) {
     const requiredArgsByFragment = new Map();
     return {
@@ -37,9 +36,8 @@ export function ProvidedRequiredArgumentsRule(context) {
                 const providedArgs = new Set(spreadNode.arguments?.map((arg) => arg.name.value));
                 for (const [varName, variableDefinition] of requiredArgs) {
                     if (!providedArgs.has(varName)) {
-                        const type = typeFromAST(context.getSchema(), variableDefinition.type);
-                        const argTypeStr = inspect(type);
-                        context.reportError(new GraphQLError(`Fragment "${spreadNode.name.value}" argument "${varName}" of type "${argTypeStr}" is required, but it was not provided.`, { nodes: spreadNode }));
+                        const argTypeStr = print(variableDefinition.type);
+                        context.reportError(new GraphQLError(`Fragment "${truncateString(spreadNode.name.value)}" argument "${truncateString(varName)}" of type "${argTypeStr}" is required, but it was not provided.`, { nodes: spreadNode }));
                     }
                 }
             },
@@ -72,10 +70,12 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(context) {
                     const argNodeMap = new Set(argNodes.map((arg) => arg.name.value));
                     for (const [argName, argDef] of requiredArgs.entries()) {
                         if (!argNodeMap.has(argName)) {
+                            const printedDirective = truncateString(directiveName);
+                            const printedArg = truncateString(argName);
                             const argType = isType(argDef.type)
                                 ? inspect(argDef.type)
                                 : print(argDef.type);
-                            context.reportError(new GraphQLError(`Argument "@${directiveName}(${argName}:)" of type "${argType}" is required, but it was not provided.`, { nodes: directiveNode }));
+                            context.reportError(new GraphQLError(`Argument "@${printedDirective}(${printedArg}:)" of type "${argType}" is required, but it was not provided.`, { nodes: directiveNode }));
                         }
                     }
                 }

@@ -1,18 +1,37 @@
-const MAX_ARRAY_LENGTH = 10;
+import { enumerableKeys } from "./enumerableKeys.mjs";
+const MAX_STRING_LENGTH = 100;
+const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 export function inspect(value) {
-    return formatValue(value, []);
+    try {
+        return formatValue(value, []);
+    }
+    catch {
+        return '[unavailable]';
+    }
+}
+export function truncateString(value, maxLength = MAX_STRING_LENGTH) {
+    if (value.length <= maxLength) {
+        return value;
+    }
+    return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '') + '...';
 }
 function formatValue(value, seenValues) {
     switch (typeof value) {
         case 'string':
-            return JSON.stringify(value);
-        case 'function':
-            return value.name ? `[function ${value.name}]` : '[function]';
+            return JSON.stringify(truncateString(value));
+        case 'symbol':
+            return `Symbol(${truncateString(value.description ?? '')})`;
+        case 'function': {
+            const name = value.name;
+            return typeof name === 'string' && name !== ''
+                ? `[function ${truncateString(name)}]`
+                : '[function]';
+        }
         case 'object':
             return formatObjectValue(value, seenValues);
         default:
-            return String(value);
+            return truncateString(String(value));
     }
 }
 function formatObjectValue(value, previouslySeenValues) {
@@ -23,11 +42,11 @@ function formatObjectValue(value, previouslySeenValues) {
         return '[Circular]';
     }
     const seenValues = [...previouslySeenValues, value];
-    if (isJSONable(value)) {
+    if (previouslySeenValues.length <= MAX_RECURSIVE_DEPTH && isJSONable(value)) {
         const jsonValue = value.toJSON();
         if (jsonValue !== value) {
             return typeof jsonValue === 'string'
-                ? jsonValue
+                ? truncateString(jsonValue)
                 : formatValue(jsonValue, seenValues);
         }
     }
@@ -40,15 +59,19 @@ function isJSONable(value) {
     return typeof value.toJSON === 'function';
 }
 function formatObject(object, seenValues) {
-    const entries = Object.entries(object);
-    if (entries.length === 0) {
-        return '{}';
+    const properties = [];
+    for (const key of enumerableKeys(object)) {
+        if (seenValues.length > MAX_RECURSIVE_DEPTH) {
+            return '[' + truncateString(getObjectTag(object)) + ']';
+        }
+        if (properties.length === MAX_ITEMS) {
+            properties.push('...');
+            break;
+        }
+        const value = object[key];
+        properties.push(truncateString(key) + ': ' + formatValue(value, seenValues));
     }
-    if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-        return '[' + getObjectTag(object) + ']';
-    }
-    const properties = entries.map(([key, value]) => key + ': ' + formatValue(value, seenValues));
-    return '{ ' + properties.join(', ') + ' }';
+    return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
 function formatArray(array, seenValues) {
     if (array.length === 0) {
@@ -57,7 +80,7 @@ function formatArray(array, seenValues) {
     if (seenValues.length > MAX_RECURSIVE_DEPTH) {
         return '[Array]';
     }
-    const len = Math.min(MAX_ARRAY_LENGTH, array.length);
+    const len = Math.min(MAX_ITEMS, array.length);
     const remaining = array.length - len;
     const items = [];
     for (let i = 0; i < len; ++i) {

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ValidationContext = exports.SDLValidationContext = exports.ASTValidationContext = void 0;
+const memoize1_ts_1 = require("../jsutils/memoize1.js");
 const SetMap_ts_1 = require("../jsutils/SetMap.js");
 const suggestionList_ts_1 = require("../jsutils/suggestionList.js");
 const kinds_ts_1 = require("../language/kinds.js");
@@ -14,7 +15,6 @@ class ASTValidationContext {
         this._ast = ast;
         this._fragments = undefined;
         this._fragmentSpreads = new Map();
-        this._recursivelyReferencedFragments = new SetMap_ts_1.SetMap();
         this._onError = onError;
     }
     get [Symbol.toStringTag]() {
@@ -66,38 +66,75 @@ class ASTValidationContext {
         return spreads;
     }
     getRecursivelyReferencedFragments(operation) {
-        return this.getRecursivelyReferencedFragmentsForOperations([operation]);
+        const spreads = this.getFragmentSpreads(operation.selectionSet);
+        return this._getReferencedFragments(getDirectFragmentNames(spreads), this);
     }
     getRecursivelyReferencedFragmentsForOperations(operations) {
-        const fragmentNames = new Set(operations.flatMap(({ selectionSet }) => this.getFragmentSpreads(selectionSet).map(({ name }) => name.value)));
-        let fragments = this._recursivelyReferencedFragments.get(fragmentNames);
-        if (!fragments) {
-            fragments = [];
-            this.spendFragmentWork(fragmentNames.size);
-            const collectedNames = new Set(fragmentNames);
-            for (const fragName of collectedNames) {
-                const fragment = this.getFragment(fragName);
-                if (fragment) {
-                    fragments.push(fragment);
-                    const spreads = this.getFragmentSpreads(fragment.selectionSet);
-                    this.spendFragmentWork(spreads.length);
-                    for (const spread of spreads) {
-                        collectedNames.add(spread.name.value);
-                    }
-                }
+        const names = new Set();
+        for (const node of operations ?? this.getDocument().definitions) {
+            if (node.kind === kinds_ts_1.Kind.OPERATION_DEFINITION) {
+                addFragmentNames(names, this.getFragmentSpreads(node.selectionSet));
             }
-            this._recursivelyReferencedFragments.set(fragmentNames, fragments);
         }
-        return fragments;
+        return this._getReferencedFragments(names, operations ? this : undefined);
     }
-    spendFragmentWork(cost) {
-        this._remainingFragmentWork -= cost;
+    spendFragmentWork(items) {
+        const size = 'length' in items ? items.length : items.size;
+        if (size === 0) {
+            return;
+        }
+        const visited = (this._visitedFragmentCollections ??= new WeakSet());
+        if (!visited.has(items)) {
+            visited.add(items);
+            return;
+        }
+        this._remainingFragmentWork -= size;
         if (this._remainingFragmentWork < 0) {
             throw validationAbortedError_ts_1.validationAbortedError;
         }
     }
+    _getReferencedFragments(fragmentNames, budget) {
+        const cache = (this._recursivelyReferencedFragments ??= new SetMap_ts_1.SetMap());
+        const cached = cache.get(fragmentNames);
+        if (cached) {
+            return cached;
+        }
+        const fragments = [];
+        const collectedNames = new Set(fragmentNames);
+        for (const fragName of collectedNames) {
+            const fragment = this.getFragment(fragName);
+            if (!fragment) {
+                continue;
+            }
+            fragments.push(fragment);
+            const spreads = this.getFragmentSpreads(fragment.selectionSet);
+            addFragmentNames(collectedNames, spreads, budget);
+        }
+        cache.set(fragmentNames, fragments);
+        return fragments;
+    }
 }
 exports.ASTValidationContext = ASTValidationContext;
+function addFragmentNames(names, spreads, budget) {
+    if (spreads.length === 1) {
+        budget?.spendFragmentWork(spreads);
+        names.add(spreads[0].name.value);
+    }
+    else if (spreads.length > 1) {
+        const direct = getDirectFragmentNames(spreads);
+        budget?.spendFragmentWork(direct);
+        for (const name of direct) {
+            names.add(name);
+        }
+    }
+}
+const getDirectFragmentNames = (0, memoize1_ts_1.memoize1)((spreads) => {
+    const names = new Set();
+    for (const { name } of spreads) {
+        names.add(name.value);
+    }
+    return names;
+});
 class SDLValidationContext extends ASTValidationContext {
     constructor(ast, schema, onError, hideSuggestions = false) {
         super(ast, onError);
@@ -125,15 +162,18 @@ class ValidationContext extends ASTValidationContext {
         this._schema = schema;
         this._typeInfo = typeInfo;
         this._variableUsages = new Map();
-        this._recursiveVariableUsages = new Map();
         this._hideSuggestions = hideSuggestions ?? false;
         this._allowEmptySelectionSets = allowEmptySelectionSets ?? true;
+        this._maxFragmentReuseWork = options.maxFragmentReuseWork ?? 50_000;
     }
     get [Symbol.toStringTag]() {
         return 'ValidationContext';
     }
     get hideSuggestions() {
         return this._hideSuggestions;
+    }
+    get maxFragmentReuseWork() {
+        return this._maxFragmentReuseWork;
     }
     get allowEmptySelectionSets() {
         return this._allowEmptySelectionSets;
@@ -177,22 +217,31 @@ class ValidationContext extends ASTValidationContext {
         return usages;
     }
     getRecursiveVariableUsages(operation) {
-        let usages = this._recursiveVariableUsages.get(operation);
+        if (this.getFragmentSpreads(operation.selectionSet).length === 0) {
+            return this.getVariableUsages(operation);
+        }
+        this._recursiveVariableUsages ??= new Map();
+        const cache = this._recursiveVariableUsages;
+        let usages = cache.get(operation);
         if (!usages) {
             const fragments = this.getRecursivelyReferencedFragments(operation);
-            let fragmentUsages = this._recursiveVariableUsages.get(fragments);
+            let fragmentUsages = cache.get(fragments);
             if (!fragmentUsages) {
-                this.spendFragmentWork(fragments.length);
+                this.spendFragmentWork(fragments);
                 fragmentUsages = fragments.flatMap((frag) => {
                     const localUsages = this.getVariableUsages(frag);
-                    this.spendFragmentWork(localUsages.length);
+                    this.spendFragmentWork(localUsages);
                     return localUsages;
                 });
-                this._recursiveVariableUsages.set(fragments, fragmentUsages);
+                cache.set(fragments, fragmentUsages);
             }
-            this.spendFragmentWork(fragmentUsages.length);
-            usages = this.getVariableUsages(operation).concat(fragmentUsages);
-            this._recursiveVariableUsages.set(operation, usages);
+            this.spendFragmentWork(fragmentUsages);
+            usages = this.getVariableUsages(operation);
+            if (fragmentUsages.length > 0) {
+                usages =
+                    usages.length === 0 ? fragmentUsages : usages.concat(fragmentUsages);
+            }
+            cache.set(operation, usages);
         }
         return usages;
     }

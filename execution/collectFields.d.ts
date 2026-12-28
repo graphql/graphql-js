@@ -20,15 +20,40 @@ export interface DeferUsage {
     depth: number;
     jump: DeferUsage | undefined;
 }
-/** @internal */
+/**
+ * Variables bound by a single fragment spread.
+ *
+ * @internal
+ */
 export interface FragmentVariableValues {
+    /**
+     * One entry per declaration, so even a fragment variable with no value
+     * shadows an operation variable of the same name.
+     */
     readonly sources: ReadOnlyObjMap<FragmentVariableValueSource>;
+    /** Runtime values used to coerce arguments, including fragment defaults. */
     readonly coerced: ReadOnlyObjMap<unknown>;
 }
-/** @internal */
+/**
+ * `replaceVariables()` uses the original spread argument to substitute a
+ * fragment variable inside a custom scalar literal.
+ *
+ * @internal
+ */
 export interface FragmentVariableValueSource {
+    /** Supplies the default literal when `value` is absent. */
     readonly signature: GraphQLVariableSignature;
+    /**
+     * The spread argument as written, including explicit `null`. Absent when
+     * the argument was omitted or the variable it names has no value.
+     */
     readonly value?: ValueNode;
+    /**
+     * If a fragment spreads `...Inner(id: $outerId)`, the supplied arguments
+     * share this reference to the caller's variables. To replace `$id` in
+     * `search(filter: { id: $id })` inside `Inner`, `replaceVariables()` looks
+     * up `$outerId` in the caller's scope.
+     */
     readonly fragmentVariableValues?: FragmentVariableValues;
 }
 /** @internal */
@@ -36,6 +61,7 @@ export interface FieldDetails {
     node: FieldNode;
     deferUsage?: DeferUsage | undefined;
     maxGroupsPerField?: number | undefined;
+    /** Variables in scope for this field's arguments and directives. */
     fragmentVariableValues?: FragmentVariableValues | undefined;
 }
 /** @internal */

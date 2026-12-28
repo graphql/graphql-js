@@ -1,24 +1,24 @@
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 export function NoUnusedFragmentsRule(context) {
-    const operations = [];
     const fragmentDefs = [];
     return {
-        OperationDefinition(operation) {
-            operations.push(operation);
-            return false;
-        },
         FragmentDefinition(node) {
             fragmentDefs.push(node);
             return false;
         },
         Document: {
             leave() {
-                const fragmentNameUsed = new Set(context
-                    .getRecursivelyReferencedFragmentsForOperations(operations)
-                    .map((fragment) => fragment.name.value));
+                if (fragmentDefs.length === 0) {
+                    return;
+                }
+                const usedFragments = context.getRecursivelyReferencedFragmentsForOperations();
+                if (usedFragments.length === fragmentDefs.length) {
+                    return;
+                }
+                const usedNames = new Set(usedFragments.map((fragment) => fragment.name.value));
                 for (const fragmentDef of fragmentDefs) {
                     const fragName = fragmentDef.name.value;
-                    if (!fragmentNameUsed.has(fragName)) {
+                    if (!usedNames.has(fragName)) {
                         context.reportError(new GraphQLError(`Fragment "${fragName}" is never used.`, {
                             nodes: fragmentDef,
                         }));

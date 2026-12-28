@@ -1,9 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SingleFieldSubscriptionsRule = SingleFieldSubscriptionsRule;
+const inspect_ts_1 = require("../../jsutils/inspect.js");
 const GraphQLError_ts_1 = require("../../error/GraphQLError.js");
 const kinds_ts_1 = require("../../language/kinds.js");
-const directives_ts_1 = require("../../type/directives.js");
 const collectFields_ts_1 = require("../../execution/collectFields.js");
 function toNodes(fieldDetailsList) {
     return fieldDetailsList.map((fieldDetails) => fieldDetails.node);
@@ -11,13 +11,10 @@ function toNodes(fieldDetailsList) {
 function SingleFieldSubscriptionsRule(context) {
     let fragments;
     const visitSelectionSets = (visitContext, selectionSet, groupedFieldSet, newDeferUsages, deferUsage, fragmentVariableValues) => {
-        context.spendFragmentWork(selectionSet.selections.length);
-        for (const selection of selectionSet.selections) {
-            const directives = selection.directives;
-            if (directives !== undefined) {
-                context.spendFragmentWork(directives.length);
-                const defer = directives.find((directive) => directive.name.value === directives_ts_1.GraphQLDeferDirective.name);
-                context.spendFragmentWork(defer?.arguments?.length ?? 0);
+        context.spendFragmentWork(selectionSet.selections);
+        for (const { directives } of selectionSet.selections) {
+            if (directives && directives.length > 0) {
+                context.spendFragmentWork(directives);
             }
         }
         (0, collectFields_ts_1.visitSelectionSets)(visitContext, selectionSet, groupedFieldSet, newDeferUsages, deferUsage, fragmentVariableValues, visitSelectionSets);
@@ -28,7 +25,9 @@ function SingleFieldSubscriptionsRule(context) {
                 const schema = context.getSchema();
                 const subscriptionType = schema.getSubscriptionType();
                 if (subscriptionType) {
-                    const operationName = node.name ? node.name.value : null;
+                    const operationName = node.name
+                        ? (0, inspect_ts_1.truncateString)(node.name.value)
+                        : null;
                     const variableValues = {
                         sources: Object.create(null),
                         coerced: Object.create(null),

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.KnownArgumentNamesRule = KnownArgumentNamesRule;
 exports.KnownArgumentNamesOnDirectivesRule = KnownArgumentNamesOnDirectivesRule;
 const didYouMean_ts_1 = require("../../jsutils/didYouMean.js");
+const inspect_ts_1 = require("../../jsutils/inspect.js");
 const suggestionList_ts_1 = require("../../jsutils/suggestionList.js");
 const GraphQLError_ts_1 = require("../../error/GraphQLError.js");
 const kinds_ts_1 = require("../../language/kinds.js");
@@ -19,7 +20,7 @@ function KnownArgumentNamesRule(context) {
                     const suggestions = context.hideSuggestions
                         ? []
                         : (0, suggestionList_ts_1.suggestionList)(argName, fragmentSignature.variableDefinitions.keys(), context.suggestionBudget);
-                    context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on fragment "${fragmentSignature.definition.name.value}".` +
+                    context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${(0, inspect_ts_1.truncateString)(argName)}" on fragment "${(0, inspect_ts_1.truncateString)(fragmentSignature.definition.name.value)}".` +
                         (0, didYouMean_ts_1.didYouMean)(suggestions), { nodes: argNode }));
                 }
             }
@@ -32,7 +33,8 @@ function KnownArgumentNamesRule(context) {
                 const suggestions = context.hideSuggestions
                     ? []
                     : (0, suggestionList_ts_1.suggestionList)(argName, fieldDef.args, context.suggestionBudget);
-                context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on field "${fieldDef}".` +
+                const printedArg = (0, inspect_ts_1.truncateString)(argName);
+                context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${printedArg}" on field "${fieldDef}".` +
                     (0, didYouMean_ts_1.didYouMean)(suggestions), { nodes: argNode }));
             }
         },
@@ -62,11 +64,13 @@ function KnownArgumentNamesOnDirectivesRule(context) {
                 for (const argNode of directiveNode.arguments) {
                     const argName = argNode.name.value;
                     if (!knownArgs.has(argName)) {
-                        const suggestion = context.hideSuggestions
-                            ? ''
-                            : (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(argName, knownArgs, context.suggestionBudget));
-                        context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on directive "@${directiveName}".` +
-                            suggestion, { nodes: argNode }));
+                        const suggestions = context.hideSuggestions
+                            ? []
+                            : (0, suggestionList_ts_1.suggestionList)(argName, knownArgs, context.suggestionBudget);
+                        const printedDirective = (0, inspect_ts_1.truncateString)(directiveName);
+                        const printedArg = (0, inspect_ts_1.truncateString)(argName);
+                        context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${printedArg}" on directive "@${printedDirective}".` +
+                            (0, didYouMean_ts_1.didYouMean)(suggestions), { nodes: argNode }));
                     }
                 }
             }

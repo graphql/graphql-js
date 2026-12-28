@@ -1,38 +1,29 @@
 export function naturalCompare(aStr, bStr) {
-    let aIndex = 0;
-    let bIndex = 0;
-    while (aIndex < aStr.length && bIndex < bStr.length) {
-        let aChar = aStr.charCodeAt(aIndex);
-        let bChar = bStr.charCodeAt(bIndex);
-        if (isDigit(aChar) && isDigit(bChar)) {
-            let aNum = 0;
-            do {
-                ++aIndex;
-                aNum = aNum * 10 + aChar - DIGIT_0;
-                aChar = aStr.charCodeAt(aIndex);
-            } while (isDigit(aChar) && aNum > 0);
-            let bNum = 0;
-            do {
-                ++bIndex;
-                bNum = bNum * 10 + bChar - DIGIT_0;
-                bChar = bStr.charCodeAt(bIndex);
-            } while (isDigit(bChar) && bNum > 0);
-            if (aNum < bNum) {
-                return -1;
+    let i = 0;
+    while (i < aStr.length && i < bStr.length) {
+        const aChar = aStr.charCodeAt(i);
+        const bChar = bStr.charCodeAt(i);
+        let diff = aChar - bChar;
+        ++i;
+        if (isDigit(aChar) &&
+            isDigit(bChar) &&
+            aChar !== DIGIT_0 &&
+            bChar !== DIGIT_0) {
+            while (isDigit(aStr.charCodeAt(i)) && isDigit(bStr.charCodeAt(i))) {
+                if (diff === 0) {
+                    diff = aStr.charCodeAt(i) - bStr.charCodeAt(i);
+                }
+                ++i;
             }
-            if (aNum > bNum) {
+            if (isDigit(aStr.charCodeAt(i))) {
                 return 1;
+            }
+            if (isDigit(bStr.charCodeAt(i))) {
+                return -1;
             }
         }
-        else {
-            if (aChar < bChar) {
-                return -1;
-            }
-            if (aChar > bChar) {
-                return 1;
-            }
-            ++aIndex;
-            ++bIndex;
+        if (diff !== 0) {
+            return diff < 0 ? -1 : 1;
         }
     }
     return aStr.length - bStr.length;
@@ -40,6 +31,6 @@ export function naturalCompare(aStr, bStr) {
 const DIGIT_0 = 48;
 const DIGIT_9 = 57;
 function isDigit(code) {
-    return !isNaN(code) && DIGIT_0 <= code && code <= DIGIT_9;
+    return DIGIT_0 <= code && code <= DIGIT_9;
 }
 //# sourceMappingURL=naturalCompare.mjs.map

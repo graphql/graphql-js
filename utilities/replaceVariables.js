@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.replaceVariables = replaceVariables;
+const inspect_ts_1 = require("../jsutils/inspect.js");
+const GraphQLError_ts_1 = require("../error/GraphQLError.js");
 const kinds_ts_1 = require("../language/kinds.js");
 const valueToLiteral_ts_1 = require("./valueToLiteral.js");
 function replaceVariables(valueNode, variableValues, fragmentVariableValues) {
@@ -29,7 +31,11 @@ function replaceVariables(valueNode, variableValues, fragmentVariableValues) {
                     return defaultValue.literal;
                 }
             }
-            return (0, valueToLiteral_ts_1.valueToLiteral)(variableValueSource.value, variableValueSource.signature.type);
+            const literal = (0, valueToLiteral_ts_1.valueToLiteral)(variableValueSource.value, variableValueSource.signature.type);
+            if (literal === undefined) {
+                throw new GraphQLError_ts_1.GraphQLError(`Cannot convert variable "$${(0, inspect_ts_1.truncateString)(varName)}" to a literal of type "${variableValueSource.signature.type}".`, { nodes: valueNode });
+            }
+            return literal;
         }
         case kinds_ts_1.Kind.OBJECT: {
             const newFields = [];

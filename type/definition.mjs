@@ -1,7 +1,7 @@
 import { devAssert } from "../jsutils/devAssert.mjs";
 import { didYouMean } from "../jsutils/didYouMean.mjs";
 import { identityFunc } from "../jsutils/identityFunc.mjs";
-import { inspect } from "../jsutils/inspect.mjs";
+import { inspect, truncateString } from "../jsutils/inspect.mjs";
 import { instanceOf } from "../jsutils/instanceOf.mjs";
 import { keyMap } from "../jsutils/keyMap.mjs";
 import { keyValMap } from "../jsutils/keyValMap.mjs";
@@ -613,7 +613,8 @@ export class GraphQLEnumType {
         }
         const enumValue = this.getValue(inputValue);
         if (enumValue == null) {
-            throw new GraphQLError(`Value "${inputValue}" does not exist in "${this.name}" enum.` +
+            const valueStr = truncateString(inputValue);
+            throw new GraphQLError(`Value "${valueStr}" does not exist in "${this.name}" enum.` +
                 didYouMeanEnumValue(this, inputValue, hideSuggestions, suggestionBudget));
         }
         return enumValue.value;
@@ -625,13 +626,13 @@ export class GraphQLEnumType {
         if (valueNode.kind !== Kind.ENUM) {
             const valueStr = print(valueNode);
             throw new GraphQLError(`Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueStr, valueStr.endsWith('...') || hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         const enumValue = this.getValue(valueNode.value);
         if (enumValue == null) {
             const valueStr = print(valueNode);
             throw new GraphQLError(`Value "${valueStr}" does not exist in "${this.name}" enum.` +
-                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueNode.value, hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         return enumValue.value;
     }

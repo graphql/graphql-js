@@ -1,18 +1,26 @@
+import { truncateString } from "../../jsutils/inspect.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 export function NoUndefinedVariablesRule(context) {
     return {
         OperationDefinition(operation) {
-            const variableNameDefined = new Set(operation.variableDefinitions?.map((node) => node.variable.name.value));
             const usages = context.getRecursiveVariableUsages(operation);
+            if (usages.length === 0) {
+                return;
+            }
+            const definedNames = new Set();
+            for (const varDef of operation.variableDefinitions ?? []) {
+                definedNames.add(varDef.variable.name.value);
+            }
             for (const { node, fragmentVariableDefinition } of usages) {
                 if (fragmentVariableDefinition) {
                     continue;
                 }
                 const varName = node.name.value;
-                if (!variableNameDefined.has(varName)) {
+                if (!definedNames.has(varName)) {
+                    const printedName = truncateString(varName);
                     context.reportError(new GraphQLError(operation.name
-                        ? `Variable "$${varName}" is not defined by operation "${operation.name.value}".`
-                        : `Variable "$${varName}" is not defined.`, { nodes: [node, operation] }));
+                        ? `Variable "$${printedName}" is not defined by operation "${truncateString(operation.name.value)}".`
+                        : `Variable "$${printedName}" is not defined.`, { nodes: [node, operation] }));
                 }
             }
         },

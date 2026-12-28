@@ -128,7 +128,8 @@ class TypeInfo {
             case kinds_ts_1.Kind.ARGUMENT: {
                 let argDef;
                 let argType;
-                const fieldOrDirective = this.getDirective() ?? this.getFieldDef();
+                const directive = this.getDirective();
+                const fieldOrDirective = directive === null ? this.getFieldDef() : directive;
                 if (fieldOrDirective) {
                     argDef = fieldOrDirective.args.find((arg) => arg.name === node.name.value);
                     if (argDef) {
