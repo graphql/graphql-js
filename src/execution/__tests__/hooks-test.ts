@@ -79,7 +79,7 @@ function executeAndWaitForAsyncWorkFinished(
 }
 
 describe('Execute: Hooks', () => {
-  it('ignores errors thrown by hooks', async () => {
+  it('ignores errors thrown by asyncWorkFinished', async () => {
     const calls: Array<string> = [];
     const { promise: hooksFinished, resolve: resolveHooksFinished } =
       promiseWithResolvers<undefined>();
@@ -105,7 +105,7 @@ describe('Execute: Hooks', () => {
     expect(calls).to.deep.equal(['asyncWork']);
   });
 
-  it('observes a rejected promise returned by an async hook', async () => {
+  it('observes a rejected promise returned by asyncWorkFinished', async () => {
     const finished = promiseWithResolvers<undefined>();
     const observed = spyOnMethod(finished.promise, 'then');
     const result = execute({
