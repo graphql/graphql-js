@@ -13,6 +13,7 @@ import type { Maybe } from '../jsutils/Maybe';
 import type { ObjMap } from '../jsutils/ObjMap';
 import type { Path } from '../jsutils/Path';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue';
+import type { SuggestionBudget } from '../jsutils/suggestionList';
 import { suggestionList } from '../jsutils/suggestionList';
 import { toObjMap } from '../jsutils/toObjMap';
 
@@ -3603,6 +3604,7 @@ export class GraphQLEnumType /* <T> */ {
    * Parses a GraphQL enum name from variable input.
    * @param inputValue - Runtime input value to parse.
    * @param hideSuggestions - Omit suggestions from error messages.
+   * @param suggestionBudget - Shared work allowance for computing error suggestions.
    * @returns The internal enum value represented by the input name.
    * @example
    * ```ts
@@ -3625,12 +3627,18 @@ export class GraphQLEnumType /* <T> */ {
   parseValue(
     inputValue: unknown,
     hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
   ): Maybe<any> /* T */ {
     if (typeof inputValue !== 'string') {
       const valueStr = inspect(inputValue);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
 
@@ -3638,7 +3646,12 @@ export class GraphQLEnumType /* <T> */ {
     if (enumValue == null) {
       throw new GraphQLError(
         `Value "${inputValue}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, inputValue, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            inputValue,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
     return enumValue.value;
@@ -3795,11 +3808,16 @@ function didYouMeanEnumValue(
   enumType: GraphQLEnumType,
   unknownValueStr: string,
   hideSuggestions: Maybe<boolean>,
+  budget?: SuggestionBudget,
 ): string {
-  if (hideSuggestions) {
+  if (hideSuggestions || budget?.exhausted) {
     return '';
   }
-  const suggestedValues = suggestionList(unknownValueStr, enumType.getValues());
+  const suggestedValues = suggestionList(
+    unknownValueStr,
+    enumType.getValues(),
+    budget,
+  );
 
   return didYouMean('the enum value', suggestedValues);
 }

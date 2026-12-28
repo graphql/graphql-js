@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
+import { SuggestionBudget } from '../../jsutils/suggestionList';
+
 import type { GraphQLInputType } from '../../type/definition';
 import {
   GraphQLEnumType,
@@ -11,7 +13,7 @@ import {
 } from '../../type/definition';
 import { GraphQLInt } from '../../type/scalars';
 
-import { coerceInputValue } from '../coerceInputValue';
+import { coerceInputValue, coerceInputValueImpl } from '../coerceInputValue';
 
 interface CoerceResult {
   value: unknown;
@@ -134,6 +136,25 @@ describe('coerceInputValue', () => {
   });
 
   describe('for GraphQLEnum', () => {
+    it('shares a suggestion allowance across enum list items', () => {
+      const color = new GraphQLEnumType({ name: 'Color', values: { RED: {} } });
+      const messages: Array<string> = [];
+      coerceInputValueImpl(
+        ['red', 'red'],
+        new GraphQLList(color),
+        (_path, _value, error) => {
+          messages.push(error.message);
+        },
+        undefined,
+        false,
+        new SuggestionBudget(8),
+      );
+      expect(messages).to.deep.equal([
+        'Value "red" does not exist in "Color" enum. Did you mean the enum value "RED"?',
+        'Value "red" does not exist in "Color" enum.',
+      ]);
+    });
+
     const TestEnum = new GraphQLEnumType({
       name: 'TestEnum',
       values: {
