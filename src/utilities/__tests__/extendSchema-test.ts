@@ -17,6 +17,7 @@ import {
   assertObjectType,
   assertScalarType,
   assertUnionType,
+  GraphQLScalarType,
 } from '../../type/definition.ts';
 import { assertDirective, specifiedDirectives } from '../../type/directives.ts';
 import {
@@ -112,6 +113,16 @@ describe('extendSchema', () => {
     expect(extendedSchema.getType('ID')).to.equal(GraphQLID);
 
     expect(extendedSchema.getDirectives()).to.have.members(specifiedDirectives);
+  });
+
+  it('uses an existing ID scalar for new fields', () => {
+    const id = new GraphQLScalarType(GraphQLID.toConfig());
+    const schema = new GraphQLSchema({ types: [id] });
+
+    const extendedSchema = extendSchema(schema, parse('type Query { id: ID }'));
+    const query = assertObjectType(extendedSchema.getType('Query'));
+
+    expect(query.getFields().id.type).to.equal(id);
   });
 
   it('preserves original schema config', () => {
