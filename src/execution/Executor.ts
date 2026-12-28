@@ -104,6 +104,7 @@ import { getArgumentValues } from './values.ts';
  * type. Memoizing ensures the subfields are not repeatedly calculated, which
  * saves overhead when resolving lists of values.
  *
+ * @deprecated Use createSubfieldCollector() to create a cache per execution.
  * @internal
  */
 export const collectSubfields: SubfieldCollector = createSubfieldCollector();
@@ -1435,11 +1436,12 @@ export class Executor<
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
     // Collect sub-fields to execute to complete this value.
-    const { groupedFieldSet, newDeferUsages } = collectSubfields(
-      this.validatedExecutionArgs,
-      returnType,
-      fieldDetailsList,
-    );
+    const { groupedFieldSet, newDeferUsages } =
+      this.sharedExecutionContext.collectSubfields(
+        this.validatedExecutionArgs,
+        returnType,
+        fieldDetailsList,
+      );
 
     return this.executeCollectedSubfields(
       returnType,

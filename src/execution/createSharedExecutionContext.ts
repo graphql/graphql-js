@@ -1,10 +1,13 @@
 import type { GraphQLResolveInfoHelpers } from '../type/index.ts';
 
 import { AsyncWorkTracker } from './AsyncWorkTracker.ts';
+import type { SubfieldCollector } from './collectFields.ts';
+import { createSubfieldCollector } from './collectFields.ts';
 
 /** @internal */
 export interface SharedExecutionContext {
   asyncWorkTracker: AsyncWorkTracker;
+  collectSubfields: SubfieldCollector;
   getAbortSignal: () => AbortSignal | undefined;
   getAsyncHelpers: () => GraphQLResolveInfoHelpers;
   promiseAll: <T>(
@@ -31,6 +34,7 @@ export function createSharedExecutionContext(
 
   return {
     asyncWorkTracker,
+    collectSubfields: createSubfieldCollector(),
     getAbortSignal,
     getAsyncHelpers,
     promiseAll,
