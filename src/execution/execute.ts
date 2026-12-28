@@ -1009,7 +1009,9 @@ function completeListValue(
     if (containsPromise) {
       completedResults.forEach(ignoreRejection);
     }
-    if (!reading) {
+    if (reading) {
+      closeListIterator(iterator);
+    } else {
       collectIteratorPromises(iterator);
     }
     throw error;
@@ -1065,6 +1067,14 @@ function completeListValue(
   }
 }
 
+function closeListIterator(iterator: Iterator<unknown>): void {
+  try {
+    ignoreRejection(iterator.return?.());
+  } catch (_error) {
+    // Preserve the error that stopped list completion.
+  }
+}
+
 function collectIteratorPromises(iterator: Iterator<unknown>): void {
   try {
     // eslint-disable-next-line no-constant-condition
@@ -1076,7 +1086,7 @@ function collectIteratorPromises(iterator: Iterator<unknown>): void {
       ignoreRejection(step.value);
     }
   } catch (_error) {
-    // Preserve the error that stopped list completion.
+    closeListIterator(iterator);
   }
 }
 
