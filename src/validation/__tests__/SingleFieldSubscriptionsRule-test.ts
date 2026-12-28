@@ -1,10 +1,18 @@
 import { describe, it } from 'node:test';
 
+import { expectJSON } from '../../__testUtils__/expectJSON.ts';
+
+import { parse } from '../../language/parser.ts';
+
 import { buildSchema } from '../../utilities/buildASTSchema.ts';
 
 import { SingleFieldSubscriptionsRule } from '../rules/SingleFieldSubscriptionsRule.ts';
+import { validate } from '../validate.ts';
 
-import { expectValidationErrorsWithSchema } from './harness.ts';
+import {
+  expectValidationErrorsWithSchema,
+  withRemainingFragmentWork,
+} from './harness.ts';
 
 function expectErrors(queryStr: string) {
   return expectValidationErrorsWithSchema(
@@ -52,6 +60,38 @@ describe('Validate: Subscriptions with single field', () => {
         }
       }
     `);
+  });
+
+  it('counts repeated subscription directives without their arguments', () => {
+    const document = parse(`
+      subscription Emails { ...Inbox }
+      subscription MoreEmails { ...Inbox }
+      fragment Inbox on SubscriptionRoot {
+        ... @defer(if: false, label: "inbox") { importantEmails }
+      }
+    `);
+    // The second visit reads two selections and one directive.
+    function check(work: number) {
+      return validate(schema, document, [
+        withRemainingFragmentWork(work),
+        SingleFieldSubscriptionsRule,
+      ]);
+    }
+    expectJSON(check(3)).toDeepEqual([]);
+    expectJSON(check(2)).toDeepEqual([{ message: 'Validation aborted.' }]);
+  });
+
+  it('charges repeated subscription scans with only the subscription rule', () => {
+    const document = parse(`
+      subscription Emails { ...Inbox }
+      subscription MoreEmails { ...Inbox }
+      fragment Inbox on SubscriptionRoot { importantEmails }
+    `);
+    const errors = validate(schema, document, [
+      withRemainingFragmentWork(0),
+      SingleFieldSubscriptionsRule,
+    ]);
+    expectJSON(errors).toDeepEqual([{ message: 'Validation aborted.' }]);
   });
 
   it('shares subscription root field work across operations', () => {
