@@ -21,6 +21,7 @@ import { KnownTypeNamesRule } from './rules/KnownTypeNamesRule';
 import { LoneAnonymousOperationRule } from './rules/LoneAnonymousOperationRule';
 // SDL-specific validation rules
 import { LoneSchemaDefinitionRule } from './rules/LoneSchemaDefinitionRule';
+import { MaxFragmentReuseRule } from './rules/MaxFragmentReuseRule';
 // TODO: Spec Section
 import { MaxIntrospectionDepthRule } from './rules/MaxIntrospectionDepthRule';
 // Spec Section: "Fragments must not form cycles"
@@ -75,7 +76,10 @@ import type { SDLValidationRule, ValidationRule } from './ValidationContext';
  * Technically these aren't part of the spec but they are strongly encouraged
  * validation rules.
  */
-export const recommendedRules = Object.freeze([MaxIntrospectionDepthRule]);
+export const recommendedRules = Object.freeze([
+  MaxIntrospectionDepthRule,
+  MaxFragmentReuseRule,
+]);
 
 /**
  * This set includes all validation rules defined by the GraphQL spec.

@@ -22,6 +22,7 @@ describe('Validate: Max fragment reuse', () => {
     (_, i) => `p${i}: human { ...Fields }`,
   ).join(' ');
   const fragment = `fragment Fields on Human { ${'__typename '.repeat(1000)} }`;
+  const operationAtLimit = parse(`{ ${spreads} } ${fragment}`);
   const largeOperation = parse(
     `{ ${spreads} left: human { ...One } right: human { ...One } } ${fragment} fragment One on Human { __typename }`,
   );
@@ -30,7 +31,7 @@ describe('Validate: Max fragment reuse', () => {
     schema: typeof testSchema,
     document: DocumentNode,
     work: number,
-    rules: ReadonlyArray<ValidationRule> = [MaxFragmentReuseRule],
+    rules?: ReadonlyArray<ValidationRule>,
   ) {
     const atLimit = validate(schema, document, rules, {
       maxFragmentReuseWork: work,
@@ -111,6 +112,57 @@ describe('Validate: Max fragment reuse', () => {
     `);
     // One field, two lists, and two objects.
     expectReuseWork(schema, document, 5);
+  });
+
+  it('allows 50,000 units of fragment reuse and rejects 50,001 by default', () => {
+    expectJSON(
+      validate(testSchema, operationAtLimit, [MaxFragmentReuseRule]),
+    ).toDeepEqual([]);
+    const errors = validate(testSchema, largeOperation);
+    expectJSON(errors).toDeepEqual([
+      {
+        message: 'Maximum fragment reuse exceeded',
+        locations: [{ line: 1, column: 1 }],
+      },
+    ]);
+  });
+
+  it('continues validating after reporting excessive fragment reuse', () => {
+    const doc = parse(`
+      query First { ...Name ...Name }
+      query Second { ...Name ...Name }
+      query Third { ...Missing }
+      fragment Name on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, undefined, {
+      maxFragmentReuseWork: 0,
+    });
+    expect(errors.map((error) => error.message)).to.deep.equal([
+      'Maximum fragment reuse exceeded',
+      'Maximum fragment reuse exceeded',
+      'Unknown fragment "Missing".',
+    ]);
+  });
+
+  it('uses the default limit when maxFragmentReuseWork is null', () => {
+    const doc = parse(
+      '{ ...Name ...Name } fragment Name on QueryRoot { __typename }',
+    );
+    function check(document: DocumentNode) {
+      return validate(testSchema, document, undefined, {
+        // @ts-expect-error (null is not part of the typed option)
+        maxFragmentReuseWork: null,
+      });
+    }
+    expectJSON(check(doc)).toDeepEqual([]);
+    expectJSON(check(operationAtLimit)).toDeepEqual([]);
+    expect(check(largeOperation).map((error) => error.message)).to.deep.equal([
+      'Maximum fragment reuse exceeded',
+    ]);
+  });
+
+  it('skips the limit when custom rules omit MaxFragmentReuseRule', () => {
+    expectJSON(validate(testSchema, largeOperation, [])).toDeepEqual([]);
   });
 
   it('allows written selections and single-use fragments at zero', () => {
@@ -277,5 +329,37 @@ describe('Validate: Max fragment reuse', () => {
       fragment Wrapper on Human { ...NestedMissing }
     `);
     expectReuseWork(testSchema, doc, 1, [MaxFragmentReuseRule]);
+  });
+
+  it('reports a cycle even when other spreads in the operation exceed the reuse limit', () => {
+    const schema = buildSchema('type Query { a: Query b: Query x: Int }');
+    const document = parse(`
+      { a { ...Fields } b { ...Fields } ...Loop }
+      fragment Fields on Query { x }
+      fragment Loop on Query { ...Loop }
+    `);
+    const errors = validate(schema, document, undefined, {
+      maxFragmentReuseWork: 0,
+    });
+    expect(errors.map((error) => error.message)).to.deep.equal([
+      'Cannot spread fragment "Loop" within itself.',
+    ]);
+  });
+
+  it('reports a reachable fragment cycle with its spread locations', () => {
+    const schema = buildSchema('type Query { name: String }');
+    const doc = parse(
+      '{ ...A }\nfragment A on Query { ...B }\nfragment B on Query { ...A }',
+    );
+    const errors = validate(schema, doc);
+    expectJSON(errors).toDeepEqual([
+      {
+        message: 'Cannot spread fragment "A" within itself via "B".',
+        locations: [
+          { line: 2, column: 23 },
+          { line: 3, column: 23 },
+        ],
+      },
+    ]);
   });
 });
