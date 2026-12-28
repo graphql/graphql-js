@@ -139,6 +139,16 @@ describe('inspect', () => {
     expect(inspect(object)).to.equal('Hello World!');
   });
 
+  it('limits custom formatters that keep returning new objects', () => {
+    let calls = 0;
+    function format() {
+      calls++;
+      return { inspect: format };
+    }
+    expect(inspect({ inspect: format })).to.equal('[Object]');
+    expect(calls).to.equal(3);
+  });
+
   it('detect circular objects', () => {
     const obj = {};
     obj.self = obj;
