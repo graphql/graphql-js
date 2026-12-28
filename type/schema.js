@@ -202,7 +202,9 @@ function collectReferencedTypes(type, typeSet) {
             for (const interfaceType of namedType.getInterfaces()) {
                 collectReferencedTypes(interfaceType, typeSet);
             }
-            for (const field of Object.values(namedType.getFields())) {
+            const fields = namedType.getFields();
+            for (const fieldName of Object.keys(fields)) {
+                const field = fields[fieldName];
                 collectReferencedTypes(field.type, typeSet);
                 for (const arg of field.args) {
                     collectReferencedTypes(arg.type, typeSet);
@@ -210,8 +212,9 @@ function collectReferencedTypes(type, typeSet) {
             }
         }
         else if ((0, definition_ts_1.isInputObjectType)(namedType)) {
-            for (const field of Object.values(namedType.getFields())) {
-                collectReferencedTypes(field.type, typeSet);
+            const fields = namedType.getFields();
+            for (const fieldName of Object.keys(fields)) {
+                collectReferencedTypes(fields[fieldName].type, typeSet);
             }
         }
     }
