@@ -15,8 +15,14 @@ import { SuggestionBudget, suggestionList } from '../jsutils/suggestionList.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
 
-import type { ASTNode, ValueNode, VariableNode } from '../language/ast.ts';
+import type {
+  ASTNode,
+  ObjectFieldNode,
+  ValueNode,
+  VariableNode,
+} from '../language/ast.ts';
 import { Kind } from '../language/kinds.ts';
+import { isConstValueNode } from '../language/predicates.ts';
 import { printForError as print } from '../language/printer.ts';
 
 import type { GraphQLInputType } from '../type/definition.ts';
@@ -101,7 +107,7 @@ export function validateInputValue(
   hideSuggestions?: Maybe<boolean>,
   suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): void {
-  return validateInputValueImpl(
+  validateInputValueImpl(
     inputValue,
     type,
     onError,
@@ -111,6 +117,8 @@ export function validateInputValue(
   );
 }
 
+// A OneOf checks for null after counting the fields. Return null for both
+// an explicit null and a value that coerces to null.
 // eslint-disable-next-line max-params
 function validateInputValueImpl(
   inputValue: unknown,
@@ -119,7 +127,7 @@ function validateInputValueImpl(
   hideSuggestions: Maybe<boolean>,
   suggestionBudget: SuggestionBudget,
   path: Path | undefined,
-): void {
+): null | undefined {
   if (isNonNullType(type)) {
     if (inputValue === undefined) {
       reportInvalidValue(
@@ -148,7 +156,7 @@ function validateInputValueImpl(
   }
 
   if (inputValue == null) {
-    return;
+    return null;
   }
 
   if (isListType(type)) {
@@ -189,6 +197,7 @@ function validateInputValueImpl(
 
     const fieldDefs = type.getFields();
 
+    let nullField: string | undefined;
     for (const field of Object.values(fieldDefs)) {
       const fieldValue = inputValue[field.name];
       if (fieldValue === undefined) {
@@ -202,7 +211,7 @@ function validateInputValueImpl(
           );
         }
       } else {
-        validateInputValueImpl(
+        const result = validateInputValueImpl(
           fieldValue,
           field.type,
           onError,
@@ -210,6 +219,9 @@ function validateInputValueImpl(
           suggestionBudget,
           addPath(path, field.name, type.name),
         );
+        if (result === null) {
+          nullField = field.name;
+        }
       }
     }
 
@@ -245,16 +257,11 @@ function validateInputValueImpl(
           getOneOfInputObjectErrorMessage(type),
           path,
         );
-        return;
-      }
-
-      const field = fields[0];
-      const value = inputValue[field];
-      if (value === null) {
+      } else if (nullField !== undefined) {
         reportInvalidValue(
           onError,
           getOneOfInputObjectErrorMessage(type),
-          addPath(path, field, type.name),
+          addPath(path, nullField, type.name),
         );
       }
     }
@@ -294,6 +301,8 @@ function validateInputValueImpl(
         path,
         originalError,
       );
+    } else if (result === null) {
+      return null;
     }
   }
 }
@@ -415,7 +424,7 @@ export function validateInputLiteral(
     variables,
     fragmentVariableValues,
   };
-  return validateInputLiteralImpl(
+  validateInputLiteralImpl(
     context,
     valueNode,
     type,
@@ -432,13 +441,15 @@ interface ValidationContext {
   fragmentVariableValues?: Maybe<FragmentVariableValues>;
 }
 
+// As in validateInputValueImpl, let the OneOf check for null after counting
+// the fields.
 function validateInputLiteralImpl(
   context: ValidationContext,
   valueNode: ValueNode,
   type: GraphQLInputType,
   hideSuggestions: Maybe<boolean>,
   path: Path | undefined,
-): void {
+): null | undefined {
   if (valueNode.kind === Kind.VARIABLE) {
     if (context.static) {
       // If no variable values are provided, this is being validated statically,
@@ -489,7 +500,7 @@ function validateInputLiteralImpl(
   }
 
   if (valueNode.kind === Kind.NULL) {
-    return;
+    return null;
   }
 
   if (isListType(type)) {
@@ -530,6 +541,7 @@ function validateInputLiteralImpl(
     const fieldDefs = type.getFields();
     const fieldNodes = keyMap(valueNode.fields, (field) => field.name.value);
 
+    let nullField: ObjectFieldNode | undefined;
     for (const field of Object.values(fieldDefs)) {
       const fieldNode = fieldNodes[field.name];
       if (fieldNode === undefined) {
@@ -573,20 +585,22 @@ function validateInputLiteralImpl(
           }
         }
 
-        validateInputLiteralImpl(
+        const result = validateInputLiteralImpl(
           context,
           fieldValueNode,
           field.type,
           hideSuggestions,
           addPath(path, field.name, type.name),
         );
+        if (result === null) {
+          nullField = fieldNode;
+        }
       }
     }
 
-    const fields = valueNode.fields;
-    const knownFields: Array<(typeof fields)[number]> = [];
+    let providedFieldCount = 0;
     // Ensure every provided field is defined.
-    for (const fieldNode of fields) {
+    for (const fieldNode of valueNode.fields) {
       const fieldName = fieldNode.name.value;
       if (!Object.hasOwn(fieldDefs, fieldName)) {
         const suggestion = suggestInputField(
@@ -604,30 +618,27 @@ function validateInputLiteralImpl(
           path,
         );
       } else {
-        knownFields.push(fieldNode);
+        providedFieldCount++;
       }
     }
 
     if (type.isOneOf) {
-      const isNotExactlyOneField = knownFields.length !== 1;
-      if (isNotExactlyOneField) {
+      if (providedFieldCount !== 1) {
         reportInvalidLiteral(
           context.onError,
           getOneOfInputObjectErrorMessage(type),
           valueNode,
           path,
         );
-        return;
-      }
-
-      const fieldValueNode = knownFields[0].value;
-      if (fieldValueNode.kind === Kind.NULL) {
-        const fieldName = knownFields[0].name.value;
+      } else if (
+        nullField !== undefined &&
+        (!context.static || isConstValueNode(nullField.value))
+      ) {
         reportInvalidLiteral(
           context.onError,
           getOneOfInputObjectErrorMessage(type),
-          valueNode,
-          addPath(path, fieldName, undefined),
+          nullField.value.kind === Kind.NULL ? valueNode : nullField.value,
+          addPath(path, nullField.name.value, type.name),
         );
       }
     }
@@ -676,6 +687,8 @@ function validateInputLiteralImpl(
         path,
         originalError,
       );
+    } else if (result === null) {
+      return null;
     }
   }
 }

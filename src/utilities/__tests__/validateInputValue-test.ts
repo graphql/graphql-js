@@ -100,6 +100,32 @@ describe('validateInputValue', () => {
       test({ value: null }, TestScalar, []);
     });
 
+    const Choice = new GraphQLInputObjectType({
+      name: 'Choice',
+      isOneOf: true,
+      fields: { foo: { type: TestScalar }, bar: { type: TestScalar } },
+    });
+
+    it('rejects a null result for a OneOf field', () => {
+      test({ foo: { value: null } }, Choice, [
+        {
+          error:
+            'Within OneOf Input Object type "Choice", exactly one field must be specified, and the value for that field must be non-null.',
+          path: ['foo'],
+        },
+      ]);
+    });
+
+    it('reports only the field count error when both fields coerce to null', () => {
+      test({ foo: { value: null }, bar: { value: null } }, Choice, [
+        {
+          error:
+            'Within OneOf Input Object type "Choice", exactly one field must be specified, and the value for that field must be non-null.',
+          path: [],
+        },
+      ]);
+    });
+
     it('returns no error for NaN result', () => {
       test({ value: NaN }, TestScalar, []);
     });
@@ -728,6 +754,48 @@ describe('validateInputLiteral', () => {
 
     it('returns no error for null result', () => {
       test('{ value: null }', TestScalar, []);
+    });
+
+    const Choice = new GraphQLInputObjectType({
+      name: 'Choice',
+      isOneOf: true,
+      fields: { foo: { type: TestScalar }, bar: { type: TestScalar } },
+    });
+
+    it('rejects a null result for a OneOf field', () => {
+      test('{ foo: { value: null } }', Choice, [
+        {
+          error:
+            'Within OneOf Input Object type "Choice", exactly one field must be specified, and the value for that field must be non-null.',
+          path: ['foo'],
+        },
+      ]);
+    });
+
+    it('reports only the field count error when both fields coerce to null', () => {
+      test('{ foo: { value: null }, bar: { value: null } }', Choice, [
+        {
+          error:
+            'Within OneOf Input Object type "Choice", exactly one field must be specified, and the value for that field must be non-null.',
+          path: [],
+        },
+      ]);
+    });
+
+    it('waits for variables inside a OneOf scalar literal', () => {
+      const scalar = new GraphQLScalarType({
+        name: 'CustomScalar',
+        parseValue(input: any) {
+          return input.value ?? null;
+        },
+      });
+      const type = new GraphQLInputObjectType({
+        name: 'Choice',
+        isOneOf: true,
+        fields: { foo: { type: scalar } },
+      });
+
+      test('{ foo: { value: $var } }', type, []);
     });
 
     it('returns no error for NaN result', () => {
