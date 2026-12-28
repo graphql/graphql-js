@@ -1,4 +1,5 @@
 import { AccumulatorMap } from '../jsutils/AccumulatorMap.ts';
+import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
 
 import type {
@@ -23,6 +24,7 @@ import type { GraphQLSchema } from '../type/schema.ts';
 
 import { typeFromAST } from '../utilities/typeFromAST.ts';
 
+import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { GraphQLVariableSignature } from './getVariableSignature.ts';
 import type { VariableValues } from './values.ts';
 import { getArgumentValues, getFragmentVariableValues } from './values.ts';
@@ -122,6 +124,27 @@ export function collectFields(
     newDeferUsages,
     forbiddenDirectiveInstances: context.forbiddenDirectiveInstances,
   };
+}
+
+/** @internal */
+export type SubfieldCollector = (
+  args: ValidatedExecutionArgs,
+  returnType: GraphQLObjectType,
+  fieldDetailsList: FieldDetailsList,
+) => ReturnType<typeof collectSubfields>;
+
+/** @internal */
+export function createSubfieldCollector(): SubfieldCollector {
+  return memoize3((args, returnType, fieldDetailsList) =>
+    collectSubfields(
+      args.schema,
+      args.fragments,
+      args.variableValues,
+      returnType,
+      fieldDetailsList,
+      args.hideSuggestions,
+    ),
+  );
 }
 
 /**
