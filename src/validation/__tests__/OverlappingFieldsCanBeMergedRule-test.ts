@@ -2178,6 +2178,51 @@ second line"""
       `);
     });
 
+    it('leaves a cycle with fragment arguments to NoFragmentCyclesRule', () => {
+      const schema = buildSchema('type Query { name(id: Int): String }');
+      const document = parse(
+        `
+          {
+            name
+            ...A(x: 1)
+          }
+          fragment A($x: Int) on Query {
+            name
+            ...A(x: $x)
+          }
+        `,
+        { experimentalFragmentArguments: true },
+      );
+      expect(
+        validate(schema, document, [OverlappingFieldsCanBeMergedRule]),
+      ).to.deep.equal([]);
+      expect(
+        validate(schema, document).map((error) => error.toJSON()),
+      ).to.deep.equal([
+        {
+          message: 'Cannot spread fragment "A" within itself.',
+          locations: [{ line: 8, column: 13 }],
+        },
+      ]);
+    });
+
+    it('terminates when two fragments forward variables to each other', () => {
+      expectValid(`
+        {
+          name
+          ...A(x: 1)
+        }
+        fragment A($x: Int) on T {
+          name
+          ...B(y: $x)
+        }
+        fragment B($y: Int) on T {
+          name
+          ...A(x: $y)
+        }
+      `);
+    });
+
     it('encounters conflict in fragments', () => {
       expectErrors(`
         {

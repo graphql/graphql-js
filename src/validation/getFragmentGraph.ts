@@ -25,6 +25,7 @@ interface FragmentCycle {
 interface FragmentGraph {
   /** Each acyclic fragment follows its dependencies. */
   readonly dependencyOrder: ReadonlySet<FragmentDefinitionNode>;
+  readonly closingSpreads: ReadonlySet<FragmentSpreadNode>;
   readonly cyclesByRoot: ReadonlyMap<
     FragmentDefinitionNode,
     ReadonlyArray<FragmentCycle>
@@ -42,6 +43,7 @@ export const getFragmentGraph: (
   context: ASTValidationContext,
 ) => FragmentGraph = memoize1((context) => {
   const finished = new Set<FragmentDefinitionNode>();
+  const closingSpreads = new Set<FragmentSpreadNode>();
   const cyclesByRoot = new AccumulatorMap<
     FragmentDefinitionNode,
     FragmentCycle
@@ -87,6 +89,7 @@ export const getFragmentGraph: (
         continue;
       }
 
+      closingSpreads.add(spread);
       // Reserve the last location for the spread that closes the cycle.
       const end = start + MAX_CYCLE_NODES - 1;
       cyclesByRoot.add(root, {
@@ -96,5 +99,5 @@ export const getFragmentGraph: (
       });
     }
   }
-  return { dependencyOrder: finished, cyclesByRoot };
+  return { dependencyOrder: finished, closingSpreads, cyclesByRoot };
 });
