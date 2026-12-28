@@ -239,10 +239,12 @@ function coerceVariableValues(
     if (coercedValue !== undefined) {
       coerced[varName] = coercedValue;
     } else {
+      let reportedValidationError = false;
       validateInputValue(
         value,
         varType,
         (error, path) => {
+          reportedValidationError = true;
           onError(
             new GraphQLError(
               `Variable "$${varName}" has invalid value${printPathArray(path)}: ${
@@ -255,6 +257,17 @@ function coerceVariableValues(
         hideSuggestions,
         suggestionBudget,
       );
+
+      // Coercion may have consumed an iterator before validation can
+      // report which item was invalid.
+      if (!reportedValidationError) {
+        onError(
+          new GraphQLError(
+            `Variable "$${varName}" has invalid value for type "${varType}".`,
+            { nodes: varDefNode },
+          ),
+        );
+      }
     }
   }
 
