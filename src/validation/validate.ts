@@ -31,6 +31,12 @@ import {
 export interface ValidationOptions {
   /** Maximum number of validation errors before validation stops. */
   maxErrors?: number;
+  /**
+   * Per-operation work limit for MaxFragmentReuseRule. The first use of each
+   * fragment is free. An omitted or null limit defaults to 50,000 units.
+   * Infinity disables this rule. Document-wide limits still apply.
+   */
+  maxFragmentReuseWork?: number;
   /** Whether suggestion text should be omitted from validation errors. */
   hideSuggestions?: Maybe<boolean>;
   /**
@@ -156,8 +162,6 @@ function validateImpl(
   options: ValidationOptions | undefined,
 ): ReadonlyArray<GraphQLError> {
   const maxErrors = options?.maxErrors ?? 100;
-  const hideSuggestions = options?.hideSuggestions ?? false;
-  const allowEmptySelectionSets = options?.allowEmptySelectionSets ?? true;
 
   // If the schema used for validation is invalid, throw an error.
   assertValidSchema(schema);
@@ -174,7 +178,7 @@ function validateImpl(
       }
       errors.push(error);
     },
-    { hideSuggestions, allowEmptySelectionSets },
+    options,
   );
 
   // This uses a specialized visitor which runs multiple visitors in parallel,
