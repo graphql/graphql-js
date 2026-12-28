@@ -8,7 +8,7 @@ import { naturalCompare } from './naturalCompare.ts';
  */
 export function suggestionList(
   input: string,
-  options: ReadonlyArray<string>,
+  options: Iterable<string>,
 ): Array<string> {
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
