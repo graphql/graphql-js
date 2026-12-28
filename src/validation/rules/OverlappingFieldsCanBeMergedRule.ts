@@ -723,41 +723,42 @@ function collectConflictsBetween(
   collectFieldsResult2: CollectFieldsResult,
   scope2: VariableScope | undefined,
 ): void {
-  if (
-    collectFieldsResult1.groupedFieldSet.size === 0 ||
-    collectFieldsResult2.groupedFieldSet.size === 0
-  ) {
-    return;
-  }
-  // A field map is a keyed collection, where each key represents a response
-  // name and the value at that key is a list of all fields which provide that
-  // response name. For any response name which appears in both provided field
-  // maps, each field from the first field map must be compared to every field
-  // in the second field map to find potential conflicts.
-  for (const {
-    name: responseName,
-    first: fieldDetailsList1,
-    second: fieldDetailsList2,
-  } of getOverlappingGroups(
+  forEachPairBetween(
     ruleContext,
     collectFieldsResult1.groupedFieldSet,
     collectFieldsResult2.groupedFieldSet,
-  )) {
-    for (const fieldDetails1 of fieldDetailsList1) {
-      for (const fieldDetails2 of fieldDetailsList2) {
-        const conflict = findConflict(
-          validationContext,
-          ruleContext,
-          parentFieldsAreMutuallyExclusive,
-          responseName,
-          fieldDetails1,
-          scope1,
-          fieldDetails2,
-          scope2,
-        );
-        if (conflict) {
-          conflicts.push(conflict);
-        }
+    (responseName, field1, field2) => {
+      const conflict = findConflict(
+        validationContext,
+        ruleContext,
+        parentFieldsAreMutuallyExclusive,
+        responseName,
+        field1,
+        scope1,
+        field2,
+        scope2,
+      );
+      if (conflict) {
+        conflicts.push(conflict);
+      }
+    },
+  );
+}
+
+function forEachPairBetween<T>(
+  ruleContext: RuleContext,
+  first: SelectionGroups<T>,
+  second: SelectionGroups<T>,
+  visit: (name: string, first: T, second: T) => void,
+): void {
+  if (first.size === 0 || second.size === 0) {
+    return;
+  }
+  const overlaps = getOverlappingGroups(ruleContext, first, second);
+  for (const group of overlaps) {
+    for (const selection1 of group.first) {
+      for (const selection2 of group.second) {
+        visit(group.name, selection1, selection2);
       }
     }
   }
