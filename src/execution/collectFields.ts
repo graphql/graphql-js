@@ -30,6 +30,8 @@ import type { GraphQLVariableSignature } from './getVariableSignature.ts';
 import type { VariableValues } from './values.ts';
 import { getArgumentValues, getFragmentVariableValues } from './values.ts';
 
+const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
+
 /** @internal */
 export interface DeferUsage {
   directiveNode: DirectiveNode;
@@ -129,7 +131,7 @@ export function collectFields(
   visit(context, selectionSet, groupedFieldSet, newDeferUsages);
   return {
     groupedFieldSet,
-    newDeferUsages,
+    newDeferUsages: finishDeferUsages(groupedFieldSet, newDeferUsages),
     forbiddenDirectiveInstances: context.forbiddenDirectiveInstances,
   };
 }
@@ -212,7 +214,7 @@ export function collectSubfields(
 
   return {
     groupedFieldSet: subGroupedFieldSet,
-    newDeferUsages,
+    newDeferUsages: finishDeferUsages(subGroupedFieldSet, newDeferUsages),
   };
 }
 
@@ -378,6 +380,65 @@ export function visitSelectionSets(
       }
     }
   }
+}
+
+// New groups have not been announced yet. If an overlap exceeds the limit,
+// deliver all selections at this position under their inherited defers.
+// Collections for child objects make their own decisions.
+function finishDeferUsages(
+  fields: AccumulatorMap<string, FieldDetails>,
+  newDeferUsages: Array<DeferUsage>,
+): Array<DeferUsage> {
+  if (newDeferUsages.length === 0 || !hasExcessGroups(fields)) {
+    return newDeferUsages;
+  }
+
+  // A defer and its parent can both be new at this object. Inlining both
+  // moves their fields to the nearest ancestor from before this collection,
+  // if any. Parents come first, so we find that ancestor once per defer
+  // instead of walking the same chain for every field.
+  const oldParentByUsage = new Map<DeferUsage, DeferUsage | undefined>();
+  for (const usage of newDeferUsages) {
+    const parent = usage.parentDeferUsage;
+    oldParentByUsage.set(
+      usage,
+      parent && oldParentByUsage.has(parent)
+        ? oldParentByUsage.get(parent)
+        : parent,
+    );
+  }
+  for (const group of fields.values()) {
+    for (const field of group) {
+      if (field.deferUsage && oldParentByUsage.has(field.deferUsage)) {
+        field.deferUsage = oldParentByUsage.get(field.deferUsage);
+      }
+    }
+  }
+  return [];
+}
+
+function hasExcessGroups(fields: GroupedFieldSet): boolean {
+  for (const group of fields.values()) {
+    const maxGroups = DEFAULT_MAX_GROUPS_PER_FIELD;
+    if (
+      group.length > maxGroups &&
+      countDeferGroups(group, maxGroups) > maxGroups
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function countDeferGroups(fields: FieldDetailsList, limit: number): number {
+  const usages = new Set<DeferUsage | undefined>();
+  for (const { deferUsage } of fields) {
+    usages.add(deferUsage);
+    if (usages.size > limit) {
+      break;
+    }
+  }
+  return usages.size;
 }
 
 /**
