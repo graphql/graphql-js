@@ -35,6 +35,16 @@ describe('naturalCompare', () => {
 
     expect(naturalCompare('2', '11')).to.equal(-1);
     expect(naturalCompare('11', '2')).to.equal(1);
+
+    expect(naturalCompare('19', '20')).to.equal(-1);
+  });
+
+  it('Handles numbers larger than the maximum safe integer', () => {
+    const a = 'field9007199254740992';
+    const b = 'field9007199254740993';
+
+    expect(naturalCompare(a, b)).to.equal(-1);
+    expect(naturalCompare(b, a)).to.equal(1);
   });
 
   it('Handles numbers with leading zeros', () => {
