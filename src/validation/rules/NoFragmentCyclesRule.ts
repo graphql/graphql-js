@@ -1,18 +1,11 @@
 /** @category Validation Rules */
 
-import type { ObjMap } from '../../jsutils/ObjMap.ts';
-
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
-import type {
-  FragmentDefinitionNode,
-  FragmentSpreadNode,
-} from '../../language/ast.ts';
 import type { ASTVisitor } from '../../language/visitor.ts';
 
+import { getFragmentGraph } from '../getFragmentGraph.ts';
 import type { ASTValidationContext } from '../ValidationContext.ts';
-
-const MAX_CYCLE_NODES = 10;
 
 /**
  * No fragment cycles
@@ -50,70 +43,23 @@ const MAX_CYCLE_NODES = 10;
 export function NoFragmentCyclesRule(
   context: ASTValidationContext,
 ): ASTVisitor {
-  // Tracks already visited fragments to maintain O(N) and to ensure that cycles
-  // are not redundantly reported.
-  const visitedFrags = new Set<string>();
-
-  // Array of AST nodes used to produce meaningful errors
-  const spreadPath: Array<FragmentSpreadNode> = [];
-
-  // Position in the spread path
-  const spreadPathIndexByName: ObjMap<number | undefined> = Object.create(null);
-
   return {
     OperationDefinition: () => false,
     FragmentDefinition(node) {
-      detectCycleRecursive(node);
-      return false;
-    },
-  };
-
-  // This does a straight-forward DFS to find cycles.
-  // It does not terminate when a cycle was found but continues to explore
-  // the graph to find all possible cycles.
-  function detectCycleRecursive(fragment: FragmentDefinitionNode): void {
-    if (visitedFrags.has(fragment.name.value)) {
-      return;
-    }
-
-    const fragmentName = fragment.name.value;
-    visitedFrags.add(fragmentName);
-
-    const spreadNodes = context.getFragmentSpreads(fragment.selectionSet);
-    if (spreadNodes.length === 0) {
-      return;
-    }
-
-    spreadPathIndexByName[fragmentName] = spreadPath.length;
-
-    for (const spreadNode of spreadNodes) {
-      const spreadName = spreadNode.name.value;
-      const cycleIndex = spreadPathIndexByName[spreadName];
-
-      if (cycleIndex === undefined) {
-        const spreadFragment = context.getFragment(spreadName);
-        if (spreadFragment) {
-          spreadPath.push(spreadNode);
-          detectCycleRecursive(spreadFragment);
-          spreadPath.pop();
-        }
-      } else {
-        // Reserve the last location for the spread that closes the cycle.
-        const end = cycleIndex + MAX_CYCLE_NODES - 1;
-        const via = spreadPath.slice(cycleIndex, end);
-        const truncated = spreadPath.length > end;
+      const cycles = getFragmentGraph(context).cyclesByRoot.get(node);
+      for (const { spread, via, truncated } of cycles ?? []) {
+        const spreadName = spread.name.value;
         const viaPath = via.map((s) => '"' + s.name.value + '"').join(', ');
         context.reportError(
           new GraphQLError(
             `Cannot spread fragment "${spreadName}" within itself` +
               (viaPath !== '' ? ` via ${viaPath}` : '') +
               (truncated ? ', ...' : '.'),
-            { nodes: [...via, spreadNode] },
+            { nodes: [...via, spread] },
           ),
         );
       }
-    }
-
-    spreadPathIndexByName[fragmentName] = undefined;
-  }
+      return false;
+    },
+  };
 }
