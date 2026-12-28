@@ -45,7 +45,8 @@ function formatObjectValue(
 
   const seenValues = [...previouslySeenValues, value];
 
-  if (isJSONable(value)) {
+  // A formatter can return a fresh object on every call.
+  if (previouslySeenValues.length <= MAX_RECURSIVE_DEPTH && isJSONable(value)) {
     const jsonValue = value.toJSON();
 
     // check for infinite recursion
