@@ -146,6 +146,18 @@ describe('valueToLiteral', () => {
     test({ foo: 3, unknown: 3 }, inputObj, undefined);
   });
 
+  it('reads each input field once', () => {
+    let reads = 0;
+    const input = {
+      get foo() {
+        return ++reads;
+      },
+    };
+
+    test(input, inputObj, '{ foo: 1 }');
+    expect(reads).to.equal(1);
+  });
+
   it('custom scalar types may define valueToLiteral', () => {
     const customScalar = new GraphQLScalarType({
       name: 'CustomScalar',

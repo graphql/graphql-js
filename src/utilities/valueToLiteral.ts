@@ -95,20 +95,20 @@ export function valueToLiteral(
     }
     const fields: Array<ConstObjectFieldNode> = [];
     const fieldDefs = type.getFields();
-    const hasUndefinedField = Object.keys(value).some(
-      (name) => value[name] !== undefined && !Object.hasOwn(fieldDefs, name),
+    const hasUnknownField = Object.keys(value).some(
+      (name) => !Object.hasOwn(fieldDefs, name) && value[name] !== undefined,
     );
-    if (hasUndefinedField) {
+    if (hasUnknownField) {
       return; // Invalid: intentionally return no value.
     }
-    for (const field of Object.values(type.getFields())) {
+    for (const field of Object.values(fieldDefs)) {
       const fieldValue = value[field.name];
       if (fieldValue === undefined) {
         if (isRequiredInputField(field)) {
           return; // Invalid: intentionally return no value.
         }
       } else {
-        const fieldNode = valueToLiteral(value[field.name], field.type);
+        const fieldNode = valueToLiteral(fieldValue, field.type);
         if (!fieldNode) {
           return; // Invalid: intentionally return no value.
         }
