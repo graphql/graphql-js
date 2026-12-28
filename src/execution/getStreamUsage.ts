@@ -44,8 +44,8 @@ function readStreamUsage(
   fieldDetailsList: FieldDetailsList,
 ): StreamUsage | null {
   const { operation, variableValues } = validatedExecutionArgs;
-  // validation only allows equivalent streams on multiple fields, so it is
-  // safe to only check the first fieldNode for the stream directive
+  // Validation rejects overlapping fields with @stream, so we only need
+  // to check the first field node for the directive.
   const stream = getDirectiveValues(
     GraphQLStreamDirective,
     fieldDetailsList[0].node,
