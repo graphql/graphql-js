@@ -129,6 +129,21 @@ describe('visitWithTypeInfo', () => {
     expect(fragmentSignatureByName('UnusedFragment')).to.equal(null);
   });
 
+  it('does not use field arguments for an unknown directive', () => {
+    const typeInfo = new TypeInfo(testSchema);
+    const ast = parse('{ human @unknown(id: 4) { name } }');
+
+    visit(
+      ast,
+      visitWithTypeInfo(typeInfo, {
+        Argument() {
+          expect(typeInfo.getArgument()).to.equal(undefined);
+          expect(typeInfo.getInputType()).to.equal(undefined);
+        },
+      }),
+    );
+  });
+
   it('supports different operation types', () => {
     const schema = buildSchema(`
       schema {
