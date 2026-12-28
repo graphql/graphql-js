@@ -10,6 +10,13 @@ export function suggestionList(
   input: string,
   options: Iterable<string | { name: string }>,
 ): Array<string> {
+  return rankedSuggestions(input, options);
+}
+
+function rankedSuggestions(
+  input: string,
+  options: Iterable<string | { name: string }>,
+): Array<string> {
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
 
