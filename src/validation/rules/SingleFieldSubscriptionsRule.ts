@@ -78,7 +78,9 @@ export function SingleFieldSubscriptionsRule(
     selectionSet,
     groupedFieldSet,
     newDeferUsages,
-    ...[deferUsage, fragmentVariableValues]
+    deferUsage,
+    fragmentVariableValues,
+    // eslint-disable-next-line max-params
   ) => {
     context.spendFragmentWork(selectionSet.selections.length);
     for (const selection of selectionSet.selections) {
