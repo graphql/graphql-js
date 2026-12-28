@@ -557,6 +557,29 @@ describe('WorkQueue', () => {
     });
   });
 
+  it('cancels a shared task when its only registered group fails', async () => {
+    const group: TestGroup = {};
+    const missing: TestGroup = {};
+    const pending = promiseWithResolvers<{ value: string }>();
+    const onAbort = spyOn(() => undefined);
+
+    await collectWorkRun({
+      groups: [group],
+      tasks: [
+        {
+          groups: [group, missing],
+          computation: new Computation(() => pending.promise, onAbort),
+        },
+        makeTask([group], () => {
+          throw new Error('group failed');
+        }),
+      ],
+    });
+
+    expect(onAbort.callCount).to.equal(1);
+    pending.resolve({ value: 'done' });
+  });
+
   it('cancels a primed task discovered after its parent group was removed', async () => {
     const parent: TestGroup = {};
     const child: TestGroup = { parent };
