@@ -159,6 +159,19 @@ describe('validateInputValue', () => {
       ]);
     });
 
+    it('reports a thrown value that cannot be converted to a string', () => {
+      const scalar = new GraphQLScalarType({
+        name: 'TestScalar',
+        parseValue() {
+          throw Object.create(null);
+        },
+      });
+
+      test(1, scalar, [
+        { error: 'Expected value of type "TestScalar", found: 1.', path: [] },
+      ]);
+    });
+
     it('reports a string thrown by a scalar', () => {
       const TestThrowScalar = new GraphQLScalarType({
         name: 'TestScalar',
@@ -849,6 +862,19 @@ describe('validateInputLiteral', () => {
             'Expected value of type "TestScalar", but encountered error "Some error message."; found: { error: "Some error message." }.',
           path: [],
         },
+      ]);
+    });
+
+    it('reports a thrown value that cannot be converted to a string', () => {
+      const scalar = new GraphQLScalarType({
+        name: 'TestScalar',
+        parseValue() {
+          throw Object.create(null);
+        },
+      });
+
+      test('1', scalar, [
+        { error: 'Expected value of type "TestScalar", found: 1.', path: [] },
       ]);
     });
 
