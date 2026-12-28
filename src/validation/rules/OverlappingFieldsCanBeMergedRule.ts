@@ -319,15 +319,18 @@ function findConflictsWithinSelectionSet(
       collectFieldsResult,
       scope,
     );
-    forEachPairWithin(selections.spreadsByName, (_name, first, second) =>
-      collectSpreadConflict(
-        validationContext,
-        ruleContext,
-        first,
-        scope,
-        second,
-        scope,
-      ),
+    forEachPairWithin(
+      selections.spreadsByName,
+      (_name, first, second) =>
+        collectSpreadConflict(
+          validationContext,
+          ruleContext,
+          first,
+          scope,
+          second,
+          scope,
+        ),
+      hasOnlySimpleSpreads,
     );
     const { scopedFragments } = selections;
     for (let i = 0; i < scopedFragments.length; i++) {
@@ -623,10 +626,10 @@ function collectConflictsWithin(
 function forEachPairWithin<T>(
   groups: ReadonlyMap<string, ReadonlyArray<T>>,
   visit: (name: string, first: T, second: T) => void,
-  canSkipGroup?: (group: ReadonlyArray<T>) => boolean,
+  canSkipGroup: (group: ReadonlyArray<T>) => boolean,
 ): void {
   for (const [name, selections] of groups) {
-    if (selections.length < 2 || canSkipGroup?.(selections)) {
+    if (selections.length < 2 || canSkipGroup(selections)) {
       continue;
     }
     for (let i = 0; i < selections.length; i++) {
@@ -688,6 +691,8 @@ function collectConflictsBetween(
           spread2,
           second.scope,
         ),
+      (left, right) =>
+        hasOnlySimpleSpreads(left) && hasOnlySimpleSpreads(right),
     );
   }
 }
@@ -697,14 +702,14 @@ function forEachPairBetween<T>(
   first: SelectionGroups<T>,
   second: SelectionGroups<T>,
   visit: (name: string, first: T, second: T) => void,
-  canSkipGroups?: (left: ReadonlyArray<T>, right: ReadonlyArray<T>) => boolean,
+  canSkipGroups: (left: ReadonlyArray<T>, right: ReadonlyArray<T>) => boolean,
 ): void {
   if (first.size === 0 || second.size === 0) {
     return;
   }
   const overlaps = getOverlappingGroups(ruleContext, first, second);
   for (const group of overlaps) {
-    if (canSkipGroups?.(group.first, group.second)) {
+    if (canSkipGroups(group.first, group.second)) {
       // The same overlap can be visited in multiple scopes.
       spendComplexityBudget(ruleContext, 1);
       continue;
@@ -741,6 +746,15 @@ function getOverlappingGroups<T>(
   cache.set(second, overlaps);
   return overlaps;
 }
+
+function isSimpleSpread(spread: FragmentSpread): boolean {
+  return spread.arguments === undefined;
+}
+
+// Spreads that all omit arguments cannot disagree on them.
+const hasOnlySimpleSpreads = memoize1((group: ReadonlyArray<FragmentSpread>) =>
+  group.every(isSimpleSpread),
+);
 
 function collectSpreadConflict(
   validationContext: ValidationContext,

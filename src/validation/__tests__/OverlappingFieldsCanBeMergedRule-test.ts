@@ -273,6 +273,15 @@ describe('Validate: Overlapping fields can be merged', () => {
     ]);
   });
 
+  it('merges repeated bare spreads within and across selection sets', () => {
+    const spreads = '...Name '.repeat(1000);
+    expectValid(`
+      fragment Both on Dog { ${spreads} ...Other }
+      fragment Other on Dog { ${spreads} }
+      fragment Name on Dog { name }
+    `);
+  });
+
   it('merges repeated simple fields within and across selection sets', () => {
     const fields = 'name '.repeat(1000);
     expectValid(`
