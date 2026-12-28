@@ -1,6 +1,8 @@
 /** @category Validation Rules */
 
+import { concatIterables } from '../../jsutils/concatIterables';
 import { didYouMean } from '../../jsutils/didYouMean';
+import { enumerableKeys } from '../../jsutils/enumerableKeys';
 import { inspect } from '../../jsutils/inspect';
 import { invariant } from '../../jsutils/invariant';
 import type { ObjMap } from '../../jsutils/ObjMap';
@@ -93,12 +95,13 @@ export function PossibleTypeExtensionsRule(
         );
       }
     } else {
-      const allTypeNames = Object.keys({
-        ...definedTypes,
-        ...schema?.getTypeMap(),
-      });
-
-      const suggestedTypes = suggestionList(typeName, allTypeNames);
+      const suggestedTypes = suggestionList(
+        typeName,
+        concatIterables(
+          enumerableKeys(definedTypes),
+          enumerableKeys(schema?.getTypeMap() ?? {}),
+        ),
+      );
       context.reportError(
         new GraphQLError(
           `Cannot extend type "${typeName}" because it is not defined.` +

@@ -1,6 +1,8 @@
 /** @category Validation Rules */
 
+import { concatIterables } from '../../jsutils/concatIterables';
 import { didYouMean } from '../../jsutils/didYouMean';
+import { enumerableKeys } from '../../jsutils/enumerableKeys';
 import { suggestionList } from '../../jsutils/suggestionList';
 
 import { GraphQLError } from '../../error/GraphQLError';
@@ -67,11 +69,6 @@ export function KnownTypeNamesRule(
     }
   }
 
-  const typeNames = [
-    ...Object.keys(existingTypesMap),
-    ...Object.keys(definedTypes),
-  ];
-
   return {
     NamedType(node, _1, parent, _2, ancestors) {
       const typeName = node.name.value;
@@ -86,7 +83,11 @@ export function KnownTypeNamesRule(
           ? []
           : suggestionList(
               typeName,
-              isSDL ? standardTypeNames.concat(typeNames) : typeNames,
+              concatIterables(
+                isSDL ? standardTypeNames : [],
+                enumerableKeys(existingTypesMap),
+                enumerableKeys(definedTypes),
+              ),
             );
         context.reportError(
           new GraphQLError(
