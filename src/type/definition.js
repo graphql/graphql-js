@@ -19,6 +19,7 @@ import didYouMean from '../jsutils/didYouMean';
 import isObjectLike from '../jsutils/isObjectLike';
 import identityFunc from '../jsutils/identityFunc';
 import defineInspect from '../jsutils/defineInspect';
+import type { SuggestionBudget } from '../jsutils/suggestionList';
 import suggestionList from '../jsutils/suggestionList';
 
 import { GraphQLError } from '../error/GraphQLError';
@@ -1343,12 +1344,21 @@ export class GraphQLEnumType /* <T> */ {
     return enumValue.name;
   }
 
-  parseValue(inputValue: mixed, hideSuggestions?: ?boolean): ?any /* T */ {
+  parseValue(
+    inputValue: mixed,
+    hideSuggestions?: ?boolean,
+    suggestionBudget?: SuggestionBudget,
+  ): ?any /* T */ {
     if (typeof inputValue !== 'string') {
       const valueStr = inspect(inputValue);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
 
@@ -1356,7 +1366,12 @@ export class GraphQLEnumType /* <T> */ {
     if (enumValue == null) {
       throw new GraphQLError(
         `Value "${inputValue}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, inputValue, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            inputValue,
+            hideSuggestions,
+            suggestionBudget,
+          ),
       );
     }
     return enumValue.value;
@@ -1433,11 +1448,16 @@ function didYouMeanEnumValue(
   enumType: GraphQLEnumType,
   unknownValueStr: string,
   hideSuggestions: ?boolean,
+  budget?: SuggestionBudget,
 ): string {
-  if (hideSuggestions === true) {
+  if (hideSuggestions === true || budget?.isExhausted()) {
     return '';
   }
-  const suggestedValues = suggestionList(unknownValueStr, enumType.getValues());
+  const suggestedValues = suggestionList(
+    unknownValueStr,
+    enumType.getValues(),
+    budget,
+  );
 
   return didYouMean('the enum value', suggestedValues);
 }

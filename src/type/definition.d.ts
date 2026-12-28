@@ -2,6 +2,7 @@
 /* eslint-disable import/no-cycle */
 
 import { Maybe } from '../jsutils/Maybe';
+import { SuggestionBudget } from '../jsutils/suggestionList';
 
 import { PromiseOrValue } from '../jsutils/PromiseOrValue';
 import { Path } from '../jsutils/Path';
@@ -787,7 +788,11 @@ export class GraphQLEnumType {
   getValues(): Array<GraphQLEnumValue>;
   getValue(name: string): Maybe<GraphQLEnumValue>;
   serialize(value: any): Maybe<string>;
-  parseValue(value: any, hideSuggestions?: Maybe<boolean>): Maybe<any>;
+  parseValue(
+    value: any,
+    hideSuggestions?: Maybe<boolean>,
+    suggestionBudget?: SuggestionBudget,
+  ): Maybe<any>;
   parseLiteral(
     valueNode: ValueNode,
     _variables: Maybe<{ [key: string]: any }>,
