@@ -54,13 +54,11 @@ export function OverlappingFieldsCanBeMergedRule(
   validationContext: ValidationContext,
 ): ASTVisitor {
   const ruleContext: RuleContext = {
-    // A memoization for when two fragments are compared for conflicts.
-    // Comparisons may be made many times, so memoizing this can dramatically
-    // improve the performance of this validator.
+    // Reuse comparisons between fragment definitions in either order.
     comparedFragmentPairs: new PairSet(),
 
-    // A cache for the "field map" and list of fragment names found in any given
-    // selection set.
+    // Reuse the fields and fragment definitions collected for a selection set
+    // under a given parent type. The parent type determines the field definitions.
     cachedCollectFieldsResults: new Map(),
     stringifiedValues: new Map(),
     remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
@@ -134,12 +132,11 @@ interface ArgumentInfo {
 // Map of array of those.
 type FieldDetailsList = Array<FieldDetails>;
 type GroupedFieldSet = ObjMap<FieldDetailsList>;
-type FragmentNames = Array<string>;
 interface CollectFieldsResult {
   groupedFieldSet: GroupedFieldSet;
   responseNames: Array<string>;
-  fragmentNames: FragmentNames;
-  comparedFragments?: Map<string, boolean>;
+  fragments: Array<FragmentDefinitionNode>;
+  comparedFragments?: Map<FragmentDefinitionNode, boolean>;
   overlappingFields?: Map<CollectFieldsResult, Array<OverlappingFields>>;
 }
 interface OverlappingFields {
@@ -150,7 +147,7 @@ interface OverlappingFields {
 interface RuleContext {
   remainingComplexityBudget: number;
   stringifiedValues: Map<ValueNode, string>;
-  comparedFragmentPairs: PairSet<string>;
+  comparedFragmentPairs: PairSet<FragmentDefinitionNode>;
   cachedCollectFieldsResults: Map<
     ?GraphQLNamedType,
     Map<SelectionSetNode, CollectFieldsResult>,
@@ -240,33 +237,33 @@ function findConflictsWithinSelectionSet(
 
   // Compare fragment uses only with fields or another spread.
   if (
-    collectFieldsResult.fragmentNames.length !== 0 &&
+    collectFieldsResult.fragments.length !== 0 &&
     (collectFieldsResult.responseNames.length !== 0 ||
-      collectFieldsResult.fragmentNames.length > 1)
+      collectFieldsResult.fragments.length > 1)
   ) {
     // (B) Then collect conflicts between these fields and those represented by
-    // each spread fragment name found.
-    for (let i = 0; i < collectFieldsResult.fragmentNames.length; i++) {
+    // each referenced fragment.
+    for (let i = 0; i < collectFieldsResult.fragments.length; i++) {
       collectConflictsBetweenFieldsAndFragment(
         validationContext,
         conflicts,
         ruleContext,
         false,
         collectFieldsResult,
-        collectFieldsResult.fragmentNames[i],
+        collectFieldsResult.fragments[i],
       );
       // (C) Then compare this fragment with all other fragments found in this
       // selection set to collect conflicts between fragments spread together.
-      // This compares each item in the list of fragment names to every other
+      // This compares each item in the list of fragments to every other
       // item in that same list (except for itself).
-      for (let j = i + 1; j < collectFieldsResult.fragmentNames.length; j++) {
+      for (let j = i + 1; j < collectFieldsResult.fragments.length; j++) {
         collectConflictsBetweenFragments(
           validationContext,
           conflicts,
           ruleContext,
           false,
-          collectFieldsResult.fragmentNames[i],
-          collectFieldsResult.fragmentNames[j],
+          collectFieldsResult.fragments[i],
+          collectFieldsResult.fragments[j],
         );
       }
     }
@@ -282,7 +279,7 @@ function collectConflictsBetweenFieldsAndFragment(
   ruleContext: RuleContext,
   areMutuallyExclusive: boolean,
   collectFieldsResult: CollectFieldsResult,
-  fragmentName: string,
+  fragment: FragmentDefinitionNode,
 ): void {
   // Callers can enumerate more field-map/fragment pairs than document nodes.
   // Count attempts even when an empty collection or the pair cache skips them.
@@ -297,17 +294,12 @@ function collectConflictsBetweenFieldsAndFragment(
     (collectFieldsResult.comparedFragments = new Map());
   // Memoize so the fields and fragments are not compared for conflicts more
   // than once.
-  const compared = comparedFragments.get(fragmentName);
+  const compared = comparedFragments.get(fragment);
   // Only a non-exclusive comparison can be reused for overlapping parents.
   if (compared === false || (areMutuallyExclusive && compared === true)) {
     return;
   }
-  comparedFragments.set(fragmentName, areMutuallyExclusive);
-
-  const fragment = validationContext.getFragment(fragmentName);
-  if (!fragment) {
-    return;
-  }
+  comparedFragments.set(fragment, areMutuallyExclusive);
 
   const collectFieldsResult2 = collectFragmentFields(
     validationContext,
@@ -332,9 +324,9 @@ function collectConflictsBetweenFieldsAndFragment(
   );
 
   // (E) Then collect any conflicts between the provided collection of fields
-  // and any fragment names found in the given fragment.
-  for (let i = 0; i < collectFieldsResult2.fragmentNames.length; i++) {
-    const referencedFragmentName = collectFieldsResult2.fragmentNames[i];
+  // and any fragments found in the given fragment.
+  for (let i = 0; i < collectFieldsResult2.fragments.length; i++) {
+    const referencedFragment = collectFieldsResult2.fragments[i];
 
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
@@ -342,7 +334,7 @@ function collectConflictsBetweenFieldsAndFragment(
       ruleContext,
       areMutuallyExclusive,
       collectFieldsResult,
-      referencedFragmentName,
+      referencedFragment,
     );
   }
 }
@@ -354,35 +346,23 @@ function collectConflictsBetweenFragments(
   conflicts: Array<Conflict>,
   ruleContext: RuleContext,
   areMutuallyExclusive: boolean,
-  fragmentName1: string,
-  fragmentName2: string,
+  fragment1: FragmentDefinitionNode,
+  fragment2: FragmentDefinitionNode,
 ): void {
   // Count attempted fragment pairs, including identity and cache hits.
   spendComplexityBudget(ruleContext, 2);
 
   const { comparedFragmentPairs } = ruleContext;
   // No need to compare a fragment to itself.
-  if (fragmentName1 === fragmentName2) {
+  if (fragment1 === fragment2) {
     return;
   }
 
   // Memoize so two fragments are not compared for conflicts more than once.
-  if (
-    comparedFragmentPairs.has(
-      fragmentName1,
-      fragmentName2,
-      areMutuallyExclusive,
-    )
-  ) {
+  if (comparedFragmentPairs.has(fragment1, fragment2, areMutuallyExclusive)) {
     return;
   }
-  comparedFragmentPairs.add(fragmentName1, fragmentName2, areMutuallyExclusive);
-
-  const fragment1 = validationContext.getFragment(fragmentName1);
-  const fragment2 = validationContext.getFragment(fragmentName2);
-  if (!fragment1 || !fragment2) {
-    return;
-  }
+  comparedFragmentPairs.add(fragment1, fragment2, areMutuallyExclusive);
 
   const collectFieldsResult1 = collectFragmentFields(
     validationContext,
@@ -408,27 +388,27 @@ function collectConflictsBetweenFragments(
 
   // (G) Then collect conflicts between the first fragment and any nested
   // fragments spread in the second fragment.
-  for (let j = 0; j < collectFieldsResult2.fragmentNames.length; j++) {
+  for (let j = 0; j < collectFieldsResult2.fragments.length; j++) {
     collectConflictsBetweenFragments(
       validationContext,
       conflicts,
       ruleContext,
       areMutuallyExclusive,
-      fragmentName1,
-      collectFieldsResult2.fragmentNames[j],
+      fragment1,
+      collectFieldsResult2.fragments[j],
     );
   }
 
   // (G) Then collect conflicts between the second fragment and any nested
   // fragments spread in the first fragment.
-  for (let i = 0; i < collectFieldsResult1.fragmentNames.length; i++) {
+  for (let i = 0; i < collectFieldsResult1.fragments.length; i++) {
     collectConflictsBetweenFragments(
       validationContext,
       conflicts,
       ruleContext,
       areMutuallyExclusive,
-      collectFieldsResult1.fragmentNames[i],
-      fragmentName2,
+      collectFieldsResult1.fragments[i],
+      fragment2,
     );
   }
 }
@@ -472,46 +452,46 @@ function findConflictsBetweenSubSelectionSets(
 
   // (I) Then collect conflicts between the first collection of fields and
   // those referenced by each fragment name associated with the second.
-  if (collectFieldsResult2.fragmentNames.length !== 0) {
-    for (let j = 0; j < collectFieldsResult2.fragmentNames.length; j++) {
+  if (collectFieldsResult2.fragments.length !== 0) {
+    for (let j = 0; j < collectFieldsResult2.fragments.length; j++) {
       collectConflictsBetweenFieldsAndFragment(
         validationContext,
         conflicts,
         ruleContext,
         areMutuallyExclusive,
         collectFieldsResult1,
-        collectFieldsResult2.fragmentNames[j],
+        collectFieldsResult2.fragments[j],
       );
     }
   }
 
   // (I) Then collect conflicts between the second collection of fields and
   // those referenced by each fragment name associated with the first.
-  if (collectFieldsResult1.fragmentNames.length !== 0) {
-    for (let i = 0; i < collectFieldsResult1.fragmentNames.length; i++) {
+  if (collectFieldsResult1.fragments.length !== 0) {
+    for (let i = 0; i < collectFieldsResult1.fragments.length; i++) {
       collectConflictsBetweenFieldsAndFragment(
         validationContext,
         conflicts,
         ruleContext,
         areMutuallyExclusive,
         collectFieldsResult2,
-        collectFieldsResult1.fragmentNames[i],
+        collectFieldsResult1.fragments[i],
       );
     }
   }
 
-  // (J) Also collect conflicts between any fragment names by the first and
-  // fragment names by the second. This compares each item in the first set of
-  // names to each item in the second set of names.
-  for (let i = 0; i < collectFieldsResult1.fragmentNames.length; i++) {
-    for (let j = 0; j < collectFieldsResult2.fragmentNames.length; j++) {
+  // (J) Also collect conflicts between any fragments by the first and
+  // fragments by the second. This compares each item in the first set of
+  // fragments to each item in the second set of fragments.
+  for (let i = 0; i < collectFieldsResult1.fragments.length; i++) {
+    for (let j = 0; j < collectFieldsResult2.fragments.length; j++) {
       collectConflictsBetweenFragments(
         validationContext,
         conflicts,
         ruleContext,
         areMutuallyExclusive,
-        collectFieldsResult1.fragmentNames[i],
-        collectFieldsResult2.fragmentNames[j],
+        collectFieldsResult1.fragments[i],
+        collectFieldsResult2.fragments[j],
       );
     }
   }
@@ -872,7 +852,7 @@ function doTypesConflict(
 }
 
 // Given a selection set, return the collection of fields (a mapping of response
-// name to field nodes and definitions) as well as a list of fragment names
+// name to field nodes and definitions) as well as a list of fragments
 // referenced via fragment spreads.
 function collectFields(
   validationContext: ValidationContext,
@@ -893,25 +873,25 @@ function collectFields(
     return cached;
   }
   const fieldDetails: GroupedFieldSet = Object.create(null);
-  const fragmentNames: ObjMap<boolean> = Object.create(null);
+  const fragments: Set<FragmentDefinitionNode> = new Set();
   collectFieldsImpl(
     validationContext,
     parentType,
     selectionSet,
     fieldDetails,
-    fragmentNames,
+    fragments,
   );
   const result: CollectFieldsResult = {
     groupedFieldSet: fieldDetails,
     responseNames: Object.keys(fieldDetails),
-    fragmentNames: Object.keys(fragmentNames),
+    fragments: Array.from(fragments),
   };
   bySelectionSet.set(selectionSet, result);
   return result;
 }
 
 // Given a reference to a fragment, return the represented collection of fields
-// as well as a list of nested fragment names referenced via fragment spreads.
+// as well as a list of nested fragments referenced via fragment spreads.
 function collectFragmentFields(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -934,7 +914,7 @@ function collectFieldsImpl(
   parentType: ?GraphQLNamedType,
   selectionSet: SelectionSetNode,
   fieldDetails: GroupedFieldSet,
-  fragmentNames: ObjMap<boolean>,
+  fragments: Set<FragmentDefinitionNode>,
 ): void {
   for (const selection of selectionSet.selections) {
     switch (selection.kind) {
@@ -959,9 +939,13 @@ function collectFieldsImpl(
         });
         break;
       }
-      case Kind.FRAGMENT_SPREAD:
-        fragmentNames[selection.name.value] = true;
+      case Kind.FRAGMENT_SPREAD: {
+        const fragment = validationContext.getFragment(selection.name.value);
+        if (fragment) {
+          fragments.add(fragment);
+        }
         break;
+      }
       case Kind.INLINE_FRAGMENT: {
         const typeCondition = selection.typeCondition;
         const inlineFragmentType = typeCondition
@@ -972,7 +956,7 @@ function collectFieldsImpl(
           inlineFragmentType,
           selection.selectionSet,
           fieldDetails,
-          fragmentNames,
+          fragments,
         );
         break;
       }
