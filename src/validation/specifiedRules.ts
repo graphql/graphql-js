@@ -29,6 +29,7 @@ import { KnownTypeNamesRule } from './rules/KnownTypeNamesRule.ts';
 import { LoneAnonymousOperationRule } from './rules/LoneAnonymousOperationRule.ts';
 // SDL-specific validation rules
 import { LoneSchemaDefinitionRule } from './rules/LoneSchemaDefinitionRule.ts';
+import { MaxFragmentReuseRule } from './rules/MaxFragmentReuseRule.ts';
 // TODO: Spec Section
 import { MaxIntrospectionDepthRule } from './rules/MaxIntrospectionDepthRule.ts';
 // Spec Section: "Fragments must not form cycles"
@@ -87,6 +88,7 @@ import type { SDLValidationRule, ValidationRule } from './ValidationContext.ts';
  */
 export const recommendedRules: ReadonlyArray<ValidationRule> = Object.freeze([
   MaxIntrospectionDepthRule,
+  MaxFragmentReuseRule,
 ]);
 
 /**
