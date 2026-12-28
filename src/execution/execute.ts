@@ -1012,7 +1012,7 @@ function completeListValue(
     if (reading) {
       closeListIterator(iterator);
     } else {
-      collectIteratorPromises(iterator);
+      collectIteratorPromises(iterator, itemType);
     }
     throw error;
   }
@@ -1075,7 +1075,10 @@ function closeListIterator(iterator: Iterator<unknown>): void {
   }
 }
 
-function collectIteratorPromises(iterator: Iterator<unknown>): void {
+function collectIteratorPromises(
+  iterator: Iterator<unknown>,
+  itemType: GraphQLOutputType,
+): void {
   try {
     // eslint-disable-next-line no-constant-condition
     while (true) {
@@ -1083,10 +1086,28 @@ function collectIteratorPromises(iterator: Iterator<unknown>): void {
       if (step.done) {
         return;
       }
-      ignoreRejection(step.value);
+      observeListItem(step.value, itemType);
     }
   } catch (_error) {
     closeListIterator(iterator);
+  }
+}
+
+function observeListItem(value: unknown, type: GraphQLOutputType): void {
+  try {
+    const nullableType = isNonNullType(type) ? type.ofType : type;
+    if (!isListType(nullableType)) {
+      ignoreRejection(value);
+    } else if (isPromise(value)) {
+      value.then(
+        (items) => observeListItem(items, nullableType),
+        () => undefined,
+      );
+    } else if (isIterableObject(value)) {
+      collectIteratorPromises(value[Symbol.iterator](), nullableType.ofType);
+    }
+  } catch (_error) {
+    // Discarded values must not replace the execution error.
   }
 }
 
