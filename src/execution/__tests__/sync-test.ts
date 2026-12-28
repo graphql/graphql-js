@@ -11,7 +11,7 @@ import { GraphQLSchema } from '../../type/schema';
 
 import { validate } from '../../validation/validate';
 
-import { graphqlSync } from '../../graphql';
+import { graphql, graphqlSync } from '../../graphql';
 
 import { execute, executeSync } from '../execute';
 
@@ -45,6 +45,23 @@ describe('Execute: synchronously when possible', () => {
         },
       },
     }),
+  });
+
+  it('forwards maxFragmentReuseWork through graphql', async () => {
+    const result = await graphql({
+      schema,
+      source:
+        '{ __schema { queryType { ...Name } mutationType { ...Name } } } fragment Name on __Type { name }',
+      maxFragmentReuseWork: 0,
+    });
+    expectJSON(result).toDeepEqual({
+      errors: [
+        {
+          message: 'Maximum fragment reuse exceeded',
+          locations: [{ line: 1, column: 1 }],
+        },
+      ],
+    });
   });
 
   it('does not return a Promise for initial errors', () => {
@@ -116,6 +133,23 @@ describe('Execute: synchronously when possible', () => {
   });
 
   describe('graphqlSync', () => {
+    it('forwards maxFragmentReuseWork to validation', () => {
+      const result = graphqlSync({
+        schema,
+        source:
+          '{ __schema { queryType { ...Name } mutationType { ...Name } } } fragment Name on __Type { name }',
+        maxFragmentReuseWork: 0,
+      });
+      expectJSON(result).toDeepEqual({
+        errors: [
+          {
+            message: 'Maximum fragment reuse exceeded',
+            locations: [{ line: 1, column: 1 }],
+          },
+        ],
+      });
+    });
+
     it('report errors raised during schema validation', () => {
       const badSchema = new GraphQLSchema({});
       const result = graphqlSync({
