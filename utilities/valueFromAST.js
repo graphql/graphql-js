@@ -5,6 +5,7 @@ const inspect_ts_1 = require("../jsutils/inspect.js");
 const invariant_ts_1 = require("../jsutils/invariant.js");
 const kinds_ts_1 = require("../language/kinds.js");
 const definition_ts_1 = require("../type/definition.js");
+const coerceInputValue_ts_1 = require("./coerceInputValue.js");
 function valueFromAST(valueNode, type, variables) {
     if (!valueNode) {
         return;
@@ -73,8 +74,9 @@ function valueFromAST(valueNode, type, variables) {
         for (const field of Object.values(fieldDefs)) {
             const fieldNode = fieldNodes.get(field.name);
             if (fieldNode == null || isMissingVariable(fieldNode.value, variables)) {
-                if (field.defaultValue !== undefined) {
-                    coercedObj[field.name] = field.defaultValue;
+                const coercedDefaultValue = (0, coerceInputValue_ts_1.coerceDefaultValue)(field);
+                if (coercedDefaultValue !== undefined) {
+                    coercedObj[field.name] = coercedDefaultValue;
                 }
                 else if ((0, definition_ts_1.isNonNullType)(field.type)) {
                     return;

@@ -2,6 +2,7 @@ import { inspect } from "../jsutils/inspect.mjs";
 import { invariant } from "../jsutils/invariant.mjs";
 import { Kind } from "../language/kinds.mjs";
 import { isEnumType, isInputObjectType, isLeafType, isListType, isNonNullType, } from "../type/definition.mjs";
+import { coerceDefaultValue } from "./coerceInputValue.mjs";
 export function valueFromAST(valueNode, type, variables) {
     if (!valueNode) {
         return;
@@ -70,8 +71,9 @@ export function valueFromAST(valueNode, type, variables) {
         for (const field of Object.values(fieldDefs)) {
             const fieldNode = fieldNodes.get(field.name);
             if (fieldNode == null || isMissingVariable(fieldNode.value, variables)) {
-                if (field.defaultValue !== undefined) {
-                    coercedObj[field.name] = field.defaultValue;
+                const coercedDefaultValue = coerceDefaultValue(field);
+                if (coercedDefaultValue !== undefined) {
+                    coercedObj[field.name] = coercedDefaultValue;
                 }
                 else if (isNonNullType(field.type)) {
                     return;
