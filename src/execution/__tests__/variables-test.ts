@@ -1129,6 +1129,28 @@ describe('Execute: Handles inputs', () => {
       });
     });
 
+    it('rejects an invalid object key when converting an embedded variable to a literal', () => {
+      const result = executeQuery(
+        `query ($input: JSONScalar) {
+          direct: fieldWithJSONScalarInput(input: $input)
+          embedded: fieldWithJSONScalarInput(input: { headers: $input })
+        }`,
+        { input: { 'content-type': 'json' } },
+      );
+
+      expectJSON(result).toDeepEqual({
+        data: { direct: '{ content-type: "json" }', embedded: null },
+        errors: [
+          {
+            message:
+              'Argument "TestType.fieldWithJSONScalarInput(input:)" has invalid value: Cannot convert variable "$input" to a literal of type "JSONScalar".',
+            locations: [{ line: 3, column: 64 }],
+            path: ['embedded'],
+          },
+        ],
+      });
+    });
+
     it('allows custom scalars with embedded fragment variables', () => {
       const result = executeQueryWithFragmentArguments(`
         {

@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { GraphQLError } from '../../error/GraphQLError.ts';
+
 import { Kind } from '../../language/kinds.ts';
 import { parseConstValue } from '../../language/parser.ts';
 
@@ -247,6 +249,15 @@ describe('valueToLiteral', () => {
     test(value, scalar, undefined);
   });
 
+  it('returns undefined for scalar object keys that are not GraphQL names', () => {
+    const customScalar = new GraphQLScalarType({
+      name: 'CustomScalar',
+    });
+
+    test({ 'content-type': 'json' }, customScalar, undefined);
+    test({ nested: { '1x': 2 } }, customScalar, undefined);
+  });
+
   describe('defaultScalarValueToLiteral', () => {
     function testDefault(value: unknown, expected: string) {
       return expect(defaultScalarValueToLiteral(value)).to.deep.equal(
@@ -296,6 +307,18 @@ describe('valueToLiteral', () => {
         { foo: 'abc', bar: null, baz: undefined },
         '{ foo: "abc", bar: null }',
       );
+    });
+
+    it('throws on object keys that are not GraphQL names', () => {
+      for (const key of ['content-type', '1x', '']) {
+        expect(() => defaultScalarValueToLiteral({ [key]: 1 })).to.throw(
+          GraphQLError,
+        );
+      }
+    });
+
+    it('skips undefined fields before validating their names', () => {
+      testDefault({ 'content-type': undefined, _ok1: 1 }, '{ _ok1: 1 }');
     });
 
     it('throws on values it cannot convert', () => {
