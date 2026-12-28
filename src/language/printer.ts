@@ -61,7 +61,7 @@ const MAX_ERROR_LENGTH = 1000;
 export function printForError(ast: ASTNode): string {
   const buffer = reduce(
     ast,
-    printDocASTReducer,
+    printErrorASTReducer,
     MAX_ERROR_LENGTH,
     (leaf) => leaf.length,
   );
@@ -258,10 +258,7 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
   IntValue: ({ value }) => new PrintBuffer(value),
   FloatValue: ({ value }) => new PrintBuffer(value),
   StringValue: ({ value, block: isBlockString }) =>
-    new PrintBuffer(
-      isBlockString === true ? printBlockString(value) : printString(value),
-      isBlockString === true,
-    ),
+    printStringValue(value, isBlockString === true),
   BooleanValue: ({ value }) => new PrintBuffer(value ? 'true' : 'false'),
   NullValue: () => new PrintBuffer('null'),
   EnumValue: ({ value }) => new PrintBuffer(value),
@@ -480,6 +477,34 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
   DirectiveArgumentCoordinate: ({ name, argumentName }) =>
     join(['@', name, wrap('(', argumentName, ':)')]),
 };
+
+const printErrorASTReducer: Required<ASTReducer<PrintBuffer>> = {
+  ...printDocASTReducer,
+  StringValue({ value, block: isBlockString }) {
+    // Escaping never shortens a string, so characters beyond this prefix
+    // cannot appear in the preview.
+    let prefix = value.slice(0, MAX_ERROR_LENGTH);
+    if (
+      isBlockString &&
+      value.length > MAX_ERROR_LENGTH &&
+      /^[ \t]/.test(value) &&
+      /[\r\n]/.test(value)
+    ) {
+      // With a leading space or tab, printBlockString adds a newline after
+      // the opening quotes only for multiline values. Preserve that choice
+      // even if the first newline falls outside the preview.
+      prefix += '\n';
+    }
+    return printStringValue(prefix, isBlockString === true);
+  },
+};
+
+function printStringValue(value: string, isBlockString: boolean): PrintBuffer {
+  return new PrintBuffer(
+    isBlockString ? printBlockString(value) : printString(value),
+    isBlockString,
+  );
+}
 
 /**
  * Given maybeArray, print an empty string if it is null or empty, otherwise
