@@ -64,17 +64,17 @@ export function SingleFieldSubscriptionsRule(
 ): ASTVisitor {
   let fragments: ObjMap<FragmentDefinitionNode> | undefined;
   function reserveSelectionSetWork(selectionSet: SelectionSetNode): void {
-    context.spendFragmentWork(selectionSet.selections.length);
+    context.spendFragmentWork(selectionSet.selections);
     for (const selection of selectionSet.selections) {
       const directives = selection.directives;
       if (directives !== undefined) {
-        context.spendFragmentWork(directives.length);
+        context.spendFragmentWork(directives);
         for (const directive of directives) {
           if (
             directive.name.value === 'skip' ||
             directive.name.value === 'include'
           ) {
-            context.spendFragmentWork(directive.arguments?.length ?? 0);
+            context.spendFragmentWork(directive.arguments ?? []);
           }
         }
       }
@@ -95,7 +95,7 @@ export function SingleFieldSubscriptionsRule(
           if (fragments === undefined) {
             fragments = Object.create(null) as ObjMap<FragmentDefinitionNode>;
             const definitions = context.getDocument().definitions;
-            context.spendFragmentWork(definitions.length);
+            context.spendFragmentWork(definitions);
             for (const definition of definitions) {
               if (definition.kind === Kind.FRAGMENT_DEFINITION) {
                 fragments[definition.name.value] = definition;

@@ -154,3 +154,12 @@ export function expectSDLValidationErrors(
   const errors = validateSDL(doc, schema, [rule]);
   return expectJSON(errors);
 }
+
+export function withRemainingFragmentWork(units: number): ValidationRule {
+  return (context) => {
+    const items = new Array<unknown>(50_000 - units);
+    context.spendFragmentWork(items);
+    context.spendFragmentWork(items);
+    return {};
+  };
+}

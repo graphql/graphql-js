@@ -15,11 +15,11 @@ import { TypeInfo } from '../../utilities/TypeInfo';
 
 import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule';
 import { KnownArgumentNamesRule } from '../rules/KnownArgumentNamesRule';
+import { specifiedRules } from '../specifiedRules';
 import { validate } from '../validate';
-import { validationAbortedError } from '../validationAbortedError';
 import type { ValidationContext } from '../ValidationContext';
 
-import { testSchema } from './harness';
+import { testSchema, withRemainingFragmentWork } from './harness';
 
 describe('Validate: Supports full validation', () => {
   it('shares the suggestion allowance across rules in one validation', () => {
@@ -43,12 +43,14 @@ describe('Validate: Supports full validation', () => {
     ).to.equal(true);
   });
 
-  it('handles a rule abort without discarding previous errors', () => {
+  it('keeps previous errors when the fragment work limit is exceeded', () => {
     const errors = validate(testSchema, parse('{ human { name } }'), [
+      withRemainingFragmentWork(0),
       (context) => ({
-        Document() {
+        Document({ definitions }) {
+          context.spendFragmentWork(definitions);
           context.reportError(new GraphQLError('Earlier error.'));
-          throw validationAbortedError;
+          context.spendFragmentWork(definitions);
         },
       }),
     ]);
@@ -163,6 +165,42 @@ describe('Validate: Supports full validation', () => {
         locations: [{ line: 3, column: 14 }],
       },
     ]);
+  });
+
+  it('checks repeated operation spreads without spending fragment work', () => {
+    const doc = parse(`
+      query First { ...Card ...Card }
+      query Second { ...Card }
+      fragment Card on QueryRoot { __typename }
+    `);
+    const errors = validate(testSchema, doc, [
+      withRemainingFragmentWork(0),
+      ...specifiedRules,
+    ]);
+    expectJSON(errors).toDeepEqual([]);
+  });
+
+  it('charges shared variable usages across different fragment groups', () => {
+    const doc = parse(`
+      query First($v: Boolean!) { ...A }
+      query Second($v: Boolean!) { ...A ...B }
+      query Third($v: Boolean!) { ...A }
+      fragment A on QueryRoot { __typename @include(if: $v) }
+      fragment B on QueryRoot { __typename }
+    `);
+    function check(units: number) {
+      return validate(testSchema, doc, [
+        withRemainingFragmentWork(units),
+        (context) => ({
+          OperationDefinition(operation) {
+            context.getRecursiveVariableUsages(operation);
+          },
+        }),
+      ]);
+    }
+    // Second scans A's usages again. Third reuses First's group.
+    expectJSON(check(2)).toDeepEqual([]);
+    expectJSON(check(1)).toDeepEqual([{ message: 'Validation aborted.' }]);
   });
 });
 
