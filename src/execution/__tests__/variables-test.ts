@@ -34,7 +34,7 @@ import { GraphQLSchema } from '../../type/schema.ts';
 import { valueFromASTUntyped } from '../../utilities/valueFromASTUntyped.ts';
 
 import { executeSync, experimentalExecuteIncrementally } from '../execute.ts';
-import { getVariableValues } from '../values.ts';
+import { getArgumentValues, getVariableValues } from '../values.ts';
 
 const TestFaultyScalarGraphQLError = new GraphQLError(
   'FaultyScalarErrorMessage',
@@ -1363,6 +1363,16 @@ describe('Execute: Handles inputs', () => {
           fieldWithDefaultArgumentValue: '"Hello World"',
         },
       });
+    });
+
+    it('when the field node has no arguments property', () => {
+      const field = TestType.getFields().fieldWithDefaultArgumentValue;
+      const args = getArgumentValues(field, {
+        kind: Kind.FIELD,
+        name: { kind: Kind.NAME, value: field.name },
+      });
+
+      expect(args).to.deep.equal({ input: 'Hello World' });
     });
 
     it('when omitted variable provided', () => {
