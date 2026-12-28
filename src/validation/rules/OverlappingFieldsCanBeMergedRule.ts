@@ -104,9 +104,8 @@ export function OverlappingFieldsCanBeMergedRule(
     // For each pair of variable scopes, record which field collections have
     // already been compared with which fragment definitions.
     comparedFieldsAndFragmentPairs: new Map(),
-    // Record pairs of fragment definitions compared in their respective scopes.
-    // Reaching the same pair in reverse order reuses the comparison.
-    comparedFragmentPairs: new Map(),
+    // Record pairs of scoped fragments already compared, in either order.
+    comparedFragmentPairs: new PairSet(),
 
     // Reuse the fields and spreads collected for a selection set under a given
     // parent type. The parent type determines the field definitions.
@@ -248,10 +247,7 @@ interface RuleContext {
       OrderedPairSet<CollectFieldsResult, FragmentDefinitionNode | undefined>
     >
   >;
-  comparedFragmentPairs: Map<
-    VariableScope | undefined,
-    Map<VariableScope | undefined, PairSet<FragmentDefinitionNode | undefined>>
-  >;
+  comparedFragmentPairs: PairSet<VariableScope | undefined>;
   cachedCollectFieldsResults: Map<
     Maybe<GraphQLNamedType>,
     Map<SelectionSetNode, CollectFieldsResult>
@@ -453,53 +449,25 @@ function collectConflictsBetweenFragments(
 ): void {
   const firstFragment = fragmentSpread1.scopedFragment;
   const secondFragment = fragmentSpread2.scopedFragment;
-  const scope1 = fragmentSpread1.scope;
-  const scope2 = fragmentSpread2.scope;
   // Count attempted fragment pairs, including identity and cache hits.
   spendComplexityBudget(ruleContext, 2);
 
   // No need to compare a fragment to itself.
-  if (
-    firstFragment?.definition === secondFragment?.definition &&
-    scope1 === scope2
-  ) {
+  if (firstFragment === secondFragment) {
     return;
   }
 
-  // Scope pairs share a comparison history indexed by fragment definitions.
-  let byScope = ruleContext.comparedFragmentPairs.get(scope1);
-  let comparedFragmentPairs =
-    byScope?.get(scope2) ??
-    ruleContext.comparedFragmentPairs.get(scope2)?.get(scope1);
-  if (comparedFragmentPairs === undefined) {
-    if (byScope === undefined) {
-      byScope = new Map();
-      ruleContext.comparedFragmentPairs.set(scope1, byScope);
-    }
-    comparedFragmentPairs = new PairSet();
-    byScope.set(scope2, comparedFragmentPairs);
-  }
-
+  const { comparedFragmentPairs } = ruleContext;
   if (firstFragment?.definition === secondFragment?.definition) {
     // Spreads below mutually exclusive parent fields are never collected for
     // the same object, so their fragment arguments may differ.
     if (areMutuallyExclusive) {
       return;
     }
-    if (
-      comparedFragmentPairs.has(
-        firstFragment?.definition,
-        secondFragment?.definition,
-        false,
-      )
-    ) {
+    if (comparedFragmentPairs.has(firstFragment, secondFragment, false)) {
       return;
     }
-    comparedFragmentPairs.add(
-      firstFragment?.definition,
-      secondFragment?.definition,
-      false,
-    );
+    comparedFragmentPairs.add(firstFragment, secondFragment, false);
     reportSpreadConflict(
       validationContext,
       ruleContext,
@@ -512,16 +480,16 @@ function collectConflictsBetweenFragments(
   // Memoize so two fragments are not compared for conflicts more than once.
   if (
     comparedFragmentPairs.has(
-      firstFragment?.definition,
-      secondFragment?.definition,
+      firstFragment,
+      secondFragment,
       areMutuallyExclusive,
     )
   ) {
     return;
   }
   comparedFragmentPairs.add(
-    firstFragment?.definition,
-    secondFragment?.definition,
+    firstFragment,
+    secondFragment,
     areMutuallyExclusive,
   );
 
