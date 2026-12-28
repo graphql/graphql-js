@@ -42,6 +42,17 @@ import { Computation } from './Computation.ts';
 import { IncrementalPublisher } from './IncrementalPublisher.ts';
 import { Queue } from './Queue.ts';
 import type { Group, Stream, Task, Work } from './WorkQueue.ts';
+const getInheritedDeferUsages = memoize1(
+  (fieldDetailsList: FieldDetailsList) => {
+    const usages = new Set<DeferUsage>();
+    for (const { deferUsage } of fieldDetailsList) {
+      if (deferUsage) {
+        usages.add(deferUsage);
+      }
+    }
+    return usages;
+  },
+);
 const buildExecutionPlanFromInitial = memoize1(
   (groupedFieldSet: GroupedFieldSet) => buildExecutionPlan(groupedFieldSet),
 );
@@ -469,7 +480,7 @@ export class IncrementalExecutor<
         '`@defer` directive not supported on subscription operations. Disable `@defer` by setting the `if` argument to `false`.',
       );
     const { newDeliveryGroups, newDeliveryGroupMap } =
-      this.getNewDeliveryGroupMap(newDeferUsages, undefined, undefined);
+      this.getNewDeliveryGroupMap(newDeferUsages);
     const { groupedFieldSet, newGroupedFieldSets } =
       this.buildRootExecutionPlan(originalGroupedFieldSet);
     const data = this.executeRootGroupedFieldSet(
@@ -505,6 +516,7 @@ export class IncrementalExecutor<
     path: Path | undefined,
     originalGroupedFieldSet: GroupedFieldSet,
     newDeferUsages: ReadonlyArray<DeferUsage>,
+    fieldDetailsList: FieldDetailsList,
     deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
     if (newDeferUsages.length > 0) {
@@ -529,7 +541,12 @@ export class IncrementalExecutor<
       );
     }
     const { newDeliveryGroups, newDeliveryGroupMap } =
-      this.getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path);
+      this.getNewDeliveryGroupMap(
+        newDeferUsages,
+        fieldDetailsList,
+        deliveryGroupMap,
+        path,
+      );
     const { groupedFieldSet, newGroupedFieldSets } = this.buildSubExecutionPlan(
       originalGroupedFieldSet,
     );
@@ -686,8 +703,9 @@ export class IncrementalExecutor<
    */
   getNewDeliveryGroupMap(
     newDeferUsages: ReadonlyArray<DeferUsage>,
-    deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined,
-    path: Path | undefined,
+    fieldDetailsList?: FieldDetailsList,
+    deliveryGroupMap?: ReadonlyMap<DeferUsage, DeliveryGroup>,
+    path?: Path,
   ): {
     newDeliveryGroups: ReadonlyArray<DeliveryGroup>;
     newDeliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>;
@@ -696,7 +714,17 @@ export class IncrementalExecutor<
     if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
       return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
     }
-    const newDeliveryGroupMap = new Map(deliveryGroupMap);
+    const newDeliveryGroupMap = new Map<DeferUsage, DeliveryGroup>();
+    // Only defers that selected this field can reach its children. Each list
+    // item extends those bindings with its own delivery groups.
+    if (fieldDetailsList !== undefined && deliveryGroupMap !== undefined) {
+      for (const deferUsage of getInheritedDeferUsages(fieldDetailsList)) {
+        newDeliveryGroupMap.set(
+          deferUsage,
+          deliveryGroupFromDeferUsage(deferUsage, deliveryGroupMap),
+        );
+      }
+    }
     // For each new deferUsage object:
     for (const newDeferUsage of newDeferUsages) {
       const parentDeferUsage = newDeferUsage.parentDeferUsage;

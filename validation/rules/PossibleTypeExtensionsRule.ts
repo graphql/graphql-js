@@ -1,5 +1,7 @@
 /** @category Validation Rules */
+import { concatIterables } from '../../jsutils/concatIterables.ts';
 import { didYouMean } from '../../jsutils/didYouMean.ts';
+import { enumerableKeys } from '../../jsutils/enumerableKeys.ts';
 import { inspect } from '../../jsutils/inspect.ts';
 import { invariant } from '../../jsutils/invariant.ts';
 import { suggestionList } from '../../jsutils/suggestionList.ts';
@@ -101,11 +103,16 @@ export function PossibleTypeExtensionsRule(
     } else {
       let suggestion = '';
       if (!context.hideSuggestions) {
-        const allTypeNames = [
-          ...definedTypes.keys(),
-          ...Object.keys(schema?.getTypeMap() ?? {}),
-        ];
-        suggestion = didYouMean(suggestionList(typeName, allTypeNames));
+        suggestion = didYouMean(
+          suggestionList(
+            typeName,
+            concatIterables(
+              definedTypes.keys(),
+              enumerableKeys(schema?.getTypeMap() ?? {}),
+            ),
+            context.suggestionBudget,
+          ),
+        );
       }
       context.reportError(
         new GraphQLError(

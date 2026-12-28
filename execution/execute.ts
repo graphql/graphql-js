@@ -1023,6 +1023,9 @@ function executeSubscription(
       { nodes: operation },
     );
   }
+  const sharedExecutionContext = createSharedExecutionContext(
+    () => externalAbortSignal,
+  );
   const { groupedFieldSet } = collectFields(
     schema,
     fragments,
@@ -1030,6 +1033,9 @@ function executeSubscription(
     rootType,
     operation.selectionSet,
     hideSuggestions,
+    undefined,
+    undefined,
+    sharedExecutionContext.suggestionBudget,
   );
   if (groupedFieldSet.size !== 1) {
     throw new GraphQLError(
@@ -1053,9 +1059,6 @@ function executeSubscription(
       { nodes: fieldNodes },
     );
   }
-  const sharedExecutionContext = createSharedExecutionContext(
-    () => externalAbortSignal,
-  );
   const path = addPath(undefined, responseName, rootType.name);
   const info = buildResolveInfo(
     validatedExecutionArgs,
@@ -1078,6 +1081,7 @@ function executeSubscription(
       variableValues,
       firstFieldDetails.fragmentVariableValues,
       hideSuggestions,
+      sharedExecutionContext.suggestionBudget,
     );
     // Call the `subscribe()` resolver or the default resolver to produce an
     // AsyncIterable yielding raw payloads.

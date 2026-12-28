@@ -4,7 +4,6 @@ import { invariant } from '../jsutils/invariant.ts';
 import { isAsyncIterable } from '../jsutils/isAsyncIterable.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isPromiseLike } from '../jsutils/isPromise.ts';
-import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
@@ -54,11 +53,9 @@ import type {
   DeferUsage,
   FieldDetailsList,
   GroupedFieldSet,
+  SubfieldCollector,
 } from './collectFields.ts';
-import {
-  collectFields,
-  collectSubfields as _collectSubfields,
-} from './collectFields.ts';
+import { collectFields, createSubfieldCollector } from './collectFields.ts';
 import type { SharedExecutionContext } from './createSharedExecutionContext.ts';
 import { createSharedExecutionContext } from './createSharedExecutionContext.ts';
 import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
@@ -98,30 +95,10 @@ import { getArgumentValues } from './values.ts';
  * type. Memoizing ensures the subfields are not repeatedly calculated, which
  * saves overhead when resolving lists of values.
  *
+ * @deprecated Use createSubfieldCollector() to create a cache per execution.
  * @internal
  */
-export const collectSubfields: (
-  validatedExecutionArgs: ValidatedExecutionArgs,
-  returnType: GraphQLObjectType,
-  fieldDetailsList: FieldDetailsList,
-) => ReturnType<typeof _collectSubfields> = memoize3(
-  (
-    validatedExecutionArgs: ValidatedExecutionArgs,
-    returnType: GraphQLObjectType,
-    fieldDetailsList: FieldDetailsList,
-  ) => {
-    const { schema, fragments, variableValues, hideSuggestions } =
-      validatedExecutionArgs;
-    return _collectSubfields(
-      schema,
-      fragments,
-      variableValues,
-      returnType,
-      fieldDetailsList,
-      hideSuggestions,
-    );
-  },
-);
+export const collectSubfields: SubfieldCollector = createSubfieldCollector();
 /** @internal */
 export { getStreamUsage };
 class CollectedErrors {
@@ -303,6 +280,9 @@ export class Executor<
         rootType,
         selectionSet,
         hideSuggestions,
+        undefined,
+        undefined,
+        this.sharedExecutionContext.suggestionBudget,
       );
       result = this.executeCollectedRootFields(
         rootType,
@@ -631,6 +611,7 @@ export class Executor<
         variableValues,
         firstFieldDetails.fragmentVariableValues,
         hideSuggestions,
+        this.sharedExecutionContext.suggestionBudget,
       );
       // The resolve function's optional third argument is a context value that
       // is provided to every resolve function within an execution. It is commonly
@@ -821,39 +802,53 @@ export class Executor<
       'Cannot complete value of unexpected output type: ' + inspect(returnType),
     );
   }
-  async completePromisedValue(
+  completePromisedValue(
     returnType: GraphQLOutputType,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     path: Path,
     result: PromiseLike<unknown>,
     positionContext: TPositionContext | undefined,
-  ): Promise<unknown> {
-    try {
-      const resolved = await result;
-      if (this.isPathAborted(path)) {
-        this.sharedExecutionContext.asyncWorkTracker.collectListValue(
-          resolved,
-          returnType,
-        );
-        throw new Error('Aborted!');
-      }
-      let completed = this.completeValue(
-        returnType,
-        fieldDetailsList,
-        info,
-        path,
-        resolved,
-        positionContext,
-      );
-      if (isPromiseLike(completed)) {
-        completed = await completed;
-      }
-      return completed;
-    } catch (rawError) {
-      this.handleFieldError(rawError, returnType, fieldDetailsList, path);
-      return null;
-    }
+  ): PromiseLike<unknown> {
+    // We rely on Promises/A+ chaining. Since `then` returns a promise,
+    // we can chain directly without wrapping in Promise.resolve.
+    return result.then(
+      (resolved) => {
+        try {
+          if (this.isPathAborted(path)) {
+            this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+              resolved,
+              returnType,
+            );
+            throw new Error('Aborted!');
+          }
+          const completed = this.completeValue(
+            returnType,
+            fieldDetailsList,
+            info,
+            path,
+            resolved,
+            positionContext,
+          );
+          if (isPromiseLike(completed)) {
+            return this.handleCompletionRejection(
+              completed,
+              returnType,
+              fieldDetailsList,
+              path,
+            );
+          }
+          return completed;
+        } catch (rawError) {
+          this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+          return null;
+        }
+      },
+      (rawError: unknown) => {
+        this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+        return null;
+      },
+    );
   }
   /** @internal */
   async collectAsyncIterableValue(
@@ -1025,8 +1020,6 @@ export class Executor<
       items,
       returnType,
     );
-    // This is specified as a simple map, however we're optimizing the path
-    // where the list contains no Promises by avoiding creating another Promise.
     let containsPromise = false;
     const completedResults: Array<unknown> = [];
     let index = 0;
@@ -1092,6 +1085,7 @@ export class Executor<
       }
       throw error;
     }
+    // Return the array directly if every collected item completed synchronously.
     return containsPromise
       ? this.promiseAll(completedResults)
       : completedResults;
@@ -1342,17 +1336,19 @@ export class Executor<
     positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
     // Collect sub-fields to execute to complete this value.
-    const { groupedFieldSet, newDeferUsages } = collectSubfields(
-      this.validatedExecutionArgs,
-      returnType,
-      fieldDetailsList,
-    );
+    const { groupedFieldSet, newDeferUsages } =
+      this.sharedExecutionContext.collectSubfields(
+        this.validatedExecutionArgs,
+        returnType,
+        fieldDetailsList,
+      );
     return this.executeCollectedSubfields(
       returnType,
       result,
       path,
       groupedFieldSet,
       newDeferUsages,
+      fieldDetailsList,
       positionContext,
     );
   }
@@ -1362,6 +1358,7 @@ export class Executor<
     path: Path | undefined,
     originalGroupedFieldSet: GroupedFieldSet,
     _newDeferUsages: ReadonlyArray<DeferUsage>,
+    _fieldDetailsList: FieldDetailsList,
     _positionContext: TPositionContext | undefined,
   ): PromiseOrValue<ObjMap<unknown>> {
     return this.executeFields(

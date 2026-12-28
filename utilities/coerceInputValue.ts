@@ -13,6 +13,7 @@ import type {
 } from '../type/definition.ts';
 import {
   assertLeafType,
+  isEnumType,
   isInputObjectType,
   isListType,
   isNonNullType,
@@ -135,7 +136,11 @@ export function coerceInputValue(
   }
   const leafType = assertLeafType(type);
   try {
-    return leafType.coerceInputValue(inputValue);
+    // This helper discards coercion errors, so skip their enum suggestions.
+    // A custom scalar may use an extra argument for its own options.
+    return isEnumType(leafType)
+      ? leafType.coerceInputValue(inputValue, true)
+      : leafType.coerceInputValue(inputValue);
   } catch (_error) {
     // Invalid: ignore error and intentionally return no value.
   }
@@ -341,11 +346,18 @@ export function coerceInputLiteral(
   }
   const leafType = assertLeafType(type);
   try {
-    return leafType.coerceInputLiteral
-      ? leafType.coerceInputLiteral(
-          replaceVariables(valueNode, variableValues, fragmentVariableValues),
-        )
-      : leafType.parseLiteral(valueNode, variableValues?.coerced);
+    if (leafType.coerceInputLiteral) {
+      const literal = replaceVariables(
+        valueNode,
+        variableValues,
+        fragmentVariableValues,
+      );
+      // A custom scalar may use an extra argument for its own options.
+      return isEnumType(leafType)
+        ? leafType.coerceInputLiteral(literal, true)
+        : leafType.coerceInputLiteral(literal);
+    }
+    return leafType.parseLiteral(valueNode, variableValues?.coerced);
   } catch (_error) {
     // Invalid: ignore error and intentionally return no value.
   }

@@ -70,7 +70,8 @@ export function SingleFieldSubscriptionsRule(
     selectionSet,
     groupedFieldSet,
     newDeferUsages,
-    ...[deferUsage, fragmentVariableValues]
+    deferUsage,
+    fragmentVariableValues,
   ) => {
     context.spendFragmentWork(selectionSet.selections.length);
     for (const selection of selectionSet.selections) {
@@ -122,6 +123,7 @@ export function SingleFieldSubscriptionsRule(
               context.hideSuggestions,
               true,
               visitSelectionSets,
+              context.suggestionBudget,
             );
           if (forbiddenDirectiveInstances.length > 0) {
             context.reportError(

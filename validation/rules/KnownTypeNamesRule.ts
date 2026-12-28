@@ -1,5 +1,7 @@
 /** @category Validation Rules */
+import { concatIterables } from '../../jsutils/concatIterables.ts';
 import { didYouMean } from '../../jsutils/didYouMean.ts';
+import { enumerableKeys } from '../../jsutils/enumerableKeys.ts';
 import { suggestionList } from '../../jsutils/suggestionList.ts';
 import { GraphQLError } from '../../error/GraphQLError.ts';
 import type { ASTNode } from '../../language/ast.ts';
@@ -54,7 +56,6 @@ export function KnownTypeNamesRule(
   const { definitions } = context.getDocument();
   const existingTypesMap = context.getSchema()?.getTypeMap() ?? {};
   let definedTypeNames: Set<string> | undefined;
-  let typeNames: Array<string> | undefined;
   return {
     NamedType(node, _1, parent, _2, ancestors) {
       const typeName = node.name.value;
@@ -71,13 +72,15 @@ export function KnownTypeNamesRule(
         }
         let suggestion = '';
         if (!context.hideSuggestions) {
-          typeNames ??= [
-            ...new Set([...Object.keys(existingTypesMap), ...definedTypeNames]),
-          ];
           suggestion = didYouMean(
             suggestionList(
               typeName,
-              isSDL ? [...standardTypeNames, ...typeNames] : typeNames,
+              concatIterables(
+                isSDL ? standardTypeNames : [],
+                enumerableKeys(existingTypesMap),
+                definedTypeNames,
+              ),
+              context.suggestionBudget,
             ),
           );
         }

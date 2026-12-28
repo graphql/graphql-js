@@ -11,6 +11,7 @@ import { mapValue } from '../jsutils/mapValue.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import { printPathArray } from '../jsutils/printPathArray.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
 import type {
   ASTNode,
@@ -128,6 +129,7 @@ export function assertValidSchema(schema: GraphQLSchema): void {
   }
 }
 class SchemaValidationContext {
+  readonly suggestionBudget: SuggestionBudget = new SuggestionBudget();
   readonly _errors: Array<GraphQLError>;
   readonly schema: GraphQLSchema;
   constructor(schema: GraphQLSchema) {
@@ -243,9 +245,15 @@ function validateDefaultValue(
     return;
   }
   const errors: Array<[GraphQLError, ReadonlyArray<string | number>]> = [];
-  validateDefaultInput(defaultInput, inputValue.type, (error, path) => {
-    errors.push([error, path]);
-  });
+  validateDefaultInput(
+    defaultInput,
+    inputValue.type,
+    (error, path) => {
+      errors.push([error, path]);
+    },
+    undefined,
+    context.suggestionBudget,
+  );
   if (errors.length === 0) {
     return;
   }
@@ -259,9 +267,15 @@ function validateDefaultValue(
         inputValue.type,
       );
       const uncoercedErrors = [];
-      validateInputValue(uncoercedValue, inputValue.type, (error, path) => {
-        uncoercedErrors.push([error, path]);
-      });
+      validateInputValue(
+        uncoercedValue,
+        inputValue.type,
+        (error, path) => {
+          uncoercedErrors.push([error, path]);
+        },
+        undefined,
+        context.suggestionBudget,
+      );
       if (uncoercedErrors.length === 0) {
         context.reportError(
           `${inputValue} has invalid default value: ${inspect(defaultInput.value)}. Did you mean: ${inspect(uncoercedValue)}?`,
@@ -287,6 +301,7 @@ export function validateDefaultInput(
   inputType: GraphQLInputType,
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): void {
   if (defaultInput.literal) {
     validateInputLiteral(
@@ -296,10 +311,17 @@ export function validateDefaultInput(
       undefined,
       undefined,
       hideSuggestions,
+      suggestionBudget,
     );
     return;
   }
-  validateInputValue(defaultInput.value, inputType, onError, hideSuggestions);
+  validateInputValue(
+    defaultInput.value,
+    inputType,
+    onError,
+    hideSuggestions,
+    suggestionBudget,
+  );
 }
 /**
  * Historically GraphQL.js allowed default values to be provided as

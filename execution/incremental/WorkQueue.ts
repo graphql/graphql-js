@@ -150,7 +150,12 @@ export type WorkQueueEvent<
   | WorkQueueTerminationEvent;
 interface GroupNode<T, I, G extends Group<G>, S extends Stream<T, I, G, S>> {
   childGroups: Array<G>;
-  tasks: Set<Task<T, I, G, S>>;
+  tasks: Map<
+    Task<T, I, G, S>,
+    {
+      remainingGroups: number;
+    }
+  >;
   pending: number;
 }
 /** @internal */
@@ -231,7 +236,7 @@ export function createWorkQueue<
     function cancelGroup(group: G): void {
       const groupNode = groupNodes.get(group);
       if (groupNode) {
-        for (const task of groupNode.tasks) {
+        for (const task of groupNode.tasks.keys()) {
           cancelTask(task, reason, collect);
         }
         for (const childGroup of groupNode.childGroups) {
@@ -253,6 +258,7 @@ export function createWorkQueue<
     } else {
       onCleanup(task.computation.abort(reason));
     }
+    removeTask(task);
   }
   function addGroupsAndTasks(
     work: Work<T, I, G, S> | undefined,
@@ -299,25 +305,25 @@ export function createWorkQueue<
     }
     const groupNode: GroupNode<T, I, G, S> = {
       childGroups: [],
-      tasks: new Set(),
+      tasks: new Map(),
       pending: 0,
     };
     groupNodes.set(group, groupNode);
   }
   function addTask(task: Task<T, I, G, S>): void {
-    let owned = false;
+    const registration = { remainingGroups: 0 };
     for (const group of task.groups) {
       const groupNode = groupNodes.get(group);
       if (groupNode) {
-        owned = true;
-        groupNode.tasks.add(task);
+        ++registration.remainingGroups;
+        groupNode.tasks.set(task, registration);
         groupNode.pending++;
         if (rootGroups.has(group)) {
           startCallbacks.push(() => startTask(task));
         }
       }
     }
-    if (!owned) {
+    if (registration.remainingGroups === 0) {
       ignoreRejection(task.computation.abort());
     }
   }
@@ -342,7 +348,7 @@ export function createWorkQueue<
   function startGroup(group: G): void {
     const groupNode = groupNodes.get(group);
     if (groupNode) {
-      for (const task of groupNode.tasks) {
+      for (const task of groupNode.tasks.keys()) {
         startTask(task);
       }
     }
@@ -547,7 +553,7 @@ export function createWorkQueue<
     groupNodes.delete(group);
     const values: Array<T> = [];
     const newStreams: Array<S> = [];
-    for (const task of groupNode.tasks) {
+    for (const task of groupNode.tasks.keys()) {
       const taskResult = taskResults.get(task);
       if (taskResult) {
         const { value, work } = taskResult;
@@ -584,10 +590,9 @@ export function createWorkQueue<
   ): void {
     rootGroups.delete(group);
     groupNodes.delete(group);
-    for (const task of groupNode.tasks) {
-      if (task.groups.every((taskGroup) => !groupNodes.has(taskGroup))) {
+    for (const [task, registration] of groupNode.tasks) {
+      if (--registration.remainingGroups === 0) {
         cancelTask(task, reason, ignoreRejection);
-        removeTask(task);
       }
     }
     for (const childGroup of groupNode.childGroups) {

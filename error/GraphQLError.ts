@@ -3,7 +3,7 @@ import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ASTNode, Location } from '../language/ast.ts';
 import type { SourceLocation } from '../language/location.ts';
-import { getLocations } from '../language/location.ts';
+import { getLocation, getLocations } from '../language/location.ts';
 import {
   printLocation,
   printSourceLocation,
@@ -176,7 +176,7 @@ export class GraphQLError extends Error {
     this.positions = positions ?? nodeLocations?.map((loc) => loc.start);
     this.locations =
       positions && source
-        ? getLocations(positions.map((start) => ({ source, start })))
+        ? positions.map((position) => getLocation(source, position))
         : nodeLocations && getLocations(nodeLocations);
     const originalExtensions = isObjectLike(underlyingError?.extensions)
       ? underlyingError.extensions

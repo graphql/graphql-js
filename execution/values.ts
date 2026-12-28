@@ -3,6 +3,7 @@ import { invariant } from '../jsutils/invariant.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
 import { printPathArray } from '../jsutils/printPathArray.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
 import type {
@@ -11,6 +12,7 @@ import type {
   FieldNode,
   FragmentArgumentNode,
   FragmentSpreadNode,
+  ValueNode,
   VariableDefinitionNode,
 } from '../language/ast.ts';
 import { Kind } from '../language/kinds.ts';
@@ -193,6 +195,7 @@ function coerceVariableValues(
   onError: (error: GraphQLError) => void,
   hideSuggestions?: Maybe<boolean>,
 ): VariableValues {
+  const suggestionBudget = new SuggestionBudget();
   const sources: ObjMap<VariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const varDefNode of varDefNodes) {
@@ -219,6 +222,7 @@ function coerceVariableValues(
             );
           },
           hideSuggestions,
+          suggestionBudget,
         );
         continue;
       } else if (!isNonNullType(varType)) {
@@ -244,17 +248,20 @@ function coerceVariableValues(
           );
         },
         hideSuggestions,
+        suggestionBudget,
       );
     }
   }
   return { sources, coerced };
 }
+// eslint-disable-next-line max-params
 function maybeUseDefaultValue(
   coercedValues: ObjMap<unknown>,
   name: string,
   inputValue: GraphQLArgument | GraphQLVariableSignature,
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
-  hideSuggestions?: Maybe<boolean>,
+  hideSuggestions: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): void {
   try {
     // coerceDefaultValue assumes validation has already rejected invalid
@@ -281,6 +288,7 @@ function maybeUseDefaultValue(
         onError(defaultError, path);
       },
       hideSuggestions,
+      suggestionBudget,
     );
     if (!reportedValidationError) {
       // The default itself validated, so coercion failed while applying a nested
@@ -290,42 +298,36 @@ function maybeUseDefaultValue(
   }
 }
 /** @internal */
+// eslint-disable-next-line max-params
 export function getFragmentVariableValues(
   fragmentSpreadNode: FragmentSpreadNode,
   fragmentSignatures: ReadOnlyObjMap<GraphQLVariableSignature>,
   variableValues: VariableValues,
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): FragmentVariableValues {
-  const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
+  const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments);
   const sources: ObjMap<FragmentVariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
-    const argumentNode = argNodeMap.get(varName);
-    if (argumentNode !== undefined) {
-      sources[varName] =
-        fragmentVariableValues == null
-          ? { signature: varSignature, value: argumentNode.value }
-          : {
-              signature: varSignature,
-              value: argumentNode.value,
-              fragmentVariableValues,
-            };
-    } else {
-      sources[varName] = {
-        signature: varSignature,
-      };
-    }
-    coerceArgument(
+    const value = coerceArgument(
       coerced,
       fragmentSpreadNode,
       varName,
       varSignature,
-      argumentNode,
+      argNodeMap?.get(varName),
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
+    sources[varName] =
+      value === undefined
+        ? { signature: varSignature }
+        : fragmentVariableValues == null
+          ? { signature: varSignature, value }
+          : { signature: varSignature, value, fragmentVariableValues };
   }
   return { sources, coerced };
 }
@@ -340,6 +342,7 @@ export function getFragmentVariableValues(
  * @param variableValues - Operation variable values returned by getVariableValues.
  * @param fragmentVariableValues - Fragment variable values for the current fragment scope.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns A map of coerced argument values.
  * @example
  * ```ts
@@ -398,18 +401,20 @@ export function getFragmentVariableValues(
  * getArgumentValues(fieldDef, fieldNode); // throws an error
  * ```
  */
+// eslint-disable-next-line max-params
 export function getArgumentValues(
   def: GraphQLField<unknown, unknown> | GraphQLDirective,
   node: FieldNode | DirectiveNode,
   variableValues?: Maybe<VariableValues>,
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): ObjMap<unknown> {
   const coercedValues: ObjMap<unknown> = Object.create(null);
   if (def.args.length === 0) {
     return coercedValues;
   }
-  const argNodeMap = getArgumentNodeMap(node.arguments ?? []);
+  const argNodeMap = getArgumentNodeMap(node.arguments);
   for (const argDef of def.args) {
     const name = argDef.name;
     coerceArgument(
@@ -417,17 +422,21 @@ export function getArgumentValues(
       node,
       name,
       argDef,
-      argNodeMap.get(argDef.name),
+      argNodeMap?.get(name),
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
   }
   return coercedValues;
 }
 function getArgumentNodeMap<T extends ArgumentNode | FragmentArgumentNode>(
-  argumentNodes: ReadonlyArray<T>,
-): Map<string, T> {
+  argumentNodes: ReadonlyArray<T> | undefined,
+): Map<string, T> | undefined {
+  if (argumentNodes == null || argumentNodes.length === 0) {
+    return;
+  }
   const map = new Map<string, T>();
   for (const node of argumentNodes) {
     map.set(node.name.value, node);
@@ -444,8 +453,9 @@ function coerceArgument(
   argumentNode: ArgumentNode | FragmentArgumentNode | undefined,
   variableValues: Maybe<VariableValues>,
   fragmentVariableValues: Maybe<FragmentVariableValues>,
-  hideSuggestions?: Maybe<boolean>,
-): void {
+  hideSuggestions: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
+): ValueNode | undefined {
   const argType = argDef.type;
   const onArgDefaultValueError = (
     error: GraphQLError,
@@ -473,6 +483,7 @@ function coerceArgument(
       argDef,
       onArgDefaultValueError,
       hideSuggestions,
+      suggestionBudget,
     );
     return;
   }
@@ -495,6 +506,7 @@ function coerceArgument(
         argDef,
         onArgDefaultValueError,
         hideSuggestions,
+        suggestionBudget,
       );
       return;
     }
@@ -528,11 +540,13 @@ function coerceArgument(
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
     /* node:coverage ignore next */
     invariant(false, 'Invalid argument');
   }
   coercedValues[argName] = coercedValue;
+  return valueNode;
 }
 // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
 function printArgumentOrFragmentVariable(

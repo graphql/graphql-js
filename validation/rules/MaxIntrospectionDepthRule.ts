@@ -3,10 +3,25 @@ import { GraphQLError } from '../../error/GraphQLError.ts';
 import type { ASTNode } from '../../language/ast.ts';
 import { Kind } from '../../language/kinds.ts';
 import type { ASTVisitor } from '../../language/visitor.ts';
+import {
+  getNullableType,
+  isListType,
+  isObjectType,
+} from '../../type/definition.ts';
+import { __Schema, introspectionTypes } from '../../type/introspection.ts';
 import type { ASTValidationContext } from '../ValidationContext.ts';
 const MAX_LISTS_DEPTH = 3;
+// Lists on __Schema are the starting collections for full-schema introspection.
+const nestedListFieldNames = new Set(
+  introspectionTypes
+    .filter(isObjectType)
+    .filter((type) => type !== __Schema)
+    .flatMap((type) => Object.values(type.getFields()))
+    .filter((field) => isListType(getNullableType(field.type)))
+    .map((field) => field.name),
+);
 /**
- * Implements the max introspection depth validation rule.
+ * Rejects a third nested list field while introspecting a type or directive.
  * @param context - The validation context used while checking the document.
  * @returns A visitor that reports validation errors for this rule.
  * @example
@@ -52,7 +67,7 @@ export function MaxIntrospectionDepthRule(
     [key: string]: number | undefined;
   } = Object.create(null);
   /**
-   * Counts the depth of list fields in "__Type" recursively and
+   * Counts nested introspection list fields along each selection path and
    * returns `true` if the limit has been reached.
    *
    * @internal
@@ -95,14 +110,7 @@ export function MaxIntrospectionDepthRule(
       checkedFragments[fragmentName] = depth;
       return false;
     }
-    if (
-      node.kind === Kind.FIELD &&
-      // check all introspection lists
-      (node.name.value === 'fields' ||
-        node.name.value === 'interfaces' ||
-        node.name.value === 'possibleTypes' ||
-        node.name.value === 'inputFields')
-    ) {
+    if (node.kind === Kind.FIELD && nestedListFieldNames.has(node.name.value)) {
       // eslint-disable-next-line no-param-reassign
       depth++;
       if (depth >= MAX_LISTS_DEPTH) {

@@ -1,3 +1,4 @@
+import { FifoQueue } from '../../jsutils/FifoQueue.ts';
 import { ignoreRejection } from '../../jsutils/ignoreRejection.ts';
 import { isPromiseLike } from '../../jsutils/isPromise.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
@@ -65,13 +66,13 @@ interface QueueExecutorOptions<T> {
  * `subscribe(reducer)` returns an async generator whose batches feed a generator
  * of settled values into the reducer; whatever the reducer returns (other than
  * `undefined`) becomes the yielded value for that batch. Calling `return()` on
- * the subscription settles pending `next` calls thanks to `withConcurrent`,
- * providing direct abort semantics rather than leaving `next()` suspended.
+ * the subscription uses `withConcurrentAbruptClose` to settle pending
+ * `next()` calls.
  *
- * 'forEachBatch(reducer)` is a convenience method that subscribes with the
+ * `forEachBatch(reducer)` is a convenience method that subscribes with the
  * given reducer and runs it for each batch until the queue stops.
  *
- * Producers can stay lazy by awaiting `started`, using zero capacity, and
+ * Producers can stay lazy by awaiting `started`, using a capacity of one, and
  * awaiting each `push`. Skipping those waits while raising capacity makes the
  * queue eager up to its configured limit. The `isStopped()` helper exposes
  * whether the queue has fully stopped, which can be useful when the reducer
@@ -83,7 +84,7 @@ interface QueueExecutorOptions<T> {
 export class Queue<T> {
   private _capacity: number;
   private _waiters: Array<() => void> = [];
-  private _entries: Array<ItemEntry<T>> = [];
+  private _entries = new FifoQueue<ItemEntry<T>>();
   private _stopOutcome: 'stop' | Rejected | undefined;
   private _isStopped = false;
   private _stopRequested = false;
@@ -189,8 +190,11 @@ export class Queue<T> {
     return Math.max(1, Math.floor(capacity));
   }
   private _flush(): void {
-    while (this._waiters.length > 0 && this._entries.length < this._capacity) {
-      this._waiters.shift()?.();
+    if (this._waiters.length > 0 && this._entries.length < this._capacity) {
+      for (const resolve of this._waiters) {
+        resolve();
+      }
+      this._waiters = [];
     }
   }
   private _reserve(): PromiseOrValue<void> {
@@ -316,9 +320,10 @@ export class Queue<T> {
   }
   private _discardEntries(reason: unknown): void {
     const entries = this._entries;
-    this._entries = [];
+    this._entries = new FifoQueue();
     this._flush();
-    for (const entry of entries) {
+    let entry: ItemEntry<T> | undefined;
+    while ((entry = entries.shift()) !== undefined) {
       try {
         entry.abortable?.abort(reason);
       } catch {
@@ -391,7 +396,7 @@ export class Queue<T> {
     }
   }
   private _peekSettled(): Settled<T> | undefined {
-    const item = this._entries[0];
+    const item = this._entries.peek();
     if (item !== undefined) {
       return item.settled;
     }

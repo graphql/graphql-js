@@ -1,13 +1,15 @@
 /** @category Values */
 import { didYouMean } from '../jsutils/didYouMean.ts';
+import { enumerableKeys } from '../jsutils/enumerableKeys.ts';
 import { inspect } from '../jsutils/inspect.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
+import type { ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
 import type { Path } from '../jsutils/Path.ts';
 import { addPath, pathToArray } from '../jsutils/Path.ts';
-import { suggestionList } from '../jsutils/suggestionList.ts';
+import { SuggestionBudget, suggestionList } from '../jsutils/suggestionList.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
 import type { ASTNode, ValueNode, VariableNode } from '../language/ast.ts';
@@ -16,6 +18,7 @@ import { printForError as print } from '../language/printer.ts';
 import type { GraphQLInputType } from '../type/definition.ts';
 import {
   assertLeafType,
+  isEnumType,
   isInputObjectType,
   isListType,
   isNonNullType,
@@ -31,6 +34,7 @@ import { replaceVariables } from './replaceVariables.ts';
  * @param type - GraphQL input type to validate the value against.
  * @param onError - Callback invoked for each validation error and path.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns Nothing.
  * @example
  * ```ts
@@ -88,20 +92,24 @@ export function validateInputValue(
   type: GraphQLInputType,
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): void {
   return validateInputValueImpl(
     inputValue,
     type,
     onError,
     hideSuggestions,
+    suggestionBudget,
     undefined,
   );
 }
+// eslint-disable-next-line max-params
 function validateInputValueImpl(
   inputValue: unknown,
   type: GraphQLInputType,
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
   hideSuggestions: Maybe<boolean>,
+  suggestionBudget: SuggestionBudget,
   path: Path | undefined,
 ): void {
   if (isNonNullType(type)) {
@@ -126,6 +134,7 @@ function validateInputValueImpl(
       type.ofType,
       onError,
       hideSuggestions,
+      suggestionBudget,
       path,
     );
   }
@@ -140,6 +149,7 @@ function validateInputValueImpl(
         type.ofType,
         onError,
         hideSuggestions,
+        suggestionBudget,
         path,
       );
     } else {
@@ -150,6 +160,7 @@ function validateInputValueImpl(
           type.ofType,
           onError,
           hideSuggestions,
+          suggestionBudget,
           addPath(path, index++, undefined),
         );
       }
@@ -180,6 +191,7 @@ function validateInputValueImpl(
           field.type,
           onError,
           hideSuggestions,
+          suggestionBudget,
           addPath(path, field.name, type.name),
         );
       }
@@ -191,9 +203,12 @@ function validateInputValueImpl(
         continue;
       }
       if (!Object.hasOwn(fieldDefs, fieldName)) {
-        const suggestion = hideSuggestions
-          ? ''
-          : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+          suggestionBudget,
+        );
         reportInvalidValue(
           onError,
           `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${inspect(inputValue)}.`,
@@ -222,12 +237,19 @@ function validateInputValueImpl(
       }
     }
   } else {
-    assertLeafType(type);
+    const leafType = assertLeafType(type);
     let result;
     let caughtError: unknown;
     let originalError: GraphQLError | undefined;
     try {
-      result = type.coerceInputValue(inputValue, hideSuggestions);
+      // A custom scalar may use an extra argument for its own options.
+      result = isEnumType(leafType)
+        ? leafType.coerceInputValue(
+            inputValue,
+            hideSuggestions,
+            suggestionBudget,
+          )
+        : leafType.coerceInputValue(inputValue);
     } catch (error) {
       if (error instanceof GraphQLError) {
         onError(error, pathToArray(path));
@@ -250,6 +272,16 @@ function validateInputValueImpl(
     }
   }
 }
+function suggestInputField(
+  fields: ReadOnlyObjMap<unknown>,
+  fieldName: string,
+  hideSuggestions: Maybe<boolean>,
+  budget: SuggestionBudget,
+): string {
+  return hideSuggestions || budget.exhausted
+    ? ''
+    : didYouMean(suggestionList(fieldName, enumerableKeys(fields), budget));
+}
 function reportInvalidValue(
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void,
   message: string,
@@ -270,6 +302,7 @@ function reportInvalidValue(
  * @param variables - Operation variable values returned by getVariableValues.
  * @param fragmentVariableValues - Fragment variable values for the current fragment scope.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns Nothing.
  * @example
  * ```ts
@@ -345,9 +378,11 @@ export function validateInputLiteral(
   variables?: Maybe<VariableValues>,
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): void {
   const context: ValidationContext = {
     static: !variables && !fragmentVariableValues,
+    suggestionBudget,
     onError,
     variables,
     fragmentVariableValues,
@@ -362,6 +397,7 @@ export function validateInputLiteral(
 }
 interface ValidationContext {
   static: boolean;
+  suggestionBudget: SuggestionBudget;
   onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void;
   variables?: Maybe<VariableValues>;
   fragmentVariableValues?: Maybe<FragmentVariableValues>;
@@ -512,9 +548,12 @@ function validateInputLiteralImpl(
     for (const fieldNode of fields) {
       const fieldName = fieldNode.name.value;
       if (!Object.hasOwn(fieldDefs, fieldName)) {
-        const suggestion = hideSuggestions
-          ? ''
-          : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+        const suggestion = suggestInputField(
+          fieldDefs,
+          fieldName,
+          hideSuggestions,
+          context.suggestionBudget,
+        );
         reportInvalidLiteral(
           context.onError,
           `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${print(valueNode)}.`,
@@ -548,21 +587,28 @@ function validateInputLiteralImpl(
       }
     }
   } else {
-    assertLeafType(type);
+    const leafType = assertLeafType(type);
     let result;
     let caughtError: unknown;
     let originalError: GraphQLError | undefined;
     try {
-      result = type.coerceInputLiteral
-        ? type.coerceInputLiteral(
-            replaceVariables(
-              valueNode,
-              context.variables,
-              context.fragmentVariableValues,
-            ),
-            hideSuggestions,
-          )
-        : type.parseLiteral(valueNode, undefined, hideSuggestions);
+      if (leafType.coerceInputLiteral) {
+        const literal = replaceVariables(
+          valueNode,
+          context.variables,
+          context.fragmentVariableValues,
+        );
+        // A custom scalar may use an extra argument for its own options.
+        result = isEnumType(leafType)
+          ? leafType.coerceInputLiteral(
+              literal,
+              hideSuggestions,
+              context.suggestionBudget,
+            )
+          : leafType.coerceInputLiteral(literal);
+      } else {
+        result = leafType.parseLiteral(valueNode, undefined);
+      }
     } catch (error) {
       if (error instanceof GraphQLError) {
         context.onError(error, pathToArray(path));

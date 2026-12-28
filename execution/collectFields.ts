@@ -1,5 +1,7 @@
 import { AccumulatorMap } from '../jsutils/AccumulatorMap.ts';
+import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 import type {
   DirectiveNode,
   FieldNode,
@@ -19,14 +21,27 @@ import {
 } from '../type/directives.ts';
 import type { GraphQLSchema } from '../type/schema.ts';
 import { typeFromAST } from '../utilities/typeFromAST.ts';
+import type { ValidatedExecutionArgs } from './ExecutionArgs.ts';
 import type { GraphQLVariableSignature } from './getVariableSignature.ts';
 import type { VariableValues } from './values.ts';
 import { getArgumentValues, getFragmentVariableValues } from './values.ts';
+/**
+ * Default maximum number of delivery groups per response key.
+ * @internal
+ */
+export const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
+// When distinct deferred visits to one named fragment exceed this limit,
+// execute all new defers inline at this response position.
+const MAX_DEFERRED_VISITS_PER_FRAGMENT = 100;
 /** @internal */
 export interface DeferUsage {
   directiveNode: DirectiveNode;
   label: string | undefined;
   parentDeferUsage: DeferUsage | undefined;
+  // Only a shallower defer can be an ancestor of another defer on the same field.
+  depth: number;
+  // Skip parent links when looking up an ancestor at a selected depth.
+  jump: DeferUsage | undefined;
 }
 /** @internal */
 export interface FragmentVariableValues {
@@ -43,6 +58,8 @@ export interface FragmentVariableValueSource {
 export interface FieldDetails {
   node: FieldNode;
   deferUsage?: DeferUsage | undefined;
+  // Maximum groups for each subfield, including the current payload.
+  maxGroupsPerField?: number | undefined;
   fragmentVariableValues?: FragmentVariableValues | undefined;
 }
 /** @internal */
@@ -62,8 +79,10 @@ interface CollectFieldsContext {
   runtimeType: GraphQLObjectType;
   visitedFragmentNames: VisitedFragmentNames;
   hideSuggestions: boolean;
+  suggestionBudget: SuggestionBudget;
   forbiddenDirectiveInstances: Array<DirectiveNode>;
-  forbidSkipAndInclude: boolean;
+  forSubscriptionValidation: boolean;
+  inlineNewDefers?: boolean;
 }
 /**
  * Given a selectionSet, collects all of the fields and returns them.
@@ -82,8 +101,9 @@ export function collectFields(
   runtimeType: GraphQLObjectType,
   selectionSet: SelectionSetNode,
   hideSuggestions: boolean,
-  forbidSkipAndInclude = false,
+  forSubscriptionValidation = false,
   visit: typeof visitSelectionSets = visitSelectionSets,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): {
   groupedFieldSet: GroupedFieldSet;
   newDeferUsages: ReadonlyArray<DeferUsage>;
@@ -98,15 +118,42 @@ export function collectFields(
     runtimeType,
     visitedFragmentNames: new Map(),
     hideSuggestions,
+    suggestionBudget,
     forbiddenDirectiveInstances: [],
-    forbidSkipAndInclude,
+    forSubscriptionValidation,
   };
   visit(context, selectionSet, groupedFieldSet, newDeferUsages);
   return {
     groupedFieldSet,
-    newDeferUsages,
+    newDeferUsages: finishDeferUsages(
+      groupedFieldSet,
+      newDeferUsages,
+      context.inlineNewDefers,
+    ),
     forbiddenDirectiveInstances: context.forbiddenDirectiveInstances,
   };
+}
+/** @internal */
+export type SubfieldCollector = (
+  args: ValidatedExecutionArgs,
+  returnType: GraphQLObjectType,
+  fieldDetailsList: FieldDetailsList,
+) => ReturnType<typeof collectSubfields>;
+/** @internal */
+export function createSubfieldCollector(
+  suggestionBudget?: SuggestionBudget,
+): SubfieldCollector {
+  return memoize3((args, returnType, fieldDetailsList) =>
+    collectSubfields(
+      args.schema,
+      args.fragments,
+      args.variableValues,
+      returnType,
+      fieldDetailsList,
+      args.hideSuggestions,
+      suggestionBudget,
+    ),
+  );
 }
 /**
  * Given an array of field nodes, collects all of the subfields of the passed
@@ -126,6 +173,7 @@ export function collectSubfields(
   returnType: GraphQLObjectType,
   fieldDetailsList: FieldDetailsList,
   hideSuggestions: boolean,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): {
   groupedFieldSet: GroupedFieldSet;
   newDeferUsages: ReadonlyArray<DeferUsage>;
@@ -137,8 +185,9 @@ export function collectSubfields(
     runtimeType: returnType,
     visitedFragmentNames: new Map(),
     hideSuggestions,
+    suggestionBudget,
     forbiddenDirectiveInstances: [],
-    forbidSkipAndInclude: false,
+    forSubscriptionValidation: false,
   };
   const subGroupedFieldSet = new AccumulatorMap<string, FieldDetails>();
   const newDeferUsages: Array<DeferUsage> = [];
@@ -153,12 +202,18 @@ export function collectSubfields(
         newDeferUsages,
         deferUsage,
         fragmentVariableValues,
+        undefined,
+        fieldDetail,
       );
     }
   }
   return {
     groupedFieldSet: subGroupedFieldSet,
-    newDeferUsages,
+    newDeferUsages: finishDeferUsages(
+      subGroupedFieldSet,
+      newDeferUsages,
+      context.inlineNewDefers,
+    ),
   };
 }
 /** @internal */
@@ -171,6 +226,7 @@ export function visitSelectionSets(
   deferUsage?: DeferUsage,
   fragmentVariableValues?: FragmentVariableValues,
   recurse: typeof visitSelectionSets = visitSelectionSets,
+  parentField?: FieldDetails,
 ): void {
   const {
     schema,
@@ -179,7 +235,9 @@ export function visitSelectionSets(
     runtimeType,
     visitedFragmentNames,
     hideSuggestions,
+    suggestionBudget,
   } = context;
+  const maxGroupsPerField = parentField?.maxGroupsPerField;
   for (const selection of selectionSet.selections) {
     switch (selection.kind) {
       case Kind.FIELD: {
@@ -196,6 +254,7 @@ export function visitSelectionSets(
         groupedFieldSet.add(getFieldEntryKey(selection), {
           node: selection,
           deferUsage,
+          maxGroupsPerField,
           fragmentVariableValues,
         });
         break;
@@ -213,33 +272,24 @@ export function visitSelectionSets(
           continue;
         }
         const newDeferUsage = getDeferUsage(
-          variableValues,
+          context,
           fragmentVariableValues,
           selection,
           deferUsage,
         );
-        if (!newDeferUsage) {
-          recurse(
-            context,
-            selection.selectionSet,
-            groupedFieldSet,
-            newDeferUsages,
-            deferUsage,
-            fragmentVariableValues,
-            recurse,
-          );
-        } else {
+        if (newDeferUsage) {
           newDeferUsages.push(newDeferUsage);
-          recurse(
-            context,
-            selection.selectionSet,
-            groupedFieldSet,
-            newDeferUsages,
-            newDeferUsage,
-            fragmentVariableValues,
-            recurse,
-          );
         }
+        recurse(
+          context,
+          selection.selectionSet,
+          groupedFieldSet,
+          newDeferUsages,
+          newDeferUsage ?? deferUsage,
+          fragmentVariableValues,
+          recurse,
+          parentField,
+        );
         break;
       }
       case Kind.FRAGMENT_SPREAD: {
@@ -262,28 +312,44 @@ export function visitSelectionSets(
           continue;
         }
         const newDeferUsage = getDeferUsage(
-          variableValues,
+          context,
           fragmentVariableValues,
           selection,
           deferUsage,
         );
-        const maybeNewDeferUsage = newDeferUsage ?? deferUsage;
+        let fragmentDeferUsage = newDeferUsage ?? deferUsage;
         let visitedDeferSet = visitedFragmentNames.get(fragName);
         if (!visitedDeferSet) {
           visitedDeferSet = new Set();
           visitedFragmentNames.set(fragName, visitedDeferSet);
         }
+        if (visitedDeferSet.has(null)) {
+          continue;
+        }
         if (
-          visitedDeferSet.has(null) ||
-          (maybeNewDeferUsage &&
-            visitedDeferSet.has(maybeNewDeferUsage.directiveNode))
+          fragmentDeferUsage &&
+          visitedDeferSet.size >=
+            Math.min(
+              MAX_DEFERRED_VISITS_PER_FRAGMENT,
+              maxGroupsPerField ?? Infinity,
+            ) &&
+          !visitedDeferSet.has(fragmentDeferUsage.directiveNode)
+        ) {
+          context.inlineNewDefers = true;
+        }
+        if (context.inlineNewDefers) {
+          fragmentDeferUsage = parentField?.deferUsage;
+        }
+        if (
+          fragmentDeferUsage &&
+          visitedDeferSet.has(fragmentDeferUsage.directiveNode)
         ) {
           continue;
         }
-        if (newDeferUsage) {
+        if (newDeferUsage && fragmentDeferUsage === newDeferUsage) {
           newDeferUsages.push(newDeferUsage);
         }
-        visitedDeferSet.add(maybeNewDeferUsage?.directiveNode ?? null);
+        visitedDeferSet.add(fragmentDeferUsage?.directiveNode ?? null);
         const fragmentVariableSignatures = fragment.variableSignatures;
         let newFragmentVariableValues: FragmentVariableValues | undefined;
         if (fragmentVariableSignatures) {
@@ -293,6 +359,7 @@ export function visitSelectionSets(
             variableValues,
             fragmentVariableValues,
             hideSuggestions,
+            suggestionBudget,
           );
         }
         recurse(
@@ -300,14 +367,83 @@ export function visitSelectionSets(
           fragment.definition.selectionSet,
           groupedFieldSet,
           newDeferUsages,
-          maybeNewDeferUsage,
+          fragmentDeferUsage,
           newFragmentVariableValues,
           recurse,
+          parentField,
         );
         break;
       }
     }
   }
+}
+// New groups have not been announced yet. If a field exceeds its group limit
+// or a fragment exceeds its visit limit, deliver all selections at this position
+// under their inherited defers.
+// Collections for child objects make their own decisions.
+function finishDeferUsages(
+  fields: AccumulatorMap<string, FieldDetails>,
+  newDeferUsages: Array<DeferUsage>,
+  inlineNewDefers: boolean = false,
+): Array<DeferUsage> {
+  if (
+    newDeferUsages.length === 0 ||
+    (!inlineNewDefers && !hasExcessGroups(fields))
+  ) {
+    return newDeferUsages;
+  }
+  // A defer and its parent can both be new at this object. Inlining both
+  // moves their fields to the nearest ancestor from before this collection,
+  // if any. Parents come first, so we find that ancestor once per defer
+  // instead of walking the same chain for every field.
+  const oldParentByUsage = new Map<DeferUsage, DeferUsage | undefined>();
+  for (const usage of newDeferUsages) {
+    const parent = usage.parentDeferUsage;
+    oldParentByUsage.set(
+      usage,
+      parent && oldParentByUsage.has(parent)
+        ? oldParentByUsage.get(parent)
+        : parent,
+    );
+  }
+  for (const group of fields.values()) {
+    for (const field of group) {
+      if (field.deferUsage && oldParentByUsage.has(field.deferUsage)) {
+        field.deferUsage = oldParentByUsage.get(field.deferUsage);
+      }
+    }
+  }
+  return [];
+}
+function hasExcessGroups(fields: GroupedFieldSet): boolean {
+  for (const group of fields.values()) {
+    const maxGroups =
+      group[0].maxGroupsPerField ?? DEFAULT_MAX_GROUPS_PER_FIELD;
+    if (
+      group.length > maxGroups &&
+      countDeferGroups(group, maxGroups) > maxGroups
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+/**
+ * Counts distinct groups until the limit is exceeded.
+ * @internal
+ */
+export function countDeferGroups(
+  fields: FieldDetailsList,
+  limit: number = Infinity,
+): number {
+  const usages = new Set<DeferUsage | undefined>();
+  for (const { deferUsage } of fields) {
+    usages.add(deferUsage);
+    if (usages.size > limit) {
+      break;
+    }
+  }
+  return usages.size;
 }
 /**
  * Returns an object containing the `@defer` arguments if a field should be
@@ -317,11 +453,16 @@ export function visitSelectionSets(
  * @internal
  */
 function getDeferUsage(
-  variableValues: VariableValues,
+  context: CollectFieldsContext,
   fragmentVariableValues: FragmentVariableValues | undefined,
   node: FragmentSpreadNode | InlineFragmentNode,
   parentDeferUsage: DeferUsage | undefined,
 ): DeferUsage | undefined {
+  // Subscription validation only needs the root fields. Other rules validate
+  // directive arguments, which may not be valid for execution yet.
+  if (context.forSubscriptionValidation) {
+    return;
+  }
   const directiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLDeferDirective.name,
   );
@@ -331,16 +472,33 @@ function getDeferUsage(
   const defer = getArgumentValues(
     GraphQLDeferDirective,
     directiveNode,
-    variableValues,
+    context.variableValues,
     fragmentVariableValues,
   );
-  if (defer.if === false) {
+  if (defer.if === false || context.inlineNewDefers) {
     return;
   }
+  // Skew binary gives us binary lifting's logarithmic ancestor lookup with
+  // one jump per defer. If the parent's first two jumps have equal length,
+  // merge them with the new parent edge. Otherwise use the parent edge alone.
+  // Only the shortest length can repeat, so one merge suffices and building
+  // all jumps takes linear time.
+  // https://en.wikipedia.org/wiki/Skew_binary_number_system
+  const parentJump = parentDeferUsage?.jump;
+  const nextJump = parentJump?.jump;
   return {
     label: typeof defer.label === 'string' ? defer.label : undefined,
     directiveNode,
     parentDeferUsage,
+    depth: (parentDeferUsage?.depth ?? 0) + 1,
+    jump:
+      parentDeferUsage &&
+      parentJump &&
+      nextJump &&
+      parentDeferUsage.depth - parentJump.depth ===
+        parentJump.depth - nextJump.depth
+        ? nextJump
+        : parentDeferUsage,
   };
 }
 /**
@@ -358,7 +516,7 @@ function shouldIncludeNode(
   const skipDirectiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLSkipDirective.name,
   );
-  if (skipDirectiveNode && context.forbidSkipAndInclude) {
+  if (skipDirectiveNode && context.forSubscriptionValidation) {
     context.forbiddenDirectiveInstances.push(skipDirectiveNode);
     return false;
   }
@@ -377,7 +535,7 @@ function shouldIncludeNode(
   const includeDirectiveNode = node.directives?.find(
     (directive) => directive.name.value === GraphQLIncludeDirective.name,
   );
-  if (includeDirectiveNode && context.forbidSkipAndInclude) {
+  if (includeDirectiveNode && context.forSubscriptionValidation) {
     context.forbiddenDirectiveInstances.push(includeDirectiveNode);
     return false;
   }

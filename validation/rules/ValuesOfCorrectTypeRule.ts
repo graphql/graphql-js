@@ -89,6 +89,7 @@ function isValidValueNode(
       undefined,
       undefined,
       context.hideSuggestions,
+      context.suggestionBudget,
     );
   }
   return false;
