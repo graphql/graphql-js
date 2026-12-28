@@ -1,5 +1,6 @@
 /** @category Validation Rules */
 
+import { AccumulatorMap } from '../../jsutils/AccumulatorMap';
 import { inspect } from '../../jsutils/inspect';
 import type { Maybe } from '../../jsutils/Maybe';
 
@@ -158,7 +159,7 @@ interface FieldInfo {
 type ArgumentNodes = ReadonlyArray<ArgumentNode>;
 // Map of array of those.
 type FieldDetailsList = Array<FieldDetails>;
-type GroupedFieldSet = Map<string, FieldDetailsList>;
+type GroupedFieldSet = AccumulatorMap<string, FieldDetails>;
 interface CollectFieldsResult {
   groupedFieldSet: GroupedFieldSet;
   fragments: ReadonlyArray<FragmentDefinitionNode>;
@@ -880,7 +881,7 @@ function collectFields(
   if (cached) {
     return cached;
   }
-  const fieldDetails: GroupedFieldSet = new Map();
+  const fieldDetails: GroupedFieldSet = new AccumulatorMap();
   const fragments = new Set<FragmentDefinitionNode>();
   collectFieldsImpl(
     validationContext,
@@ -934,12 +935,7 @@ function collectFieldsImpl(
         const responseName = selection.alias
           ? selection.alias.value
           : fieldName;
-        let fieldDetailsList = fieldDetails.get(responseName);
-        if (fieldDetailsList === undefined) {
-          fieldDetailsList = [];
-          fieldDetails.set(responseName, fieldDetailsList);
-        }
-        fieldDetailsList.push({
+        fieldDetails.add(responseName, {
           parentType,
           node: selection,
           definition: fieldDef,
