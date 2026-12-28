@@ -58,6 +58,51 @@ describe('Validate: Max introspection nodes rule', () => {
     );
   });
 
+  it('counts field arguments and enum values in the list depth', () => {
+    expectErrors(`
+      {
+        __type(name: "Query") {
+          fields { args { type { values: enumValues { name } } } }
+        }
+      }
+    `).toDeepEqual([
+      {
+        message: 'Maximum introspection depth exceeded',
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
+  it('rejects field arguments as the third nested list', () => {
+    expectErrors(`
+      {
+        __type(name: "Query") {
+          fields { type { fields { args { name } } } }
+        }
+      }
+    `).toDeepEqual([
+      {
+        message: 'Maximum introspection depth exceeded',
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
+  it('counts directive arguments in the list depth', () => {
+    expectErrors(`
+      {
+        __schema {
+          directives { args { type { inputFields { type { enumValues { name } } } } } }
+        }
+      }
+    `).toDeepEqual([
+      {
+        message: 'Maximum introspection depth exceeded',
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
   it('3 flat fields introspection query', () => {
     expectValid(`
     {
