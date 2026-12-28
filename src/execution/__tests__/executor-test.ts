@@ -73,6 +73,134 @@ function executeSync(args: ExecutionArgs): ExecutionResult {
 }
 
 describe('Execute: Handles basic execution tasks', () => {
+  it('coerces a custom scalar literal for each field invocation', () => {
+    let coercions = 0;
+    const input = new GraphQLScalarType({
+      name: 'Counted',
+      coerceInputValue: (value) => value,
+      coerceInputLiteral: () => ++coercions,
+    });
+    const item = new GraphQLObjectType({
+      name: 'Item',
+      fields: {
+        value: {
+          type: GraphQLInt,
+          args: { n: { type: input } },
+          resolve: (_source, { n }) => n,
+        },
+      },
+    });
+    const schema = new GraphQLSchema({
+      query: new GraphQLObjectType({
+        name: 'Query',
+        fields: { item: { type: item, resolve: () => ({}) } },
+      }),
+    });
+    const document = parse(`
+      { left: item { ...Value } right: item { ...Value } }
+      fragment Value on Item { value(n: 1) }
+    `);
+
+    expect(
+      executeSyncWrappingThrowingOnIncremental({ schema, document }),
+    ).to.deep.equal({
+      data: { left: { value: 1 }, right: { value: 2 } },
+    });
+  });
+
+  it('reports a field argument coercion error at each response path', () => {
+    const schema = buildSchema(
+      'type Query { items: [Query] value(ns: [Int!]): Int }',
+    );
+    const document = parse('query ($n: Int = 1) { items { value(ns: [$n]) } }');
+    const rootValue = { items: [{ value: 1 }, { value: 2 }] };
+
+    const { errors } = executeSyncWrappingThrowingOnIncremental({
+      schema,
+      document,
+      rootValue,
+      variableValues: { n: null },
+    });
+    assert.isDefined(errors);
+    expect(errors.map((error) => error.path)).to.deep.equal([
+      ['items', 0, 'value'],
+      ['items', 1, 'value'],
+    ]);
+    expect(errors[0].originalError).to.be.instanceOf(Error);
+    expect(errors[1].originalError).not.to.equal(errors[0].originalError);
+
+    expect(
+      executeSyncWrappingThrowingOnIncremental({ schema, document, rootValue }),
+    ).to.deep.equal({
+      data: { items: [{ value: 1 }, { value: 2 }] },
+    });
+  });
+
+  it('uses the concrete field definition for argument defaults', () => {
+    const schema = buildSchema(`
+      interface Item { value(n: Int): Int }
+      type A implements Item { value(n: Int = 1): Int }
+      type B implements Item { value(n: Int = 2): Int }
+      type Query { items: [Item] }
+    `);
+    const value = ({ n }: { n: number }) => n;
+    const rootValue = {
+      items: [
+        { __typename: 'A', value },
+        { __typename: 'B', value },
+      ],
+    };
+    const document = parse('{ items { value } }');
+
+    expect(executeSync({ schema, document, rootValue })).to.deep.equal({
+      data: { items: [{ value: 1 }, { value: 2 }] },
+    });
+  });
+
+  it('gives each list item its own field argument map', () => {
+    const schema = buildSchema(
+      'type Query { items: [Query] value(n: Int): Int }',
+    );
+    const document = parse('{ items { value(n: 10) } }');
+    const item = {
+      value(args: { n: number }) {
+        return ++args.n;
+      },
+    };
+    const rootValue = { items: [item, item] };
+
+    expect(executeSync({ schema, document, rootValue })).to.deep.equal({
+      data: { items: [{ value: 11 }, { value: 11 }] },
+    });
+  });
+
+  it('coerces a list literal per item in each fragment variable scope', () => {
+    const schema = buildSchema(
+      'type Query { items: [Query] value(ns: [Int]): Int }',
+    );
+    const item = {
+      value({ ns }: { ns: Array<number> }) {
+        return ns.shift();
+      },
+    };
+    const document = parse(
+      `{ left: items { ...Value(n: 1) } right: items { ...Value(n: 2) } }
+       fragment Value($n: Int) on Query { value(ns: [$n]) }`,
+      { experimentalFragmentArguments: true },
+    );
+    const result = executeSyncWrappingThrowingOnIncremental({
+      schema,
+      document,
+      rootValue: { items: [item, item] },
+    });
+    expect(result).to.deep.equal({
+      data: {
+        left: [{ value: 1 }, { value: 1 }],
+        right: [{ value: 2 }, { value: 2 }],
+      },
+    });
+  });
+
   it('executes arbitrary code', async () => {
     const data = {
       a: () => 'Apple',
