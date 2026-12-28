@@ -74,4 +74,18 @@ describe('printSourceLocation', () => {
       10 |
     `);
   });
+  it('pads the first line when printing it as context', () => {
+    const source = new Source('one\r\ntwo', 'Embedded', {
+      line: 1,
+      column: 4,
+    });
+    const result = printSourceLocation(source, { line: 2, column: 1 });
+
+    expect(result + '\n').to.equal(dedent`
+      Embedded:2:1
+      1 |    one
+      2 | two
+        | ^
+    `);
+  });
 });

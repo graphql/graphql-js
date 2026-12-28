@@ -5,7 +5,7 @@ import { SYMBOL_TO_STRING_TAG } from '../polyfills/symbols';
 import type { ASTNode } from '../language/ast';
 import type { Source } from '../language/source';
 import type { SourceLocation } from '../language/location';
-import { getLocations } from '../language/location';
+import { getLocation, getLocations } from '../language/location';
 import { printLocation, printSourceLocation } from '../language/printLocation';
 
 /**
@@ -98,7 +98,7 @@ export class GraphQLError extends Error {
 
     this.locations =
       positions && source
-        ? getLocations(positions.map((start) => ({ source, start })))
+        ? positions.map((position) => getLocation(source, position))
         : nodeLocations && getLocations(nodeLocations);
 
     this.path = path ?? undefined;
