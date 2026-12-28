@@ -213,15 +213,10 @@ interface FragmentSpread {
   arguments: ArgumentNodes | undefined;
   info?: FragmentSpreadInfo;
 }
-interface ResolvedFragmentSpread {
-  node: FragmentSpreadNode;
-  scope: VariableScope | undefined;
-  scopedFragment: VariableScope | undefined;
-}
 interface ScopedSelections {
   scope: VariableScope | undefined;
   fields: SelectionGroups<FieldDetails>;
-  spreads: ReadonlyArray<ResolvedFragmentSpread>;
+  scopedFragments: ReadonlyArray<VariableScope | undefined>;
   spreadsByName: SelectionGroups<FragmentSpread>;
 }
 
@@ -322,25 +317,25 @@ function findConflictsWithinSelectionSet(
         scope,
       ),
     );
-    const fragmentSpreads = selections.spreads;
-    for (let i = 0; i < fragmentSpreads.length; i++) {
+    const { scopedFragments } = selections;
+    for (let i = 0; i < scopedFragments.length; i++) {
       collectConflictsBetweenSelectionsAndFragment(
         validationContext,
         ruleContext,
         conflicts,
         false,
         selections,
-        fragmentSpreads[i].scopedFragment,
+        scopedFragments[i],
       );
       // Each pair of fragments only needs to be compared once.
-      for (let j = i + 1; j < fragmentSpreads.length; j++) {
+      for (let j = i + 1; j < scopedFragments.length; j++) {
         collectConflictsBetweenFragments(
           validationContext,
           ruleContext,
           conflicts,
           false,
-          fragmentSpreads[i],
-          fragmentSpreads[j],
+          scopedFragments[i],
+          scopedFragments[j],
         );
       }
     }
@@ -356,7 +351,7 @@ function collectConflictsBetweenSelectionsAndFragment(
   conflicts: Array<Conflict>,
   areMutuallyExclusive: boolean,
   selections: ScopedSelections,
-  scopedFragment: VariableScope | undefined,
+  fragment: VariableScope | undefined,
 ): void {
   // There can be more pairs of selection sets and fragments than document nodes.
   // Count attempts even when an empty collection or the pair cache skips them.
@@ -370,19 +365,19 @@ function collectConflictsBetweenSelectionsAndFragment(
   }
 
   const comparedPairs = ruleContext.comparedSelectionsAndFragmentPairs;
-  if (comparedPairs.has(selections, scopedFragment, areMutuallyExclusive)) {
+  if (comparedPairs.has(selections, fragment, areMutuallyExclusive)) {
     return;
   }
-  comparedPairs.add(selections, scopedFragment, areMutuallyExclusive);
+  comparedPairs.add(selections, fragment, areMutuallyExclusive);
 
-  if (!scopedFragment) {
+  if (!fragment) {
     return;
   }
 
   const fragmentSelections = collectFragmentSelections(
     validationContext,
     ruleContext,
-    scopedFragment,
+    fragment,
   );
 
   // Do not compare a selection set to itself in the same variable scope.
@@ -399,14 +394,14 @@ function collectConflictsBetweenSelectionsAndFragment(
     fragmentSelections,
   );
 
-  for (const referencedFragmentSpread of fragmentSelections.spreads) {
+  for (const referencedFragment of fragmentSelections.scopedFragments) {
     collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
       selections,
-      referencedFragmentSpread.scopedFragment,
+      referencedFragment,
     );
   }
 }
@@ -418,11 +413,9 @@ function collectConflictsBetweenFragments(
   ruleContext: RuleContext,
   conflicts: Array<Conflict>,
   areMutuallyExclusive: boolean,
-  fragmentSpread1: ResolvedFragmentSpread,
-  fragmentSpread2: ResolvedFragmentSpread,
+  firstFragment: VariableScope | undefined,
+  secondFragment: VariableScope | undefined,
 ): void {
-  const firstFragment = fragmentSpread1.scopedFragment;
-  const secondFragment = fragmentSpread2.scopedFragment;
   // Count attempted fragment pairs, including identity and cache hits.
   spendComplexityBudget(ruleContext, 2);
 
@@ -471,25 +464,25 @@ function collectConflictsBetweenFragments(
   );
 
   // Follow spreads on both sides, keeping the other fragment fixed.
-  for (const referencedFragmentSpread2 of selections2.spreads) {
+  for (const referencedFragment2 of selections2.scopedFragments) {
     collectConflictsBetweenFragments(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
-      fragmentSpread1,
-      referencedFragmentSpread2,
+      firstFragment,
+      referencedFragment2,
     );
   }
 
-  for (const referencedFragmentSpread1 of selections1.spreads) {
+  for (const referencedFragment1 of selections1.scopedFragments) {
     collectConflictsBetweenFragments(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
-      referencedFragmentSpread1,
-      fragmentSpread2,
+      referencedFragment1,
+      secondFragment,
     );
   }
 }
@@ -554,39 +547,39 @@ function findConflictsBetweenSubSelectionSets(
   );
 
   // Compare the first set's selections with the second set's named fragments.
-  for (const fragmentSpread2 of selections2.spreads) {
+  for (const fragment2 of selections2.scopedFragments) {
     collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
       selections1,
-      fragmentSpread2.scopedFragment,
+      fragment2,
     );
   }
 
   // Compare the second set's selections with the first set's named fragments.
-  for (const fragmentSpread1 of selections1.spreads) {
+  for (const fragment1 of selections1.scopedFragments) {
     collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
       selections2,
-      fragmentSpread1.scopedFragment,
+      fragment1,
     );
   }
 
   // Compare the named fragments from one set with those from the other.
-  for (const fragmentSpread1 of selections1.spreads) {
-    for (const fragmentSpread2 of selections2.spreads) {
+  for (const fragment1 of selections1.scopedFragments) {
+    for (const fragment2 of selections2.scopedFragments) {
       collectConflictsBetweenFragments(
         validationContext,
         ruleContext,
         conflicts,
         areMutuallyExclusive,
-        fragmentSpread1,
-        fragmentSpread2,
+        fragment1,
+        fragment2,
       );
     }
   }
@@ -1241,43 +1234,26 @@ function getScopedSelections(
     return cached;
   }
 
-  const spreadsByScope = new Map<
-    VariableScope | undefined,
-    Map<FragmentDefinitionNode | undefined, ResolvedFragmentSpread>
-  >();
-  const spreads: Array<ResolvedFragmentSpread> = [];
-  for (const call of collectFieldsResult.spreads) {
+  const distinctFragments = new Set<VariableScope | undefined>();
+  for (const spread of collectFieldsResult.spreads) {
     spendComplexityBudget(ruleContext, 1);
-    const spread = getFragmentSpread(ruleContext, call, scope);
-    let byDefinition = spreadsByScope.get(spread.scope);
-    if (byDefinition === undefined) {
-      byDefinition = new Map();
-      spreadsByScope.set(spread.scope, byDefinition);
-    }
-    const previous = byDefinition.get(spread.scopedFragment?.definition);
-    if (previous === undefined) {
-      byDefinition.set(spread.scopedFragment?.definition, spread);
-      spreads.push(spread);
-    } else {
-      // Keep first-occurrence order and the last occurrence's error location.
-      previous.node = spread.node;
-    }
+    distinctFragments.add(getScopedFragment(ruleContext, spread, scope));
   }
   const result = {
     scope,
     fields: collectFieldsResult.groupedFieldSet,
-    spreads,
+    scopedFragments: Array.from(distinctFragments),
     spreadsByName: collectFieldsResult.spreadsByName,
   };
   byScope.set(scope, result);
   return result;
 }
 
-function getFragmentSpread(
+function getScopedFragment(
   ruleContext: RuleContext,
   spread: FragmentSpread,
   scope: VariableScope | undefined,
-): ResolvedFragmentSpread {
+): VariableScope | undefined {
   let fragmentSpreadInfo = spread.info;
   if (fragmentSpreadInfo === undefined) {
     const parts: Array<string> = [];
@@ -1325,11 +1301,7 @@ function getFragmentSpread(
     fragmentScope = getVariableScope(spread.signature);
     fragmentSpreadInfo.byScope.set(variableScope, fragmentScope);
   }
-  return {
-    node: spread.node,
-    scope: fragmentScope,
-    scopedFragment: fragmentScope ?? spread.signature ?? undefined,
-  };
+  return fragmentScope ?? spread.signature ?? undefined;
 }
 
 function getVariableScope(
