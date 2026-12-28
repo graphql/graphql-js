@@ -146,6 +146,15 @@ describe('valueToLiteral', () => {
     test({ foo: 3, unknown: 3 }, inputObj, undefined);
   });
 
+  it('rejects arrays as input objects', () => {
+    const type = new GraphQLInputObjectType({
+      name: 'Input',
+      fields: { foo: { type: GraphQLString } },
+    });
+
+    test([], type, undefined);
+  });
+
   it('reads each input field once', () => {
     let reads = 0;
     const input = {

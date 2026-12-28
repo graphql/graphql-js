@@ -90,7 +90,7 @@ export function valueToLiteral(
   }
 
   if (isInputObjectType(type)) {
-    if (!isObjectLike(value)) {
+    if (!isObjectLike(value) || Array.isArray(value)) {
       return; // Invalid: intentionally return no value.
     }
     const fields: Array<ConstObjectFieldNode> = [];
