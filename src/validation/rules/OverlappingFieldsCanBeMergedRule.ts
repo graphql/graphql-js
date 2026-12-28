@@ -101,9 +101,9 @@ export function OverlappingFieldsCanBeMergedRule(
   validationContext: ValidationContext,
 ): ASTVisitor {
   const ruleContext: RuleContext = {
-    // For each pair of variable scopes, record which field collections have
-    // already been compared with which fragment definitions.
-    comparedFieldsAndFragmentPairs: new Map(),
+    // Record which selection sets have been compared with which fragments in
+    // their respective scopes.
+    comparedSelectionsAndFragmentPairs: new OrderedPairSet(),
     // Record pairs of scoped fragments already compared, in either order.
     comparedFragmentPairs: new PairSet(),
 
@@ -240,12 +240,9 @@ interface FragmentSpreadInfo {
   byScope: Map<VariableScope | undefined, VariableScope | undefined>;
 }
 interface RuleContext {
-  comparedFieldsAndFragmentPairs: Map<
-    VariableScope | undefined,
-    Map<
-      VariableScope | undefined,
-      OrderedPairSet<CollectFieldsResult, FragmentDefinitionNode | undefined>
-    >
+  comparedSelectionsAndFragmentPairs: OrderedPairSet<
+    ScopedSelections,
+    VariableScope | undefined
   >;
   comparedFragmentPairs: PairSet<VariableScope | undefined>;
   cachedCollectFieldsResults: Map<
@@ -268,7 +265,7 @@ interface RuleContext {
  *
  * - Two collected fields (`collectConflictsWithin`).
  * - A collected field and a named fragment
- *   (`collectConflictsBetweenFieldsAndFragment`).
+ *   (`collectConflictsBetweenSelectionsAndFragment`).
  * - Two named fragments (`collectConflictsBetweenFragments`).
  *
  * Each spread's arguments determine the fragment's variable scope.
@@ -316,14 +313,13 @@ function findConflictsWithinSelectionSet(
     );
     const fragmentSpreads = selections.spreads;
     for (let i = 0; i < fragmentSpreads.length; i++) {
-      collectConflictsBetweenFieldsAndFragment(
+      collectConflictsBetweenSelectionsAndFragment(
         validationContext,
         ruleContext,
         conflicts,
         false,
-        collectFieldsResult,
-        scope,
-        fragmentSpreads[i],
+        selections,
+        fragmentSpreads[i].scopedFragment,
       );
       // Each pair of fragments only needs to be compared once.
       for (let j = i + 1; j < fragmentSpreads.length; j++) {
@@ -343,71 +339,36 @@ function findConflictsWithinSelectionSet(
 
 // Compare the original fields with those collected from this fragment.
 // As we follow nested spreads, keep the original fields fixed.
-function collectConflictsBetweenFieldsAndFragment(
+function collectConflictsBetweenSelectionsAndFragment(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
   conflicts: Array<Conflict>,
   areMutuallyExclusive: boolean,
-  collectFieldsResult: CollectFieldsResult,
-  scope: VariableScope | undefined,
-  fragmentSpread: FragmentSpread,
+  selections: ScopedSelections,
+  scopedFragment: VariableScope | undefined,
 ): void {
-  // Callers can enumerate more field-map/fragment pairs than document nodes.
+  // There can be more pairs of selection sets and fragments than document nodes.
   // Count attempts even when an empty collection or the pair cache skips them.
   spendComplexityBudget(ruleContext, 1);
 
-  if (collectFieldsResult.groupedFieldSet.size === 0) {
+  if (selections.fields.size === 0) {
     return;
   }
 
-  // Fields and fragments can each be compared in different variable scopes.
-  // Keep a separate pair history for each pair of scopes.
-  const fragment = fragmentSpread.scopedFragment?.definition;
-  let byFragmentScope = ruleContext.comparedFieldsAndFragmentPairs.get(scope);
-  if (byFragmentScope === undefined) {
-    byFragmentScope = new Map();
-    ruleContext.comparedFieldsAndFragmentPairs.set(scope, byFragmentScope);
-  }
-  let comparedFieldsAndFragmentPairs = byFragmentScope.get(
-    fragmentSpread.scope,
-  );
-  if (comparedFieldsAndFragmentPairs === undefined) {
-    comparedFieldsAndFragmentPairs = new OrderedPairSet();
-    byFragmentScope.set(fragmentSpread.scope, comparedFieldsAndFragmentPairs);
-  }
-
-  // Memoize so the fields and fragments are not compared for conflicts more
-  // than once.
-  if (
-    comparedFieldsAndFragmentPairs.has(
-      collectFieldsResult,
-      fragment,
-      areMutuallyExclusive,
-    )
-  ) {
+  const comparedPairs = ruleContext.comparedSelectionsAndFragmentPairs;
+  if (comparedPairs.has(selections, scopedFragment, areMutuallyExclusive)) {
     return;
   }
-  comparedFieldsAndFragmentPairs.add(
-    collectFieldsResult,
-    fragment,
-    areMutuallyExclusive,
-  );
+  comparedPairs.add(selections, scopedFragment, areMutuallyExclusive);
 
-  if (!fragment) {
+  if (!scopedFragment) {
     return;
   }
 
-  const selections = getScopedSelections(
-    validationContext,
-    ruleContext,
-    collectFieldsResult,
-    scope,
-  );
   const fragmentSelections = collectFragmentSelections(
     validationContext,
     ruleContext,
-    fragment,
-    fragmentSpread.scope,
+    scopedFragment,
   );
 
   // Do not compare a selection set to itself in the same variable scope.
@@ -425,14 +386,13 @@ function collectConflictsBetweenFieldsAndFragment(
   );
 
   for (const referencedFragmentSpread of fragmentSelections.spreads) {
-    collectConflictsBetweenFieldsAndFragment(
+    collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
-      collectFieldsResult,
-      scope,
-      referencedFragmentSpread,
+      selections,
+      referencedFragmentSpread.scopedFragment,
     );
   }
 }
@@ -500,14 +460,12 @@ function collectConflictsBetweenFragments(
   const selections1 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    firstFragment.definition,
-    fragmentSpread1.scope,
+    firstFragment,
   );
   const selections2 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    secondFragment.definition,
-    fragmentSpread2.scope,
+    secondFragment,
   );
 
   collectConflictsBetween(
@@ -606,27 +564,25 @@ function findConflictsBetweenSubSelectionSets(
 
   // Compare the first set's fields with the second set's named fragments.
   for (const fragmentSpread2 of selections2.spreads) {
-    collectConflictsBetweenFieldsAndFragment(
+    collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
-      collectFieldsResult1,
-      scope1,
-      fragmentSpread2,
+      selections1,
+      fragmentSpread2.scopedFragment,
     );
   }
 
   // Compare the second set's fields with the first set's named fragments.
   for (const fragmentSpread1 of selections1.spreads) {
-    collectConflictsBetweenFieldsAndFragment(
+    collectConflictsBetweenSelectionsAndFragment(
       validationContext,
       ruleContext,
       conflicts,
       areMutuallyExclusive,
-      collectFieldsResult2,
-      scope2,
-      fragmentSpread1,
+      selections2,
+      fragmentSpread1.scopedFragment,
     );
   }
 
@@ -1150,9 +1106,9 @@ function collectFields(
 function collectFragmentSelections(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
-  fragment: FragmentDefinitionNode,
-  scope: VariableScope | undefined,
+  scopedFragment: VariableScope,
 ): ScopedSelections {
+  const fragment = scopedFragment.definition;
   const fragmentType = typeFromAST(
     validationContext.getSchema(),
     fragment.typeCondition,
@@ -1163,7 +1119,12 @@ function collectFragmentSelections(
     fragmentType,
     fragment.selectionSet,
   );
-  return getScopedSelections(validationContext, ruleContext, fields, scope);
+  return getScopedSelections(
+    validationContext,
+    ruleContext,
+    fields,
+    scopedFragment.variableDefinitions.size !== 0 ? scopedFragment : undefined,
+  );
 }
 
 function collectFieldsImpl(
