@@ -298,6 +298,20 @@ describe('Validate: Subscriptions with single field', () => {
     ]);
   });
 
+  it('truncates the subscription name in introspection errors', () => {
+    const prefix = 'S'.repeat(100);
+    expectErrors(`
+      subscription ${prefix}X {
+        __typename
+      }
+    `).toDeepEqual([
+      {
+        message: `Subscription "${prefix}..." must not select an introspection top level field.`,
+        locations: [{ line: 3, column: 9 }],
+      },
+    ]);
+  });
+
   it('fails with introspection field', () => {
     expectErrors(`
       subscription ImportantEmails {

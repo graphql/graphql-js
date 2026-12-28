@@ -1,6 +1,6 @@
 /** @category Validation Rules */
 
-import { inspect } from '../../jsutils/inspect';
+import { inspect, truncateString } from '../../jsutils/inspect';
 import { keyMap } from '../../jsutils/keyMap';
 import type { ObjMap } from '../../jsutils/ObjMap';
 
@@ -134,12 +134,14 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(
           const argNodeMap = new Set(argNodes.map((arg) => arg.name.value));
           for (const [argName, argDef] of Object.entries(requiredArgs)) {
             if (!argNodeMap.has(argName)) {
+              const printedDirective = truncateString(directiveName);
+              const printedArg = truncateString(argName);
               const argType = isType(argDef.type)
                 ? inspect(argDef.type)
                 : print(argDef.type);
               context.reportError(
                 new GraphQLError(
-                  `Directive "@${directiveName}" argument "${argName}" of type "${argType}" is required, but it was not provided.`,
+                  `Directive "@${printedDirective}" argument "${printedArg}" of type "${argType}" is required, but it was not provided.`,
                   { nodes: directiveNode },
                 ),
               );
