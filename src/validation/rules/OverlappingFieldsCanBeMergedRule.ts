@@ -103,7 +103,9 @@ export function OverlappingFieldsCanBeMergedRule(
     // Check each group once, even when several groups overlap it.
     hasOnlyCompatibleSimpleFields: memoize1(
       (fields: ReadonlyArray<FieldDetails>) =>
-        fields.every((field) => areCompatibleSimpleFields(fields[0], field)),
+        fields.every((field) =>
+          areCompatibleSimpleFields(ruleContext, fields[0], field),
+        ),
     ),
     remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
   };
@@ -648,7 +650,7 @@ function getOverlappingFields(
     const fields2 = second.groupedFieldSet.get(responseName);
     if (fields2 !== undefined) {
       if (
-        areCompatibleSimpleFields(fields1[0], fields2[0]) &&
+        areCompatibleSimpleFields(ruleContext, fields1[0], fields2[0]) &&
         (fields1.length === 1 ||
           ruleContext.hasOnlyCompatibleSimpleFields(fields1)) &&
         (fields2.length === 1 ||
@@ -668,6 +670,7 @@ function getOverlappingFields(
 }
 
 function areCompatibleSimpleFields(
+  ruleContext: RuleContext,
   first: FieldDetails,
   second: FieldDetails,
 ): boolean {
@@ -678,7 +681,11 @@ function areCompatibleSimpleFields(
   ) {
     return false;
   }
-  return first.definition?.type === second.definition?.type;
+  const type1 = first.definition?.type;
+  const type2 = second.definition?.type;
+  return type1 === undefined || type2 === undefined
+    ? type1 === type2
+    : !doTypesConflict(ruleContext, type1, type2);
 }
 
 // Determines if there is a conflict between two particular fields, including
@@ -719,7 +726,7 @@ function findConflict(
   // Count attempted field pairs, including pairs skipped by type exclusivity.
   spendComplexityBudget(ruleContext, 2);
 
-  if (areCompatibleSimpleFields(fieldDetails1, fieldDetails2)) {
+  if (areCompatibleSimpleFields(ruleContext, fieldDetails1, fieldDetails2)) {
     return;
   }
   if (!areMutuallyExclusive) {

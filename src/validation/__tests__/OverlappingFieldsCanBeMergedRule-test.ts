@@ -330,6 +330,53 @@ second line"""
     `);
   });
 
+  it('merges repeated fields with equivalent list and non-null types', () => {
+    const schema = buildSchema(`
+      type Query { result: Result }
+      union Result = A | B
+      type A { ids: [ID!]! }
+      type B { ids: [ID!]! }
+    `);
+    const fields = 'ids '.repeat(500);
+    expectValidWithSchema(
+      schema,
+      `
+        {
+          result {
+            ... on A { ${fields} }
+            ... on B { ${fields} }
+          }
+          result {
+            ... on B { ${fields} }
+          }
+        }
+      `,
+    );
+  });
+
+  it('counts each wrapper when checking a group of simple fields', () => {
+    // 100 wrappers per comparison, with a budget of 500,000.
+    const type = '['.repeat(50) + 'ID' + ']!'.repeat(50);
+    const schema = buildSchema(`
+      type Query { result: Result }
+      union Result = A | B
+      type A { ids: ${type} }
+      type B { ids: ${type} }
+    `);
+    const document = parse(`{
+      result {
+        ... on A { ids }
+        ... on B { ${'ids '.repeat(5001)} }
+      }
+    }`);
+    const errors = validate(schema, document, [
+      OverlappingFieldsCanBeMergedRule,
+    ]);
+    expect(errors.map((error) => error.message)).to.deep.equal([
+      'Validation aborted.',
+    ]);
+  });
+
   it('unique fields', () => {
     expectValid(`
       fragment uniqueFields on Dog {
