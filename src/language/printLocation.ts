@@ -2,7 +2,7 @@
 
 import type { Location } from './ast';
 import type { SourceLocation } from './location';
-import { getLocation } from './location';
+import { getLineStartIndex, getLocation } from './location';
 import type { Source } from './source';
 
 /**
@@ -46,9 +46,18 @@ export function printSourceLocation(
   sourceLocation: SourceLocation,
 ): string {
   const firstLineColumnOffset = source.locationOffset.column - 1;
-  const body = ''.padStart(firstLineColumnOffset) + source.body;
+  // Include one line of context on either side of the location.
+  const firstLine = Math.max(1, sourceLocation.line - 1);
+  const lines = getLineStartIndex(source).getLines(
+    firstLine,
+    sourceLocation.line + 1,
+  );
+  if (firstLine === 1) {
+    // Line 1 keeps its padding even when shown as context for line 2.
+    lines[0] = ''.padStart(firstLineColumnOffset) + lines[0];
+  }
 
-  const lineIndex = sourceLocation.line - 1;
+  const lineIndex = sourceLocation.line - firstLine;
   const lineOffset = source.locationOffset.line - 1;
   const lineNum = sourceLocation.line + lineOffset;
 
@@ -56,7 +65,6 @@ export function printSourceLocation(
   const columnNum = sourceLocation.column + columnOffset;
   const locationStr = `${source.name}:${lineNum}:${columnNum}\n`;
 
-  const lines = body.split(/\r\n|[\n\r]/g);
   const locationLine = lines[lineIndex];
 
   // Special case for minified documents
