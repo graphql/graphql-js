@@ -155,6 +155,31 @@ describe('valueToLiteral', () => {
     test([], type, undefined);
   });
 
+  it('requires exactly one non-null field for OneOf input objects', () => {
+    const type = new GraphQLInputObjectType({
+      name: 'Choice',
+      isOneOf: true,
+      fields: { foo: { type: GraphQLInt }, bar: { type: GraphQLInt } },
+    });
+
+    test({ foo: 1, bar: undefined }, type, '{ foo: 1 }');
+    test({}, type, undefined);
+    test({ foo: null }, type, undefined);
+    test({ foo: 1, bar: 2 }, type, undefined);
+  });
+
+  it('rejects a OneOf field that converts to a null literal', () => {
+    const scalar = new GraphQLScalarType({ name: 'CustomScalar' });
+    const type = new GraphQLInputObjectType({
+      name: 'Choice',
+      isOneOf: true,
+      fields: { foo: { type: scalar } },
+    });
+
+    test(Infinity, scalar, 'null');
+    test({ foo: Infinity }, type, undefined);
+  });
+
   it('reads each input field once', () => {
     let reads = 0;
     const input = {
