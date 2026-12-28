@@ -115,7 +115,7 @@ export function OverlappingFieldsCanBeMergedRule(
     // variables it references across argument comparisons.
     valueInfoByNode: new Map(),
     // For spreads of the same fragment, reuse the variable references and
-    // scope cache when the supplied values for declared arguments match.
+    // scope cache when all supplied arguments match.
     fragmentSpreadInfoByKey: new Map(),
     remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
   };
@@ -222,11 +222,13 @@ interface ScopedSelections {
   scope: VariableScope | undefined;
   fields: SelectionGroups<FieldDetails>;
   spreads: ReadonlyArray<ResolvedFragmentSpread>;
+  spreadsByName: SelectionGroups<FragmentSpread>;
 }
 
 interface CollectFieldsResult {
   groupedFieldSet: SelectionGroups<FieldDetails>;
   spreads: Array<FragmentSpread>;
+  spreadsByName: SelectionGroups<FragmentSpread>;
   byScope?: Map<VariableScope | undefined, ScopedSelections>;
 }
 type ArgumentNodes = ReadonlyArray<ArgumentNode | FragmentArgumentNode>;
@@ -238,6 +240,7 @@ interface FragmentSpreadInfo {
   byScope: Map<VariableScope | undefined, VariableScope | undefined>;
 }
 interface RuleContext {
+  reportedSpreadPairs?: PairSet<FragmentSpreadNode>;
   comparedSelectionsAndFragmentPairs: OrderedPairSet<
     ScopedSelections,
     VariableScope | undefined
@@ -266,6 +269,8 @@ interface RuleContext {
  * - Two named fragments (`collectConflictsBetweenFragments`).
  *
  * Each spread's arguments determine the fragment's variable scope.
+ * We also compare the arguments of spreads of the same fragment where
+ * they occur so we can report each conflicting pair.
  *
  * If two fields with the same response name both have selection sets,
  * `findConflict` calls `findConflictsBetweenSubSelectionSets`.
@@ -307,6 +312,16 @@ function findConflictsWithinSelectionSet(
       collectFieldsResult,
       scope,
     );
+    forEachPairWithin(selections.spreadsByName, (_name, first, second) =>
+      collectSpreadConflict(
+        validationContext,
+        ruleContext,
+        first,
+        scope,
+        second,
+        scope,
+      ),
+    );
     const fragmentSpreads = selections.spreads;
     for (let i = 0; i < fragmentSpreads.length; i++) {
       collectConflictsBetweenSelectionsAndFragment(
@@ -333,8 +348,8 @@ function findConflictsWithinSelectionSet(
   return conflicts;
 }
 
-// Compare the original fields with those collected from this fragment.
-// As we follow nested spreads, keep the original fields fixed.
+// Compare the original selections with those collected from this fragment.
+// As we follow nested spreads, keep the original selections fixed.
 function collectConflictsBetweenSelectionsAndFragment(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -347,7 +362,10 @@ function collectConflictsBetweenSelectionsAndFragment(
   // Count attempts even when an empty collection or the pair cache skips them.
   spendComplexityBudget(ruleContext, 1);
 
-  if (selections.fields.size === 0) {
+  if (
+    selections.fields.size === 0 &&
+    (areMutuallyExclusive || selections.spreadsByName.size === 0)
+  ) {
     return;
   }
 
@@ -393,7 +411,7 @@ function collectConflictsBetweenSelectionsAndFragment(
   }
 }
 
-// Compare the fields collected from two fragments, then follow any nested
+// Compare the selections collected from two fragments, then follow any nested
 // spreads in either fragment.
 function collectConflictsBetweenFragments(
   validationContext: ValidationContext,
@@ -408,31 +426,10 @@ function collectConflictsBetweenFragments(
   // Count attempted fragment pairs, including identity and cache hits.
   spendComplexityBudget(ruleContext, 2);
 
-  // No need to compare a fragment to itself.
-  if (firstFragment === secondFragment) {
-    return;
-  }
-
-  const { comparedFragmentPairs } = ruleContext;
   if (firstFragment?.definition === secondFragment?.definition) {
-    // Spreads below mutually exclusive parent fields are never collected for
-    // the same object, so their fragment arguments may differ.
-    if (areMutuallyExclusive) {
-      return;
-    }
-    if (comparedFragmentPairs.has(firstFragment, secondFragment, false)) {
-      return;
-    }
-    comparedFragmentPairs.add(firstFragment, secondFragment, false);
-    reportSpreadConflict(
-      validationContext,
-      ruleContext,
-      fragmentSpread1.node,
-      fragmentSpread2.node,
-    );
     return;
   }
-
+  const { comparedFragmentPairs } = ruleContext;
   // Memoize so two fragments are not compared for conflicts more than once.
   if (
     comparedFragmentPairs.has(
@@ -546,7 +543,7 @@ function findConflictsBetweenSubSelectionSets(
     scope2,
   );
 
-  // Compare the fields collected from the two sets.
+  // Compare the selections collected from the two sets.
   collectConflictsBetween(
     validationContext,
     ruleContext,
@@ -556,7 +553,7 @@ function findConflictsBetweenSubSelectionSets(
     selections2,
   );
 
-  // Compare the first set's fields with the second set's named fragments.
+  // Compare the first set's selections with the second set's named fragments.
   for (const fragmentSpread2 of selections2.spreads) {
     collectConflictsBetweenSelectionsAndFragment(
       validationContext,
@@ -568,7 +565,7 @@ function findConflictsBetweenSubSelectionSets(
     );
   }
 
-  // Compare the second set's fields with the first set's named fragments.
+  // Compare the second set's selections with the first set's named fragments.
   for (const fragmentSpread1 of selections1.spreads) {
     collectConflictsBetweenSelectionsAndFragment(
       validationContext,
@@ -639,6 +636,8 @@ function forEachPairWithin<T>(
 
 // For each response name present in both collections, compare each field
 // in the first collection with every matching field in the second.
+// Also compare spreads of the same fragment unless the parent fields
+// are mutually exclusive.
 function collectConflictsBetween(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
@@ -667,6 +666,23 @@ function collectConflictsBetween(
       }
     },
   );
+
+  if (!parentFieldsAreMutuallyExclusive) {
+    forEachPairBetween(
+      ruleContext,
+      first.spreadsByName,
+      second.spreadsByName,
+      (_name, spread1, spread2) =>
+        collectSpreadConflict(
+          validationContext,
+          ruleContext,
+          spread1,
+          first.scope,
+          spread2,
+          second.scope,
+        ),
+    );
+  }
 }
 
 function forEachPairBetween<T>(
@@ -713,12 +729,43 @@ function getOverlappingGroups<T>(
   return overlaps;
 }
 
+function collectSpreadConflict(
+  validationContext: ValidationContext,
+  ruleContext: RuleContext,
+  first: FragmentSpread,
+  firstScope: VariableScope | undefined,
+  second: FragmentSpread,
+  secondScope: VariableScope | undefined,
+): void {
+  spendComplexityBudget(ruleContext, 1);
+  const comparison = compareArguments(
+    ruleContext,
+    first.arguments,
+    second.arguments,
+  );
+  if (!sameArguments(ruleContext, comparison, firstScope, secondScope)) {
+    reportSpreadConflict(
+      validationContext,
+      ruleContext,
+      first.node,
+      second.node,
+    );
+  }
+}
+
 function reportSpreadConflict(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
   node1: FragmentSpreadNode,
   node2: FragmentSpreadNode,
 ): void {
+  // Different caller scopes can lead to the same two written spreads.
+  const reported = (ruleContext.reportedSpreadPairs ??= new PairSet());
+  if (reported.has(node1, node2)) {
+    return;
+  }
+  reported.add(node1, node2);
+
   validationContext.reportError(
     new GraphQLError(
       `Spreads "${maybeAbbreviate(node1.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, node1)} and ${getFragmentSpreadDescription(ruleContext, node2)} have different fragment arguments.`,
@@ -900,7 +947,7 @@ function compareByName(
   return first.name.value < second.name.value ? -1 : 1;
 }
 
-// Compare names and source values once per field pair. Retain only values
+// Compare argument names and source values. Retain only values
 // containing variables, whose meaning can differ between fragment scopes.
 function compareArguments(
   ruleContext: RuleContext,
@@ -918,7 +965,7 @@ function compareArguments(
     return { sameStructure: false, valuesWithVariables };
   }
   for (let i = 0; i < args1.length; ++i) {
-    // A prepared argument list can participate in many field-pair comparisons.
+    // A prepared argument list can participate in many selection-pair comparisons.
     spendComplexityBudget(ruleContext, 1);
     const arg1 = args1[i];
     const arg2 = args2[i];
@@ -1081,6 +1128,7 @@ function collectFields(
     collectFieldsResult = {
       groupedFieldSet: new AccumulatorMap(),
       spreads: [],
+      spreadsByName: new AccumulatorMap(),
     };
     collectFieldsImpl(
       validationContext,
@@ -1149,16 +1197,19 @@ function collectFieldsImpl(
         break;
       }
       case Kind.FRAGMENT_SPREAD: {
-        const signature = validationContext.getFragmentSignatureByName()(
-          selection.name.value,
-        );
-        result.spreads.push({
+        const name = selection.name.value;
+        const signature = validationContext.getFragmentSignatureByName()(name);
+        const spread = {
           node: selection,
           signature,
           arguments: signature
             ? getSortedArguments(selection.arguments)
             : undefined,
-        });
+        };
+        result.spreads.push(spread);
+        if (signature) {
+          result.spreadsByName.add(name, spread);
+        }
         break;
       }
       case Kind.INLINE_FRAGMENT: {
@@ -1216,6 +1267,7 @@ function getScopedSelections(
     scope,
     fields: collectFieldsResult.groupedFieldSet,
     spreads,
+    spreadsByName: collectFieldsResult.spreadsByName,
   };
   byScope.set(scope, result);
   return result;
@@ -1232,9 +1284,6 @@ function getFragmentSpread(
     const values: Array<ValueInfo> = [];
     if (spread.arguments !== undefined) {
       for (const { name, value } of spread.arguments) {
-        if (!spread.signature?.variableDefinitions.has(name.value)) {
-          continue;
-        }
         const argument = getValueInfo(ruleContext, value);
         parts.push(name.value, argument.comparisonKey);
         if (argument.variables.length !== 0) {
@@ -1425,14 +1474,14 @@ class PairSet<T> {
     this._orderedPairSet = new OrderedPairSet();
   }
 
-  has(a: T, b: T, weaklyPresent: boolean): boolean {
+  has(a: T, b: T, weaklyPresent = false): boolean {
     return (
       this._orderedPairSet.has(a, b, weaklyPresent) ||
       this._orderedPairSet.has(b, a, weaklyPresent)
     );
   }
 
-  add(a: T, b: T, weaklyPresent: boolean): void {
+  add(a: T, b: T, weaklyPresent = false): void {
     this._orderedPairSet.add(a, b, weaklyPresent);
   }
 }
