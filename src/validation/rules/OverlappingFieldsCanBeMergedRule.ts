@@ -409,10 +409,10 @@ function collectConflictsBetweenFieldsAndFragment(
     collectFieldsResult,
     scope,
   );
-  const fragmentSelections = getScopedSelections(
+  const fragmentSelections = collectFragmentSelections(
     validationContext,
     ruleContext,
-    collectFragmentFields(validationContext, ruleContext, fragment),
+    fragment,
     fragmentSpread.scope,
   );
 
@@ -508,16 +508,16 @@ function collectConflictsBetweenFragments(
     return;
   }
 
-  const selections1 = getScopedSelections(
+  const selections1 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    collectFragmentFields(validationContext, ruleContext, fragment1),
+    fragment1,
     fragmentSpread1.scope,
   );
-  const selections2 = getScopedSelections(
+  const selections2 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    collectFragmentFields(validationContext, ruleContext, fragment2),
+    fragment2,
     fragmentSpread2.scope,
   );
 
@@ -1158,23 +1158,23 @@ function collectFields(
   return collectFieldsResult;
 }
 
-// Given a reference to a fragment, return the represented collection of fields
-// as well as a list of nested fragment spreads referenced via fragment spreads.
-function collectFragmentFields(
+function collectFragmentSelections(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
   fragment: FragmentDefinitionNode,
-): CollectFieldsResult {
+  scope: VariableScope | undefined,
+): ScopedSelections {
   const fragmentType = typeFromAST(
     validationContext.getSchema(),
     fragment.typeCondition,
   );
-  return collectFields(
+  const fields = collectFields(
     validationContext,
     ruleContext,
     fragmentType,
     fragment.selectionSet,
   );
+  return getScopedSelections(validationContext, ruleContext, fields, scope);
 }
 
 function collectFieldsImpl(
