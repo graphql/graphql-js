@@ -1,5 +1,7 @@
+import { SYMBOL_ITERATOR } from '../polyfills/symbols';
+
 import type { Path } from '../jsutils/Path';
-import type { ObjMap, ReadOnlyObjMapLike } from '../jsutils/ObjMap';
+import type { ObjMap } from '../jsutils/ObjMap';
 import type { PromiseOrValue } from '../jsutils/PromiseOrValue';
 import inspect from '../jsutils/inspect';
 import memoize3 from '../jsutils/memoize3';
@@ -891,7 +893,7 @@ function completeListValue(
         if (failedIndex === undefined) {
           closeListIterator(iterator);
         } else {
-          collectIteratorPromises(iterator);
+          collectIteratorPromises(iterator, itemType);
           failedIndex = undefined;
         }
       },
@@ -905,8 +907,8 @@ function completeListValue(
     return pending ? Promise.all(completedResults) : completedResults;
   } catch (error) {
     pending?.forEach(ignoreRejection);
-    if (failedIndex !== undefined && isObjectLike(result)) {
-      observeIndexedList(result, failedIndex + 1);
+    if (failedIndex !== undefined) {
+      observeIndexedList(result, failedIndex + 1, itemType);
     }
     throw error;
   }
@@ -975,7 +977,10 @@ function closeListIterator(iterator: ListIterator): void {
   }
 }
 
-function collectIteratorPromises(iterator: ListIterator): void {
+function collectIteratorPromises(
+  iterator: ListIterator,
+  itemType: GraphQLOutputType,
+): void {
   try {
     // eslint-disable-next-line no-constant-condition
     while (true) {
@@ -983,7 +988,7 @@ function collectIteratorPromises(iterator: ListIterator): void {
       if (step.done) {
         return;
       }
-      ignoreRejection(step.value);
+      observeListItem(step.value, itemType);
     }
   } catch (_error) {
     closeListIterator(iterator);
@@ -991,10 +996,14 @@ function collectIteratorPromises(iterator: ListIterator): void {
 }
 
 function observeIndexedList(
-  items: ReadOnlyObjMapLike<mixed>,
+  items: mixed,
   start: number,
+  itemType: GraphQLOutputType,
 ): void {
   try {
+    if (items == null || typeof items !== 'object') {
+      return;
+    }
     const array = Array.isArray(items);
     const length = items.length;
     if (typeof length === 'number' && length >= 0 && length % 1 === 0) {
@@ -1003,12 +1012,40 @@ function observeIndexedList(
           break;
         }
         if (i in items) {
-          ignoreRejection(items[String(i)]);
+          observeListItem(items[String(i)], itemType);
         }
       }
     }
   } catch (_error) {
     // Preserve the error that stopped list completion.
+  }
+}
+
+function observeListItem(value: mixed, type: GraphQLOutputType): void {
+  try {
+    const nullableType = isNonNullType(type) ? type.ofType : type;
+    if (!isListType(nullableType)) {
+      ignoreRejection(value);
+    } else if (isPromise(value)) {
+      value.then(
+        (items) => observeListItem(items, nullableType),
+        () => undefined,
+      );
+    } else if (
+      !Array.isArray(value) &&
+      value != null &&
+      typeof value === 'object' &&
+      typeof value[SYMBOL_ITERATOR] === 'function'
+    ) {
+      const method = value[SYMBOL_ITERATOR];
+      // $FlowFixMe[incompatible-use]
+      const iterator = method.call(value);
+      collectIteratorPromises(iterator, nullableType.ofType);
+    } else {
+      observeIndexedList(value, 0, nullableType.ofType);
+    }
+  } catch (_error) {
+    // Discarded values must not replace the execution error.
   }
 }
 

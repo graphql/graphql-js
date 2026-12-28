@@ -186,6 +186,61 @@ describe('Execute: Discarded list items', () => {
     });
   });
 
+  it('Observes items inside discarded lists and promised lists', async () => {
+    const observed: Array<string> = [];
+    function* nestedItems() {
+      yield observedNumber(() => {
+        observed.push('generator');
+      });
+    }
+    const list = [
+      null,
+      [
+        observedNumber(() => {
+          observed.push('array');
+        }),
+      ],
+      Promise.resolve(
+        new Set([
+          observedNumber(() => {
+            observed.push('set');
+          }),
+        ]),
+      ),
+      Promise.resolve(nestedItems()),
+    ];
+    expectListItemError(list, 0, '[[Int]!]');
+    await Promise.resolve();
+    expect(observed).to.deep.equal(['array', 'set', 'generator']);
+  });
+
+  it('Discards missing and rejected nested lists', () => {
+    expectListItemError(
+      [null, null, {}, Promise.reject(new Error('Discarded'))],
+      0,
+      '[[Int]!]',
+    );
+  });
+
+  it('Closes a discarded nested iterator when its pull fails', () => {
+    const calls: Array<string> = [];
+    const nested = {
+      [Symbol.iterator]() {
+        return this;
+      },
+      next() {
+        calls.push('next');
+        throw new Error('Cannot read');
+      },
+      return() {
+        calls.push('return');
+        return { done: true };
+      },
+    };
+    expectListItemError([null, nested], 0, '[[Int]!]');
+    expect(calls).to.deep.equal(['next', 'return']);
+  });
+
   it('Preserves the item error when an iterator without return throws', () => {
     const items = [null].values();
     const list = {
