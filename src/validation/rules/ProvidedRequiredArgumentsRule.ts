@@ -1,6 +1,6 @@
 /** @category Validation Rules */
 
-import { inspect } from '../../jsutils/inspect.ts';
+import { inspect, truncateString } from '../../jsutils/inspect.ts';
 
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
@@ -114,7 +114,7 @@ export function ProvidedRequiredArgumentsRule(
             const argTypeStr = print(variableDefinition.type);
             context.reportError(
               new GraphQLError(
-                `Fragment "${spreadNode.name.value}" argument "${varName}" of type "${argTypeStr}" is required, but it was not provided.`,
+                `Fragment "${truncateString(spreadNode.name.value)}" argument "${truncateString(varName)}" of type "${argTypeStr}" is required, but it was not provided.`,
                 { nodes: spreadNode },
               ),
             );
@@ -172,12 +172,14 @@ export function ProvidedRequiredArgumentsOnDirectivesRule(
           const argNodeMap = new Set(argNodes.map((arg) => arg.name.value));
           for (const [argName, argDef] of requiredArgs.entries()) {
             if (!argNodeMap.has(argName)) {
+              const printedDirective = truncateString(directiveName);
+              const printedArg = truncateString(argName);
               const argType = isType(argDef.type)
                 ? inspect(argDef.type)
                 : print(argDef.type);
               context.reportError(
                 new GraphQLError(
-                  `Argument "@${directiveName}(${argName}:)" of type "${argType}" is required, but it was not provided.`,
+                  `Argument "@${printedDirective}(${printedArg}:)" of type "${argType}" is required, but it was not provided.`,
                   { nodes: directiveNode },
                 ),
               );

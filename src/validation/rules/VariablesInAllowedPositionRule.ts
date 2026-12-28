@@ -1,5 +1,6 @@
 /** @category Validation Rules */
 
+import { truncateString } from '../../jsutils/inspect.ts';
 import type { Maybe } from '../../jsutils/Maybe.ts';
 
 import { GraphQLError } from '../../error/GraphQLError.ts';
@@ -102,7 +103,7 @@ export function VariablesInAllowedPositionRule(
             ) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" of type "${varType}" used in position expecting type "${type}".`,
+                  `Variable "$${truncateString(varName)}" of type "${varType}" used in position expecting type "${type}".`,
                   { nodes: [varDef, node] },
                 ),
               );
@@ -111,7 +112,7 @@ export function VariablesInAllowedPositionRule(
             if (isOneOfFieldPosition(usage) && isNullableType(varType)) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`,
+                  `Variable "$${truncateString(varName)}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`,
                   { nodes: [varDef, node] },
                 ),
               );

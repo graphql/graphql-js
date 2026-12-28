@@ -122,7 +122,7 @@ describe('Validate: Known argument names', () => {
     `);
   });
 
-  it('field args are invalid', () => {
+  it('directive args are invalid', () => {
     expectErrors(`
       {
         dog @skip(unless: true)
@@ -182,6 +182,21 @@ describe('Validate: Known argument names', () => {
       {
         message: 'Unknown argument "iff" on directive "@skip".',
         locations: [{ line: 3, column: 19 }],
+      },
+    ]);
+  });
+
+  it('truncates fragment and unknown argument names', () => {
+    const prefix = 'F'.repeat(100);
+    expectErrors(`
+      { ...${prefix}X(
+        ${prefix}Y: 1
+      ) }
+      fragment ${prefix}X on Query { dog }
+    `).toDeepEqual([
+      {
+        message: `Unknown argument "${prefix}..." on fragment "${prefix}...".`,
+        locations: [{ line: 3, column: 9 }],
       },
     ]);
   });
@@ -253,6 +268,16 @@ describe('Validate: Known argument names', () => {
       {
         message: 'Unknown argument "unknown" on field "Dog.doesKnowCommand".',
         locations: [{ line: 3, column: 25 }],
+      },
+    ]);
+  });
+
+  it('shortens an unknown field argument name', () => {
+    const prefix = 'a'.repeat(100);
+    expectErrors(`{ dog { doesKnowCommand(${prefix}x: SIT) } }`).toDeepEqual([
+      {
+        message: `Unknown argument "${prefix}..." on field "Dog.doesKnowCommand".`,
+        locations: [{ line: 1, column: 25 }],
       },
     ]);
   });
@@ -353,6 +378,29 @@ describe('Validate: Known argument names', () => {
         {
           message: 'Unknown argument "unknown" on directive "@test".',
           locations: [{ line: 3, column: 29 }],
+        },
+      ]);
+    });
+
+    it('shortens the names in each unknown directive argument error', () => {
+      const directive = 'd'.repeat(100);
+      const arg = 'a'.repeat(100);
+      expectSDLErrors(`
+        type Query {
+          foo: String @${directive}X(
+            ${arg}Y: 1
+            agr: 2
+          )
+        }
+        directive @${directive}X(arg: Int) on FIELD_DEFINITION
+      `).toDeepEqual([
+        {
+          message: `Unknown argument "${arg}..." on directive "@${directive}...".`,
+          locations: [{ line: 4, column: 13 }],
+        },
+        {
+          message: `Unknown argument "agr" on directive "@${directive}...". Did you mean "arg"?`,
+          locations: [{ line: 5, column: 13 }],
         },
       ]);
     });
