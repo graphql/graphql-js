@@ -2,6 +2,7 @@ import arrayFrom from '../../polyfills/arrayFrom';
 
 import didYouMean from '../../jsutils/didYouMean';
 import { forEachKey } from '../../jsutils/forEachKey';
+import type { SuggestionBudget } from '../../jsutils/suggestionList';
 import suggestionList from '../../jsutils/suggestionList';
 import naturalCompare from '../../jsutils/naturalCompare';
 
@@ -45,7 +46,12 @@ export function FieldsOnCorrectTypeRule(
 
           const suggestion = context.hideSuggestions
             ? ''
-            : getFieldSuggestion(schema, type, fieldName);
+            : getFieldSuggestion(
+                schema,
+                type,
+                fieldName,
+                context.suggestionBudget,
+              );
 
           // Report an error, including helpful suggestions.
           context.reportError(
@@ -65,12 +71,13 @@ function getFieldSuggestion(
   schema: GraphQLSchema,
   type: GraphQLOutputType,
   fieldName: string,
+  budget: SuggestionBudget,
 ): string {
   const suggestedTypes = getSuggestedTypeNames(schema, type, fieldName);
   if (suggestedTypes.length > 0) {
     return didYouMean('to use an inline fragment on', suggestedTypes);
   }
-  return didYouMean(getSuggestedFieldNames(type, fieldName));
+  return didYouMean(getSuggestedFieldNames(type, fieldName, budget));
 }
 
 /**
@@ -141,10 +148,13 @@ function getSuggestedTypeNames(
 function getSuggestedFieldNames(
   type: GraphQLOutputType,
   fieldName: string,
+  budget: SuggestionBudget,
 ): Array<string> {
   if (isObjectType(type) || isInterfaceType(type)) {
-    return suggestionList(fieldName, (add) =>
-      forEachKey(type.getFields(), add),
+    return suggestionList(
+      fieldName,
+      (add) => forEachKey(type.getFields(), add),
+      budget,
     );
   }
   // Otherwise, must be a Union type, which does not define fields.

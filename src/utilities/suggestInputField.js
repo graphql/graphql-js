@@ -9,7 +9,7 @@ export function suggestInputField(
   fields: ReadOnlyObjMapLike<mixed>,
   fieldName: string,
   hideSuggestions: ?boolean,
-  budget?: SuggestionBudget,
+  budget: SuggestionBudget,
 ): string {
   return hideSuggestions === true
     ? ''

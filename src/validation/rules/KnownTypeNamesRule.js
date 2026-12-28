@@ -51,13 +51,17 @@ export function KnownTypeNamesRule(
 
         const suggestedTypes = context.hideSuggestions
           ? []
-          : suggestionList(typeName, (add) => {
-              if (isSDL) {
-                standardTypeNames.forEach(add);
-              }
-              forEachKey(existingTypesMap, add);
-              forEachKey(definedTypes, add);
-            });
+          : suggestionList(
+              typeName,
+              (add) => {
+                if (isSDL) {
+                  standardTypeNames.forEach(add);
+                }
+                forEachKey(existingTypesMap, add);
+                forEachKey(definedTypes, add);
+              },
+              context.suggestionBudget,
+            );
         context.reportError(
           new GraphQLError(
             `Unknown type "${typeName}".` + didYouMean(suggestedTypes),

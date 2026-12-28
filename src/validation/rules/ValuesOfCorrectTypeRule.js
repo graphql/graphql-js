@@ -72,6 +72,7 @@ export function ValuesOfCorrectTypeRule(
           parentType.getFields(),
           node.name.value,
           context.hideSuggestions,
+          context.suggestionBudget,
         );
         context.reportError(
           new GraphQLError(
@@ -129,7 +130,12 @@ function isValidValueNode(context: ValidationContext, node: ValueNode): void {
   // which may throw or return an invalid value to indicate failure.
   try {
     const parseResult = isEnumType(type)
-      ? type.parseLiteral(node, undefined, context.hideSuggestions)
+      ? type.parseLiteral(
+          node,
+          undefined /* variables */,
+          context.hideSuggestions,
+          context.suggestionBudget,
+        )
       : type.parseLiteral(node, undefined /* variables */);
     if (parseResult === undefined) {
       const typeStr = inspect(locationType);

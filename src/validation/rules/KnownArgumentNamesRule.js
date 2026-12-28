@@ -32,7 +32,7 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
         const argName = argNode.name.value;
         const suggestions = context.hideSuggestions
           ? []
-          : suggestionList(argName, fieldDef.args);
+          : suggestionList(argName, fieldDef.args, context.suggestionBudget);
         context.reportError(
           new GraphQLError(
             `Unknown argument "${argName}" on field "${parentType.name}.${fieldDef.name}".` +
@@ -86,7 +86,11 @@ export function KnownArgumentNamesOnDirectivesRule(
           if (!knownArgs.has(argName)) {
             const suggestions = context.hideSuggestions
               ? []
-              : suggestionList(argName, (add) => knownArgs.forEach(add));
+              : suggestionList(
+                  argName,
+                  (add) => knownArgs.forEach(add),
+                  context.suggestionBudget,
+                );
             context.reportError(
               new GraphQLError(
                 `Unknown argument "${argName}" on directive "@${directiveName}".` +

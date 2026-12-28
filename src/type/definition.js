@@ -1381,13 +1381,19 @@ export class GraphQLEnumType /* <T> */ {
     valueNode: ValueNode,
     _variables: ?ObjMap<mixed>,
     hideSuggestions?: ?boolean,
+    suggestionBudget?: SuggestionBudget,
   ): ?any /* T */ {
     // Note: variables will be resolved to a value before calling this function.
     if (valueNode.kind !== Kind.ENUM) {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         valueNode,
       );
     }
@@ -1397,7 +1403,12 @@ export class GraphQLEnumType /* <T> */ {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Value "${valueStr}" does not exist in "${this.name}" enum.` +
-          didYouMeanEnumValue(this, valueStr, hideSuggestions),
+          didYouMeanEnumValue(
+            this,
+            valueStr,
+            hideSuggestions,
+            suggestionBudget,
+          ),
         valueNode,
       );
     }
