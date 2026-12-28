@@ -502,29 +502,32 @@ function collectConflictsWithin(
   ruleContext: RuleContext,
   collectFieldsResult: CollectFieldsResult,
 ): void {
-  // A field map is a keyed collection, where each key represents a response
-  // name and the value at that key is a list of all fields which provide that
-  // response name. For every response name, if there are multiple fields, they
-  // must be compared to find a potential conflict.
-  collectFieldsResult.groupedFieldSet.forEach((fields, responseName) => {
-    // This compares every field in the list to every other field in this list
-    // (except to itself). If the list only has one item, nothing needs to
-    // be compared.
-    if (fields.length > 1) {
-      for (let i = 0; i < fields.length; i++) {
-        for (let j = i + 1; j < fields.length; j++) {
-          const conflict = findConflict(
-            validationContext,
-            ruleContext,
-            false,
-            responseName,
-            fields[i],
-            fields[j],
-          );
-          if (conflict) {
-            conflicts.push(conflict);
-          }
-        }
+  forEachPairWithin(
+    collectFieldsResult.groupedFieldSet,
+    (responseName, field1, field2) => {
+      const conflict = findConflict(
+        validationContext,
+        ruleContext,
+        false,
+        responseName,
+        field1,
+        field2,
+      );
+      if (conflict) {
+        conflicts.push(conflict);
+      }
+    },
+  );
+}
+
+function forEachPairWithin<T>(
+  groups: $ReadOnlyMap<string, $ReadOnlyArray<T>>,
+  visit: (name: string, first: T, second: T) => void,
+): void {
+  groups.forEach((selections, name) => {
+    for (let i = 0; i < selections.length; i++) {
+      for (let j = i + 1; j < selections.length; j++) {
+        visit(name, selections[i], selections[j]);
       }
     }
   });
