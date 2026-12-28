@@ -208,13 +208,11 @@ interface OverlappingGroup<T> {
 }
 // Equivalent spreads share a scope. The signature identifies declarations;
 // object identity distinguishes scopes with different fragment arguments.
-interface VariableScope {
-  signature: FragmentSignature;
-}
+type VariableScope = FragmentSignature;
 interface FragmentSpread {
   node: FragmentSpreadNode;
   scope: VariableScope | undefined;
-  definition: FragmentDefinitionNode | undefined;
+  scopedFragment: VariableScope | undefined;
 }
 interface ScopedSelections {
   scope: VariableScope | undefined;
@@ -368,7 +366,7 @@ function collectConflictsBetweenFieldsAndFragment(
 
   // Fields and fragments can each be compared in different variable scopes.
   // Keep a separate pair history for each pair of scopes.
-  const fragment = fragmentSpread.definition;
+  const fragment = fragmentSpread.scopedFragment?.definition;
   let byFragmentScope = ruleContext.comparedFieldsAndFragmentPairs.get(scope);
   if (byFragmentScope === undefined) {
     byFragmentScope = new Map();
@@ -453,15 +451,18 @@ function collectConflictsBetweenFragments(
   fragmentSpread1: FragmentSpread,
   fragmentSpread2: FragmentSpread,
 ): void {
-  const fragment1 = fragmentSpread1.definition;
-  const fragment2 = fragmentSpread2.definition;
+  const firstFragment = fragmentSpread1.scopedFragment;
+  const secondFragment = fragmentSpread2.scopedFragment;
   const scope1 = fragmentSpread1.scope;
   const scope2 = fragmentSpread2.scope;
   // Count attempted fragment pairs, including identity and cache hits.
   spendComplexityBudget(ruleContext, 2);
 
   // No need to compare a fragment to itself.
-  if (fragment1 === fragment2 && scope1 === scope2) {
+  if (
+    firstFragment?.definition === secondFragment?.definition &&
+    scope1 === scope2
+  ) {
     return;
   }
 
@@ -479,16 +480,26 @@ function collectConflictsBetweenFragments(
     byScope.set(scope2, comparedFragmentPairs);
   }
 
-  if (fragment1 === fragment2) {
+  if (firstFragment?.definition === secondFragment?.definition) {
     // Spreads below mutually exclusive parent fields are never collected for
     // the same object, so their fragment arguments may differ.
     if (areMutuallyExclusive) {
       return;
     }
-    if (comparedFragmentPairs.has(fragment1, fragment2, false)) {
+    if (
+      comparedFragmentPairs.has(
+        firstFragment?.definition,
+        secondFragment?.definition,
+        false,
+      )
+    ) {
       return;
     }
-    comparedFragmentPairs.add(fragment1, fragment2, false);
+    comparedFragmentPairs.add(
+      firstFragment?.definition,
+      secondFragment?.definition,
+      false,
+    );
     reportSpreadConflict(
       validationContext,
       ruleContext,
@@ -499,25 +510,35 @@ function collectConflictsBetweenFragments(
   }
 
   // Memoize so two fragments are not compared for conflicts more than once.
-  if (comparedFragmentPairs.has(fragment1, fragment2, areMutuallyExclusive)) {
+  if (
+    comparedFragmentPairs.has(
+      firstFragment?.definition,
+      secondFragment?.definition,
+      areMutuallyExclusive,
+    )
+  ) {
     return;
   }
-  comparedFragmentPairs.add(fragment1, fragment2, areMutuallyExclusive);
+  comparedFragmentPairs.add(
+    firstFragment?.definition,
+    secondFragment?.definition,
+    areMutuallyExclusive,
+  );
 
-  if (!fragment1 || !fragment2) {
+  if (!firstFragment || !secondFragment) {
     return;
   }
 
   const selections1 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    fragment1,
+    firstFragment.definition,
     fragmentSpread1.scope,
   );
   const selections2 = collectFragmentSelections(
     validationContext,
     ruleContext,
-    fragment2,
+    secondFragment.definition,
     fragmentSpread2.scope,
   );
 
@@ -1020,7 +1041,7 @@ function sameArguments(
 interface ValueInfo {
   comparisonKey: string;
   variables: ReadonlyArray<string>;
-  scopeDependencies?: Map<FragmentSignature, boolean>;
+  scopeDependencies?: Map<FragmentDefinitionNode, boolean>;
 }
 
 function usesLocalVariables(
@@ -1033,16 +1054,16 @@ function usesLocalVariables(
   }
   // Declaration membership does not depend on the fragment arguments.
   const dependencies = (value.scopeDependencies ??= new Map());
-  const cached = dependencies.get(scope.signature);
+  const cached = dependencies.get(scope.definition);
   if (cached !== undefined) {
     return cached;
   }
   const dependsOnScope = value.variables.some((variable) => {
     // A source value can be checked in several declaration contexts.
     spendComplexityBudget(ruleContext, 1);
-    return scope.signature.variableDefinitions.has(variable);
+    return scope.variableDefinitions.has(variable);
   });
-  dependencies.set(scope.signature, dependsOnScope);
+  dependencies.set(scope.definition, dependsOnScope);
   return dependsOnScope;
 }
 
@@ -1260,9 +1281,9 @@ function getScopedSelections(
       byDefinition = new Map();
       spreadsByScope.set(spread.scope, byDefinition);
     }
-    const previous = byDefinition.get(spread.definition);
+    const previous = byDefinition.get(spread.scopedFragment?.definition);
     if (previous === undefined) {
-      byDefinition.set(spread.definition, spread);
+      byDefinition.set(spread.scopedFragment?.definition, spread);
       spreads.push(spread);
     } else {
       // Keep first-occurrence order and the last occurrence's error location.
@@ -1356,7 +1377,7 @@ function getFragmentSpread(
   return {
     node: fragmentSpreadNode,
     scope: fragmentScope,
-    definition: fragmentSpreadInfo.signature?.definition,
+    scopedFragment: fragmentScope ?? fragmentSpreadInfo.signature ?? undefined,
   };
 }
 
@@ -1366,7 +1387,7 @@ function getVariableScope(
   if (!fragmentSignature || fragmentSignature.variableDefinitions.size === 0) {
     return;
   }
-  return { signature: fragmentSignature };
+  return { ...fragmentSignature };
 }
 
 function getFragmentSpreadDescription(
