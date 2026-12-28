@@ -677,34 +677,34 @@ function collectConflictsWithin(
   collectFieldsResult: CollectFieldsResult,
   scope: VariableScope | undefined,
 ): void {
-  // A field map is a keyed collection, where each key represents a response
-  // name and the value at that key is a list of all fields which provide that
-  // response name. For every response name, if there are multiple fields, they
-  // must be compared to find a potential conflict.
-  for (const [
-    responseName,
-    fieldDetailsList,
-  ] of collectFieldsResult.groupedFieldSet.entries()) {
-    // This compares every field in the list to every other field in this list
-    // (except to itself). If the list only has one item, nothing needs to
-    // be compared.
-    if (fieldDetailsList.length > 1) {
-      for (let i = 0; i < fieldDetailsList.length; i++) {
-        for (let j = i + 1; j < fieldDetailsList.length; j++) {
-          const conflict = findConflict(
-            validationContext,
-            ruleContext,
-            false, // within one collection is never mutually exclusive
-            responseName,
-            fieldDetailsList[i],
-            scope,
-            fieldDetailsList[j],
-            scope,
-          );
-          if (conflict) {
-            conflicts.push(conflict);
-          }
-        }
+  forEachPairWithin(
+    collectFieldsResult.groupedFieldSet,
+    (responseName, field1, field2) => {
+      const conflict = findConflict(
+        validationContext,
+        ruleContext,
+        false,
+        responseName,
+        field1,
+        scope,
+        field2,
+        scope,
+      );
+      if (conflict) {
+        conflicts.push(conflict);
+      }
+    },
+  );
+}
+
+function forEachPairWithin<T>(
+  groups: ReadonlyMap<string, ReadonlyArray<T>>,
+  visit: (name: string, first: T, second: T) => void,
+): void {
+  for (const [name, selections] of groups) {
+    for (let i = 0; i < selections.length; i++) {
+      for (let j = i + 1; j < selections.length; j++) {
+        visit(name, selections[i], selections[j]);
       }
     }
   }
