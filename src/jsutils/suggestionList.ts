@@ -1,5 +1,7 @@
 import { naturalCompare } from './naturalCompare.ts';
 
+const CHARACTER_BUCKETS = 32;
+
 /** @internal */
 export const DEFAULT_SUGGESTION_BUDGET = 10_000_000;
 
@@ -121,6 +123,9 @@ class LexicalDistance {
   _input: string;
   _inputLowerCase: string | undefined;
   _inputArray: Array<number> | undefined;
+  _characterCounts:
+    | { inputCounts: Array<number>; remaining: Array<number> }
+    | undefined;
   _rows: [Array<number>, Array<number>, Array<number>] = [[], [], []];
 
   constructor(input: string) {
@@ -155,6 +160,20 @@ class LexicalDistance {
 
     // Now check both directions. Lowercasing can make the input longer (e.g. U+0130).
     if (Math.abs(inputLowerCase.length - optionLowerCase.length) > threshold) {
+      return undefined;
+    }
+
+    // For small matrices, skip the character count check. Copying the counts
+    // can cost more than computing the edit distance directly.
+    if (
+      inputLowerCase.length * optionLowerCase.length > CHARACTER_BUCKETS &&
+      !this.hasEnoughMatchingCharacters(
+        inputLowerCase,
+        optionLowerCase,
+        threshold,
+        budget,
+      )
+    ) {
       return undefined;
     }
 
@@ -211,6 +230,47 @@ class LexicalDistance {
 
     const distance = rows[aLength % 3][bLength];
     return distance <= threshold ? distance : undefined;
+  }
+
+  hasEnoughMatchingCharacters(
+    input: string,
+    option: string,
+    threshold: number,
+    budget: SuggestionBudget,
+  ): boolean {
+    let counts = this._characterCounts;
+    if (counts === undefined) {
+      budget.spend(2 * CHARACTER_BUCKETS + input.length);
+      const inputCounts = new Array<number>(CHARACTER_BUCKETS).fill(0);
+      // A collision can only make two strings appear to share more characters.
+      for (let i = 0; i < input.length; i++) {
+        inputCounts[input.charCodeAt(i) % CHARACTER_BUCKETS]++;
+      }
+      counts = { inputCounts, remaining: new Array<number>(CHARACTER_BUCKETS) };
+      this._characterCounts = counts;
+    }
+
+    budget.spend(CHARACTER_BUCKETS + option.length);
+    const { inputCounts, remaining } = counts;
+    for (let i = 0; i < CHARACTER_BUCKETS; i++) {
+      remaining[i] = inputCounts[i];
+    }
+
+    // The excess input length requires deletions. Each unmatched option
+    // character requires another edit, and transpositions preserve counts.
+    let minEdits = Math.max(0, input.length - option.length);
+    for (let i = 0; i < option.length; i++) {
+      const bucket = option.charCodeAt(i) % CHARACTER_BUCKETS;
+      if (remaining[bucket] > 0) {
+        remaining[bucket]--;
+      } else {
+        minEdits++;
+        if (minEdits > threshold) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 }
 
