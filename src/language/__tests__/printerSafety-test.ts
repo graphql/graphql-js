@@ -52,6 +52,35 @@ describe('Printer: bounded indentation and iterative reduction', () => {
     );
   });
 
+  it('skips later items when one escaped string fills the preview', () => {
+    const last = { ...parseValue('1') };
+    const values = [parseValue('"' + '\\n'.repeat(600) + '"'), last];
+    const printed = print({ kind: Kind.LIST, values });
+    Object.defineProperty(last, 'kind', {
+      get() {
+        throw new Error('Unexpected read');
+      },
+    });
+    expect(printForError({ kind: Kind.LIST, values })).to.equal(
+      printed.slice(0, 1000) + '...',
+    );
+  });
+
+  it('counts nested values once and skips items beyond the preview', () => {
+    const item = parseValue('["' + 'a'.repeat(400) + '"]');
+    const last = { ...parseValue('1') };
+    const values = [item, item, item, last];
+    const printed = print({ kind: Kind.LIST, values });
+    Object.defineProperty(last, 'kind', {
+      get() {
+        throw new Error('Unexpected read');
+      },
+    });
+    expect(printForError({ kind: Kind.LIST, values })).to.equal(
+      printed.slice(0, 1000) + '...',
+    );
+  });
+
   it('keeps a whole Unicode character at the error preview boundary', () => {
     const prefix = '"' + 'a'.repeat(997);
     const emoji = '\u{1F600}';
@@ -83,6 +112,19 @@ describe('Printer: bounded indentation and iterative reduction', () => {
     }
     expect(print(type)).to.equal('['.repeat(10000) + 'T' + ']'.repeat(10000));
   });
+  it('finishes the current object field and skips later array entries at the node limit', () => {
+    const visited: Array<string> = [];
+    reduce(
+      parseValue('[{ a: 1, b: 2 }, 3]'),
+      {
+        Name: (node) => visited.push(node.value),
+        IntValue: (node) => visited.push(node.value),
+      },
+      3,
+    );
+    expect(visited).to.deep.equal(['a', '1']);
+  });
+
   it('does not mutate frozen or shared input nodes', () => {
     const value = Object.freeze(parseValue('[1, 2]'));
     const ast: ValueNode = Object.freeze({

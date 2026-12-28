@@ -59,7 +59,13 @@ const MAX_ERROR_LENGTH = 1000;
 
 /** @internal */
 export function printForError(ast: ASTNode): string {
-  return render(reduce(ast, printDocASTReducer), 100, MAX_ERROR_LENGTH);
+  const buffer = reduce(
+    ast,
+    printDocASTReducer,
+    MAX_ERROR_LENGTH,
+    (leaf) => leaf.length,
+  );
+  return render(buffer, 100, MAX_ERROR_LENGTH);
 }
 
 // The wrapping limit applies to total string length, including newlines.
