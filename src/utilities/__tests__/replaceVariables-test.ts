@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { expectToThrowJSON } from '../../__testUtils__/expectJSON.ts';
+
 import { invariant } from '../../jsutils/invariant.ts';
 import type { ReadOnlyObjMap } from '../../jsutils/ObjMap.ts';
 
@@ -17,6 +19,7 @@ import { Kind } from '../../language/kinds.ts';
 import { Parser, parseValue as _parseValue } from '../../language/parser.ts';
 import { TokenKind } from '../../language/tokenKind.ts';
 
+import { GraphQLScalarType } from '../../type/definition.ts';
 import { GraphQLInt } from '../../type/scalars.ts';
 import { GraphQLSchema } from '../../type/schema.ts';
 
@@ -32,9 +35,13 @@ function parseValue(ast: string): ValueNode {
   return _parseValue(ast, { noLocation: true });
 }
 
-function testVariables(variableDefs: string, inputs: ReadOnlyObjMap<unknown>) {
+function testVariables(
+  variableDefs: string,
+  inputs: ReadOnlyObjMap<unknown>,
+  type: GraphQLScalarType = GraphQLInt,
+) {
   const variableValuesOrErrors = getVariableValues(
-    new GraphQLSchema({ types: [GraphQLInt] }),
+    new GraphQLSchema({ types: [type] }),
     parseVariableDefinitions(variableDefs),
     inputs,
   );
@@ -104,6 +111,22 @@ describe('replaceVariables', () => {
       expect(replaceVariables(ast, vars)).to.deep.equal(
         parseValue('{ foo: [ 123 ], bar: 123 }'),
       );
+    });
+
+    it('rejects a variable whose scalar cannot produce a literal', () => {
+      const scalar = new GraphQLScalarType({
+        name: 'Custom',
+        valueToLiteral: () => undefined,
+      });
+      const vars = testVariables('($var: Custom)', { var: 123 }, scalar);
+
+      expectToThrowJSON(() =>
+        replaceVariables(_parseValue('{ foo: $var }'), vars),
+      ).to.deep.equal({
+        message:
+          'Cannot convert variable "$var" to a literal of type "Custom".',
+        locations: [{ line: 1, column: 8 }],
+      });
     });
 
     it('replaces missing Variables with null', () => {
