@@ -76,6 +76,7 @@ function readStreamUsage(
     (fieldDetails) => ({
       node: fieldDetails.node,
       deferUsage: undefined,
+      maxGroupsPerField: fieldDetails.maxGroupsPerField,
       fragmentVariableValues: fieldDetails.fragmentVariableValues,
     }),
   );

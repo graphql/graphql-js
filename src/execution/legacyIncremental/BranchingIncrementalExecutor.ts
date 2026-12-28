@@ -15,7 +15,12 @@ import type {
 import type {
   DeferUsage,
   FieldDetails,
+  FieldDetailsList,
   GroupedFieldSet,
+} from '../collectFields.ts';
+import {
+  countDeferGroups,
+  DEFAULT_MAX_GROUPS_PER_FIELD,
 } from '../collectFields.ts';
 import type { ExecutionResult, FormattedExecutionResult } from '../Executor.ts';
 import type {
@@ -343,7 +348,7 @@ function buildBranchingExecutionPlan(
   >();
 
   for (const [responseKey, fieldGroup] of originalGroupedFieldSet) {
-    for (const fieldDetails of fieldGroup) {
+    for (const fieldDetails of limitBranching(fieldGroup)) {
       const deferUsage = fieldDetails.deferUsage;
       const deferUsageSet =
         deferUsage === undefined
@@ -365,4 +370,20 @@ function buildBranchingExecutionPlan(
     groupedFieldSet,
     newGroupedFieldSets,
   };
+}
+
+// Each legacy branch executes its own copy of the field. Divide the group limit
+// among those copies so repeated overlaps cannot multiply at each level.
+function limitBranching(fields: FieldDetailsList): FieldDetailsList {
+  if (fields.length === 1) {
+    return fields;
+  }
+  const groups = countDeferGroups(fields);
+  if (groups === 1) {
+    return fields;
+  }
+  const parentLimit =
+    fields[0].maxGroupsPerField ?? DEFAULT_MAX_GROUPS_PER_FIELD;
+  const maxGroupsPerField = Math.floor(parentLimit / groups);
+  return fields.map((field) => ({ ...field, maxGroupsPerField }));
 }

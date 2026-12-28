@@ -225,6 +225,38 @@ async function completeCancellation(
 }
 
 describe('Execute: defer directive (legacy)', () => {
+  it('Shares the group limit across copies of the same field', async () => {
+    const siblings = Array<string>(50).fill(
+      '... @defer(if: $deferHere) { friends { id } }',
+    );
+    const document = (deferHere: boolean) =>
+      parse(`
+        query ($deferHere: Boolean! = ${deferHere}) {
+          ... @defer(label: "left") {
+            hero {
+              ${siblings.join('\n              ')}
+              ... @defer(label: "overflow", if: $deferHere) {
+                sibling: id
+                friends { ... @defer(label: "inside") { name } }
+              }
+              ... @defer(label: "other", if: $deferHere) { other: id }
+            }
+          }
+          ... @defer(label: "right") { hero { name } }
+        }
+      `);
+    const result = await complete(document(true));
+    expectJSON(result).toDeepEqual(await complete(document(false)));
+    assert(Array.isArray(result));
+    const labels = result
+      .flatMap((part) =>
+        'incremental' in part ? (part.incremental ?? []) : [],
+      )
+      .map((entry) => entry.label);
+    expect(labels).to.include.members(['left', 'right', 'inside']);
+    expect(labels).not.to.include('other');
+  });
+
   it('Can defer fragments containing scalar types', async () => {
     const document = parse(`
       query HeroNameQuery {
