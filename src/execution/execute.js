@@ -882,7 +882,17 @@ function completeListValue(
   // where the list contains no Promises by avoiding creating another Promise.
   const itemType = returnType.ofType;
   let containsPromise = false;
-  const completedResults = safeArrayFrom(result, (item, index) => {
+  const completedResults = safeArrayFrom(result, completeListItem);
+
+  if (completedResults == null) {
+    throw new GraphQLError(
+      `Expected Iterable, but did not find one for field "${info.parentType.name}.${info.fieldName}".`,
+    );
+  }
+
+  return containsPromise ? Promise.all(completedResults) : completedResults;
+
+  function completeListItem(item: mixed, index: number): mixed {
     // No need to modify the info object containing the path,
     // since from here on it is not ever accessed by resolver functions.
     const itemPath = addPath(path, index, undefined);
@@ -928,15 +938,7 @@ function completeListValue(
       const error = locatedError(rawError, fieldNodes, pathToArray(itemPath));
       return handleFieldError(error, itemType, exeContext);
     }
-  });
-
-  if (completedResults == null) {
-    throw new GraphQLError(
-      `Expected Iterable, but did not find one for field "${info.parentType.name}.${info.fieldName}".`,
-    );
   }
-
-  return containsPromise ? Promise.all(completedResults) : completedResults;
 }
 
 /**
