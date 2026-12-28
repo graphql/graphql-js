@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
+import { DEFAULT_SUGGESTION_BUDGET } from '../../jsutils/suggestionList';
+
 import { parse } from '../../language/parser';
 
 import type { GraphQLSchema } from '../../type/schema';
@@ -423,6 +425,47 @@ describe('Validate: Fields on correct type', () => {
       expectErrorMessage(unionSchema, '{ catOrDog { name } }').to.equal(
         'Cannot query field "name" on type "CatOrDog". Did you mean to use an inline fragment on "Animal", "Mammal", "Canine", "Dog", or "Feline"?',
       );
+    });
+
+    it('Omits inline fragment suggestions when scanning possible types exhausts the budget', () => {
+      const doc = parse('{ human { pets { meowVolume } } }');
+      const errors = validate(testSchema, doc, [
+        (context) => ({
+          Document() {
+            // Cover the field name but leave no budget for possible types.
+            context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET - 11);
+          },
+        }),
+        FieldsOnCorrectTypeRule,
+      ]);
+
+      expect(errors.map((error) => error.message)).to.deep.equal([
+        'Cannot query field "meowVolume" on type "Pet".',
+      ]);
+    });
+
+    it('Omits a partial list of inline fragment suggestions', () => {
+      const doc = parse('{ human { pets { nickname } } }');
+      const message = 'Cannot query field "nickname" on type "Pet".';
+      function validateWithBudget(limit: number) {
+        const errors = validate(testSchema, doc, [
+          (context) => ({
+            Document() {
+              context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET - limit);
+            },
+          }),
+          FieldsOnCorrectTypeRule,
+        ]);
+        return errors.map((error) => error.message);
+      }
+
+      // Scanning both implementations costs 25 units and sorting them costs 7.
+      for (let limit = 0; limit < 32; ++limit) {
+        expect(validateWithBudget(limit)).to.deep.equal([message]);
+      }
+      expect(validateWithBudget(32)).to.deep.equal([
+        message + ' Did you mean to use an inline fragment on "Cat" or "Dog"?',
+      ]);
     });
 
     it('Limits lots of type suggestions', () => {
