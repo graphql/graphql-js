@@ -1,7 +1,7 @@
 /* eslint-disable flowtype/no-weak-types */
 import nodejsCustomInspectSymbol from './nodejsCustomInspectSymbol';
 
-const MAX_ARRAY_LENGTH = 10;
+const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 
 /**
@@ -60,21 +60,24 @@ function formatObjectValue(
 }
 
 function formatObject(object: Object, seenValues: Array<mixed>): string {
-  const keys = Object.keys(object);
-  if (keys.length === 0) {
-    return '{}';
+  const properties = [];
+  for (const key in object) {
+    if (!Object.prototype.hasOwnProperty.call(object, key)) {
+      continue;
+    }
+    if (seenValues.length > MAX_RECURSIVE_DEPTH) {
+      return '[' + getObjectTag(object) + ']';
+    }
+
+    if (properties.length === MAX_ITEMS) {
+      properties.push('...');
+      break;
+    }
+
+    const value = object[key];
+    properties.push(key + ': ' + formatValue(value, seenValues));
   }
-
-  if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-    return '[' + getObjectTag(object) + ']';
-  }
-
-  const properties = keys.map((key) => {
-    const value = formatValue(object[key], seenValues);
-    return key + ': ' + value;
-  });
-
-  return '{ ' + properties.join(', ') + ' }';
+  return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
 
 function formatArray(array: Array<mixed>, seenValues: Array<mixed>): string {
@@ -86,7 +89,7 @@ function formatArray(array: Array<mixed>, seenValues: Array<mixed>): string {
     return '[Array]';
   }
 
-  const len = Math.min(MAX_ARRAY_LENGTH, array.length);
+  const len = Math.min(MAX_ITEMS, array.length);
   const remaining = array.length - len;
   const items = [];
 
