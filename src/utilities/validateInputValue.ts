@@ -245,6 +245,7 @@ function validateInputValueImpl(
           getOneOfInputObjectErrorMessage(type),
           path,
         );
+        return;
       }
 
       const field = fields[0];

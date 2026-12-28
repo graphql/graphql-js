@@ -418,6 +418,16 @@ describe('validateInputValue', () => {
       ]);
     });
 
+    it('reports only the field count error when the first field is null', () => {
+      test({ foo: null, bar: 123 }, TestInputObject, [
+        {
+          error:
+            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+          path: [],
+        },
+      ]);
+    });
+
     it('does not count undefined keys as provided', () => {
       test({ foo: 123, bar: undefined }, TestInputObject, []);
     });
