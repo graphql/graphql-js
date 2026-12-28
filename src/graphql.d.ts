@@ -42,6 +42,11 @@ import { ExecutionResult } from './execution/execute';
  */
 export interface GraphQLArgs {
   hideSuggestions?: Maybe<boolean>;
+  /**
+   * Per-operation limit for MaxFragmentReuseRule. Defaults to 50,000 units.
+   * Infinity disables this rule. Document-wide limits still apply.
+   */
+  maxFragmentReuseWork?: number;
   schema: GraphQLSchema;
   source: string | Source;
   rootValue?: any;

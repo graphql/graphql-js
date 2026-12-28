@@ -57,6 +57,11 @@ import { execute } from './execution/execute';
  */
 export type GraphQLArgs = {|
   hideSuggestions?: ?boolean,
+  /**
+   * Per-operation limit for MaxFragmentReuseRule. Defaults to 50,000 units.
+   * Infinity disables this rule. Document-wide limits still apply.
+   */
+  maxFragmentReuseWork?: number,
   schema: GraphQLSchema,
   source: string | Source,
   rootValue?: mixed,
@@ -190,6 +195,7 @@ function graphqlImpl(args: GraphQLArgs): PromiseOrValue<ExecutionResult> {
   // Validate
   const validationErrors = validate(schema, document, undefined, undefined, {
     hideSuggestions: args.hideSuggestions,
+    maxFragmentReuseWork: args.maxFragmentReuseWork,
   });
   if (validationErrors.length > 0) {
     return { errors: validationErrors };
