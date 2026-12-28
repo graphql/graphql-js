@@ -31,6 +31,17 @@ describe('suggestionList', () => {
     expectSuggestions('ab', ['ca']).to.deep.equal([]);
   });
 
+  it('Uses lowercase lengths when a character expands', () => {
+    const uppercase = '\u0130\u0130\u0130';
+    const lowercaseWithSuffix = 'i\u0307i\u0307i\u0307s';
+    expectSuggestions(uppercase, [lowercaseWithSuffix]).to.deep.equal([
+      lowercaseWithSuffix,
+    ]);
+    expectSuggestions(lowercaseWithSuffix, [uppercase]).to.deep.equal([
+      uppercase,
+    ]);
+  });
+
   it('Returns options with different case', () => {
     // cSpell:ignore verylongstring
     expectSuggestions('verylongstring', ['VERYLONGSTRING']).to.deep.equal([
