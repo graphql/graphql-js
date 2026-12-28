@@ -224,7 +224,7 @@ interface ScopedSelections {
 
 interface CollectFieldsResult {
   groupedFieldSet: SelectionGroups<FieldDetails>;
-  spreads: ReadonlyArray<FragmentSpreadNode>;
+  spreads: Array<FragmentSpreadNode>;
   byScope?: Map<VariableScope | undefined, ScopedSelections>;
 }
 type ArgumentNodes =
@@ -1143,16 +1143,16 @@ function collectFields(
   }
   let collectFieldsResult = bySelectionSet.get(selectionSet);
   if (!collectFieldsResult) {
-    const groupedFieldSet = new AccumulatorMap<string, FieldDetails>();
-    const spreads: Array<FragmentSpreadNode> = [];
+    collectFieldsResult = {
+      groupedFieldSet: new AccumulatorMap(),
+      spreads: [],
+    };
     collectFieldsImpl(
       validationContext,
       parentType,
       selectionSet,
-      groupedFieldSet,
-      spreads,
+      collectFieldsResult,
     );
-    collectFieldsResult = { groupedFieldSet, spreads };
     bySelectionSet.set(selectionSet, collectFieldsResult);
   }
   return collectFieldsResult;
@@ -1181,8 +1181,7 @@ function collectFieldsImpl(
   validationContext: ValidationContext,
   parentType: Maybe<GraphQLNamedType>,
   selectionSet: SelectionSetNode,
-  groupedFieldSet: SelectionGroups<FieldDetails>,
-  fragmentSpreads: Array<FragmentSpreadNode>,
+  result: CollectFieldsResult,
 ): void {
   for (const selection of selectionSet.selections) {
     switch (selection.kind) {
@@ -1198,7 +1197,7 @@ function collectFieldsImpl(
         const streamDirective = selection.directives?.find(
           (directive) => directive.name.value === 'stream',
         );
-        groupedFieldSet.add(responseName, {
+        result.groupedFieldSet.add(responseName, {
           parentType,
           node: selection,
           definition: fieldDef,
@@ -1211,7 +1210,7 @@ function collectFieldsImpl(
         break;
       }
       case Kind.FRAGMENT_SPREAD: {
-        fragmentSpreads.push(selection);
+        result.spreads.push(selection);
         break;
       }
       case Kind.INLINE_FRAGMENT: {
@@ -1223,8 +1222,7 @@ function collectFieldsImpl(
           validationContext,
           inlineFragmentType,
           selection.selectionSet,
-          groupedFieldSet,
-          fragmentSpreads,
+          result,
         );
         break;
       }
