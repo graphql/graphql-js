@@ -41,20 +41,13 @@ export default function suggestionList(
  */
 class LexicalDistance {
   _input: string;
-  _inputLowerCase: string;
-  _inputArray: Array<number>;
+  _inputLowerCase: string | void;
+  _inputArray: Array<number> | void;
   _rows: [Array<number>, Array<number>, Array<number>];
 
   constructor(input: string) {
     this._input = input;
-    this._inputLowerCase = input.toLowerCase();
-    this._inputArray = stringToArray(this._inputLowerCase);
-
-    this._rows = [
-      new Array(input.length + 1).fill(0),
-      new Array(input.length + 1).fill(0),
-      new Array(input.length + 1).fill(0),
-    ];
+    this._rows = [[], [], []];
   }
 
   measure(option: string, threshold: number): number | void {
@@ -64,13 +57,27 @@ class LexicalDistance {
 
     const optionLowerCase = option.toLowerCase();
 
+    // The lowercase input cannot be shorter than the original.
+    if (this._input.length - optionLowerCase.length > threshold) {
+      return undefined;
+    }
+
+    const inputLowerCase =
+      this._inputLowerCase ??
+      (this._inputLowerCase = this._input.toLowerCase());
     // Any case change counts as a single edit
-    if (this._inputLowerCase === optionLowerCase) {
+    if (inputLowerCase === optionLowerCase) {
       return 1;
     }
 
+    // Now check both directions. The lowercase input can be longer (e.g. U+0130).
+    if (Math.abs(inputLowerCase.length - optionLowerCase.length) > threshold) {
+      return undefined;
+    }
+
     let a = stringToArray(optionLowerCase);
-    let b = this._inputArray;
+    let b =
+      this._inputArray ?? (this._inputArray = stringToArray(inputLowerCase));
 
     if (a.length < b.length) {
       const tmp = a;
@@ -79,10 +86,6 @@ class LexicalDistance {
     }
     const aLength = a.length;
     const bLength = b.length;
-
-    if (aLength - bLength > threshold) {
-      return undefined;
-    }
 
     const rows = this._rows;
     for (let j = 0; j <= bLength; j++) {
