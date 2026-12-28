@@ -79,7 +79,9 @@ export const GraphQLInt = new GraphQLScalarType<number>({
     const num = parseInt(valueNode.value, 10);
     if (num > GRAPHQL_MAX_INT || num < GRAPHQL_MIN_INT) {
       throw new GraphQLError(
-        `Int cannot represent non 32-bit signed integer value: ${valueNode.value}`,
+        `Int cannot represent non 32-bit signed integer value: ${print(
+          valueNode,
+        )}`,
         { nodes: valueNode },
       );
     }
