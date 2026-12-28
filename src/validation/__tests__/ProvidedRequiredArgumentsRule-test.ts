@@ -280,6 +280,22 @@ describe('Validate: Provided required arguments', () => {
       ]);
     });
 
+    it('Shortens names and the type in a missing directive argument error', () => {
+      const name = 'a'.repeat(100);
+      const type = 'T'.repeat(1000);
+      expectSDLErrors(`
+        type Query {
+          foo: String @${name}X
+        }
+        directive @${name}X(${name}Y: ${type}Z!) on FIELD_DEFINITION
+      `).toDeepEqual([
+        {
+          message: `Directive "@${name}..." argument "${name}..." of type "${type}..." is required, but it was not provided.`,
+          locations: [{ line: 3, column: 23 }],
+        },
+      ]);
+    });
+
     it('Missing arg on standard directive', () => {
       expectSDLErrors(`
         type Query {
