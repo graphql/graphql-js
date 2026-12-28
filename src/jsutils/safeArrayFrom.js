@@ -17,6 +17,7 @@ import { SYMBOL_ITERATOR } from '../polyfills/symbols';
 export default function safeArrayFrom<T>(
   collection: mixed,
   mapFn: (elem: mixed, index: number) => T = (item) => ((item: any): T),
+  onIteratorError: void | ((Iterator<mixed>) => void) = undefined,
 ): Array<T> | null {
   if (collection == null || typeof collection !== 'object') {
     return null;
@@ -34,8 +35,15 @@ export default function safeArrayFrom<T>(
     const result = [];
     let step;
 
-    for (let i = 0; !(step = iterator.next()).done; ++i) {
-      result.push(mapFn(step.value, i));
+    try {
+      for (let i = 0; !(step = iterator.next()).done; ++i) {
+        result.push(mapFn(step.value, i));
+      }
+    } catch (error) {
+      if (onIteratorError) {
+        onIteratorError(iterator);
+      }
+      throw error;
     }
     return result;
   }
