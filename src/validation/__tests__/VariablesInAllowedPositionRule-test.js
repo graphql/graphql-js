@@ -170,6 +170,25 @@ describe('Validate: Variables are in allowed positions', () => {
     ]);
   });
 
+  it('shortens the variable name in a position error', () => {
+    const prefix = 'v'.repeat(100);
+    expectErrors(`
+      query Query($${prefix}X: Int) {
+        complicatedArgs {
+          nonNullIntArgField(nonNullIntArg: $${prefix}X)
+        }
+      }
+    `).to.deep.equal([
+      {
+        message: `Variable "$${prefix}..." of type "Int" used in position expecting type "Int!".`,
+        locations: [
+          { line: 2, column: 19 },
+          { line: 4, column: 45 },
+        ],
+      },
+    ]);
+  });
+
   it('Int => Int! within fragment', () => {
     expectErrors(`
       fragment nonNullIntArgFieldFrag on ComplicatedArgs {

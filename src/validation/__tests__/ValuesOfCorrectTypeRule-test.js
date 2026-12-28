@@ -921,6 +921,25 @@ describe('Validate: Values of correct type', () => {
       ]);
     });
 
+    it('Shortens an unknown input field name', () => {
+      const prefix = 'f'.repeat(100);
+      expectErrors(`
+        {
+          complicatedArgs {
+            complexArgField(complexArg: {
+              requiredField: true,
+              ${prefix}X: 1
+            })
+          }
+        }
+      `).to.deep.equal([
+        {
+          message: `Field "${prefix}..." is not defined by type "ComplexInput".`,
+          locations: [{ line: 6, column: 15 }],
+        },
+      ]);
+    });
+
     it('Partial object, unknown field arg', () => {
       expectErrors(`
         {

@@ -1,4 +1,4 @@
-import inspect from '../../jsutils/inspect';
+import inspect, { truncateString } from '../../jsutils/inspect';
 
 import { GraphQLError } from '../../error/GraphQLError';
 
@@ -52,11 +52,12 @@ export function VariablesInAllowedPositionRule(
                 defaultValue,
               )
             ) {
+              const printedName = truncateString(varName);
               const varTypeStr = inspect(varType);
               const typeStr = inspect(type);
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" of type "${varTypeStr}" used in position expecting type "${typeStr}".`,
+                  `Variable "$${printedName}" of type "${varTypeStr}" used in position expecting type "${typeStr}".`,
                   [varDef, node],
                 ),
               );

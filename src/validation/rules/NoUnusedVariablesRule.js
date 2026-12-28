@@ -1,3 +1,5 @@
+import { truncateString } from '../../jsutils/inspect';
+
 import { GraphQLError } from '../../error/GraphQLError';
 
 import type { ASTVisitor } from '../../language/visitor';
@@ -29,11 +31,14 @@ export function NoUnusedVariablesRule(context: ValidationContext): ASTVisitor {
         for (const variableDef of variableDefs) {
           const variableName = variableDef.variable.name.value;
           if (variableNameUsed[variableName] !== true) {
+            const printedName = truncateString(variableName);
             context.reportError(
               new GraphQLError(
                 operation.name
-                  ? `Variable "$${variableName}" is never used in operation "${operation.name.value}".`
-                  : `Variable "$${variableName}" is never used.`,
+                  ? `Variable "$${printedName}" is never used in operation "${truncateString(
+                      operation.name.value,
+                    )}".`
+                  : `Variable "$${printedName}" is never used.`,
                 variableDef,
               ),
             );
