@@ -84,6 +84,45 @@ describe('inspect', () => {
     expect(inspect(map)).to.equal('{ a: true, b: null }');
   });
 
+  it('shows up to ten object properties without reading the rest', () => {
+    const object = {
+      a: 1,
+      b: 2,
+      c: 3,
+      d: 4,
+      e: 5,
+      f: 6,
+      g: 7,
+      h: 8,
+      i: 9,
+      j: 10,
+    };
+    const shown = 'a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10';
+    expect(inspect(object)).to.equal(`{ ${shown} }`);
+    let reads = 0;
+    const descriptor = {
+      enumerable: true,
+      get() {
+        reads++;
+        return 0;
+      },
+    };
+    const larger = Object.defineProperty(
+      { ...object, extra: 0 },
+      'extra',
+      descriptor,
+    );
+    expect(inspect(larger)).to.equal(`{ ${shown}, ... }`);
+    expect(reads).to.equal(0);
+    expect(inspect(Object.defineProperty({}, 'visible', descriptor))).to.equal(
+      '{ visible: 0 }',
+    );
+    expect(reads).to.equal(1);
+    expect(
+      inspect(Object.assign(Object.create({ inherited: true }), object)),
+    ).to.equal(`{ ${shown} }`);
+  });
+
   it('use toJSON if provided', () => {
     const object = {
       toJSON() {
