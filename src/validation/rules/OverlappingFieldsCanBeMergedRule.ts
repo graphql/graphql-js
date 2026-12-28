@@ -843,9 +843,16 @@ function findConflict(
       fieldInfo2.arguments,
     ));
     if (!sameArguments(ruleContext, comparedArguments, scope1, scope2)) {
+      let reason = 'they have differing arguments';
+      if (comparedArguments.sameStructure) {
+        reason =
+          scope1 && scope1.definition === scope2?.definition
+            ? `their arguments use a variable from spreads of "${maybeAbbreviate(scope1.definition.name.value)}" with different fragment arguments`
+            : 'their arguments reference variables from different scopes';
+      }
       return {
         responseName,
-        reason: 'they have differing arguments',
+        reason,
         fields1: [node1],
         fields2: [node2],
       };
