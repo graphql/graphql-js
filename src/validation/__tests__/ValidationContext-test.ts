@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
+import { Kind } from '../../language/kinds.ts';
 import { parse } from '../../language/parser.ts';
 
 import { GraphQLSchema } from '../../type/schema.ts';
@@ -15,6 +16,36 @@ import {
 } from '../ValidationContext.ts';
 
 describe('ValidationContext', () => {
+  it('collects shared fragments once across selected operations', () => {
+    const doc = parse(`
+      query First { ...A ...Missing }
+      query Second { ...B }
+      query Other { ...C }
+      fragment A on Query { ...Shared }
+      fragment B on Query { ...Shared }
+      fragment C on Query { name }
+      fragment Shared on Query { name }
+    `);
+    const context = new ASTValidationContext(doc, () => undefined);
+    const operations = [];
+    for (const def of doc.definitions) {
+      if (def.kind === Kind.OPERATION_DEFINITION) {
+        operations.push(def);
+      }
+    }
+    const fragments = context.getRecursivelyReferencedFragmentsForOperations(
+      operations.slice(0, 2),
+    );
+    expect(fragments.map((fragment) => fragment.name.value)).to.deep.equal([
+      'A',
+      'B',
+      'Shared',
+    ]);
+    expect(context.getRecursivelyReferencedFragmentsForOperations()).to.equal(
+      context.getRecursivelyReferencedFragmentsForOperations(operations),
+    );
+  });
+
   it('can be Object.toStringified', () => {
     const schema = new GraphQLSchema({});
     const typeInfo = new TypeInfo(schema);
