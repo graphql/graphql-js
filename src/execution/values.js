@@ -2,7 +2,7 @@ import find from '../polyfills/find';
 
 import type { ObjMap } from '../jsutils/ObjMap';
 import keyMap from '../jsutils/keyMap';
-import inspect from '../jsutils/inspect';
+import inspect, { truncateString } from '../jsutils/inspect';
 import printPathArray from '../jsutils/printPathArray';
 import { SuggestionBudget } from '../jsutils/suggestionList';
 
@@ -92,7 +92,9 @@ function coerceVariableValues(
       const varTypeStr = print(varDefNode.type);
       onError(
         new GraphQLError(
-          `Variable "$${varName}" expected value of type "${varTypeStr}" which cannot be used as an input type.`,
+          `Variable "$${truncateString(
+            varName,
+          )}" expected value of type "${varTypeStr}" which cannot be used as an input type.`,
           varDefNode.type,
         ),
       );
@@ -106,7 +108,9 @@ function coerceVariableValues(
         const varTypeStr = inspect(varType);
         onError(
           new GraphQLError(
-            `Variable "$${varName}" of required type "${varTypeStr}" was not provided.`,
+            `Variable "$${truncateString(
+              varName,
+            )}" of required type "${varTypeStr}" was not provided.`,
             varDefNode,
           ),
         );
@@ -119,7 +123,9 @@ function coerceVariableValues(
       const varTypeStr = inspect(varType);
       onError(
         new GraphQLError(
-          `Variable "$${varName}" of non-null type "${varTypeStr}" must not be null.`,
+          `Variable "$${truncateString(
+            varName,
+          )}" of non-null type "${varTypeStr}" must not be null.`,
           varDefNode,
         ),
       );
@@ -135,10 +141,12 @@ function coerceVariableValues(
       (path, invalidValue, error) => {
         const inputPath = printPathArray(path);
         if (inputPath !== previousPath) {
+          const printedName = truncateString(varName);
           prefix =
-            `Variable "$${varName}" got invalid value ` + inspect(invalidValue);
+            `Variable "$${printedName}" got invalid value ` +
+            inspect(invalidValue);
           if (path.length > 0) {
-            prefix += ` at "${varName}${inputPath}"`;
+            prefix += ` at "${printedName}${inputPath}"`;
           }
           previousPath = inputPath;
         }
@@ -213,9 +221,10 @@ export function getArgumentValues(
         if (argDef.defaultValue !== undefined) {
           coercedValues[name] = argDef.defaultValue;
         } else if (isNonNullType(argType)) {
+          const printedName = truncateString(variableName);
           throw new GraphQLError(
             `Argument "${name}" of required type "${inspect(argType)}" ` +
-              `was provided the variable "$${variableName}" which was not provided a runtime value.`,
+              `was provided the variable "$${printedName}" which was not provided a runtime value.`,
             valueNode,
           );
         }

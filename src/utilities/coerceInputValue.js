@@ -1,7 +1,7 @@
 import objectValues from '../polyfills/objectValues';
 
 import type { Path } from '../jsutils/Path';
-import inspect from '../jsutils/inspect';
+import inspect, { truncateString } from '../jsutils/inspect';
 import invariant from '../jsutils/invariant';
 import isObjectLike from '../jsutils/isObjectLike';
 import safeArrayFrom from '../jsutils/safeArrayFrom';
@@ -183,8 +183,9 @@ export function coerceInputValueImpl(
           pathToArray(path),
           inputValue,
           new GraphQLError(
-            `Field "${fieldName}" is not defined by type "${type.name}".` +
-              suggestion,
+            `Field "${truncateString(fieldName)}" is not defined by type "${
+              type.name
+            }".` + suggestion,
           ),
         );
       }

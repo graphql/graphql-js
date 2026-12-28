@@ -457,6 +457,29 @@ describe('Execute: Handles inputs', () => {
         expect(result.errors).to.have.length(2);
         expect(reads).to.equal(1);
       });
+
+      it('shortens the variable name in a nested coercion error', () => {
+        const prefix = 'v'.repeat(100);
+        const name = prefix + 'x';
+        const result = executeQuery(
+          `query ($${name}: TestInputObject) { fieldWithObjectInput(input: $${name}) }`,
+          { [name]: { a: 1, c: 'ok' } },
+        );
+        expect(result.errors?.map((error) => error.message)).to.deep.equal([
+          `Variable "$${prefix}..." got invalid value 1 at "${prefix}....a"; String cannot represent a non string value: 1`,
+        ]);
+      });
+
+      it('shortens long keys and values in input object errors', () => {
+        const key = 'k'.repeat(100);
+        const value = 'v'.repeat(100);
+        const result = executeQuery(doc, {
+          input: { a: value + 'x', c: 'foo', [key + 'y']: 1 },
+        });
+        expect(result.errors?.map((error) => error.message)).to.deep.equal([
+          `Variable "$input" got invalid value { a: "${value}...", c: "foo", ${key}...: 1 }; Field "${key}..." is not defined by type "TestInputObject".`,
+        ]);
+      });
     });
   });
 
@@ -718,6 +741,17 @@ describe('Execute: Handles inputs', () => {
       });
 
       expect(result).to.have.nested.property('errors[0].originalError');
+    });
+
+    it('shortens a missing variable name in a required argument error', () => {
+      const prefix = 'v'.repeat(100);
+      const result = executeQuery(
+        `{ fieldWithNonNullableStringInput(input: $${prefix}x) }`,
+      );
+
+      expect(result.errors?.map((error) => error.message)).to.deep.equal([
+        `Argument "input" of required type "String!" was provided the variable "$${prefix}..." which was not provided a runtime value.`,
+      ]);
     });
 
     it('reports error for non-provided variables for non-nullable inputs', () => {
