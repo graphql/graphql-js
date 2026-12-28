@@ -52,7 +52,7 @@ export class ASTValidationContext {
     operation: OperationDefinitionNode,
   ): ReadonlyArray<FragmentDefinitionNode>;
   getRecursivelyReferencedFragmentsForOperations(
-    operations: ReadonlyArray<OperationDefinitionNode>,
+    operations?: ReadonlyArray<OperationDefinitionNode>,
   ): ReadonlyArray<FragmentDefinitionNode>;
   /** @internal */
   spendFragmentWork<T>(items: ReadonlyArray<T> | ReadonlySet<string>): void;
