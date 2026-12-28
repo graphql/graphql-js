@@ -24,6 +24,8 @@ export interface BuildSchemaOptions extends GraphQLSchemaValidationOptions {
    * Default: false
    */
   assumeValidSDL?: boolean;
+  /** Omit suggestions from SDL validation errors. */
+  hideSuggestions?: boolean | null;
 }
 
 /**
@@ -73,7 +75,7 @@ export function buildASTSchema(
   );
 
   if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-    assertValidSDL(documentAST);
+    assertValidSDL(documentAST, options);
   }
 
   const emptySchemaConfig = {
@@ -161,8 +163,5 @@ export function buildSchema(
 ): GraphQLSchema {
   const document = parse(source, options);
 
-  return buildASTSchema(document, {
-    assumeValidSDL: options?.assumeValidSDL,
-    assumeValid: options?.assumeValid,
-  });
+  return buildASTSchema(document, options);
 }
