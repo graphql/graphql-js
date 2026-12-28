@@ -305,8 +305,6 @@ function findDirectiveChanges(
         newArg.type,
       );
 
-      const oldDefaultValueStr = getDefaultValue(oldArg);
-      const newDefaultValueStr = getDefaultValue(newArg);
       if (!isSafe) {
         schemaChanges.push({
           type: BreakingChangeType.ARG_CHANGED_KIND,
@@ -314,7 +312,20 @@ function findDirectiveChanges(
             `Argument @${oldDirective.name}(${oldArg.name}:) has changed type from ` +
             `${String(oldArg.type)} to ${String(newArg.type)}.`,
         });
-      } else if (oldDefaultValueStr !== undefined) {
+      } else if (oldArg.type.toString() !== newArg.type.toString()) {
+        schemaChanges.push({
+          type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+          description:
+            `Argument @${oldDirective.name}(${oldArg.name}:) has changed type from ` +
+            `${String(oldArg.type)} to ${String(newArg.type)}.`,
+        });
+      }
+
+      // The default value is compared independently of the type, so that a
+      // change to both is reported as two changes rather than just the first.
+      const oldDefaultValueStr = getDefaultValue(oldArg);
+      const newDefaultValueStr = getDefaultValue(newArg);
+      if (oldDefaultValueStr !== undefined) {
         if (newDefaultValueStr === undefined) {
           schemaChanges.push({
             type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
@@ -326,20 +337,10 @@ function findDirectiveChanges(
             description: `@${oldDirective.name}(${oldArg.name}:) has changed defaultValue from ${oldDefaultValueStr} to ${newDefaultValueStr}.`,
           });
         }
-      } else if (
-        newDefaultValueStr !== undefined &&
-        oldDefaultValueStr === undefined
-      ) {
+      } else if (newDefaultValueStr !== undefined) {
         schemaChanges.push({
           type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
           description: `@${oldDirective.name}(${oldArg.name}:) added a defaultValue ${newDefaultValueStr}.`,
-        });
-      } else if (oldArg.type.toString() !== newArg.type.toString()) {
-        schemaChanges.push({
-          type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
-          description:
-            `Argument @${oldDirective.name}(${oldArg.name}:) has changed type from ` +
-            `${String(oldArg.type)} to ${String(newArg.type)}.`,
         });
       }
 
@@ -493,14 +494,25 @@ function findInputObjectTypeChanges(
       newField.type,
     );
 
-    const oldDefaultValueStr = getDefaultValue(oldField);
-    const newDefaultValueStr = getDefaultValue(newField);
     if (!isSafe) {
       schemaChanges.push({
         type: BreakingChangeType.FIELD_CHANGED_KIND,
         description: `Field ${newField} changed type from ${oldField.type} to ${newField.type}.`,
       });
-    } else if (oldDefaultValueStr !== undefined) {
+    } else if (oldField.type.toString() !== newField.type.toString()) {
+      schemaChanges.push({
+        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
+        description:
+          `Field ${oldType}.${oldField.name} changed type from ` +
+          `${String(oldField.type)} to ${String(newField.type)}.`,
+      });
+    }
+
+    // The default value is compared independently of the type, so that a
+    // change to both is reported as two changes rather than just the first.
+    const oldDefaultValueStr = getDefaultValue(oldField);
+    const newDefaultValueStr = getDefaultValue(newField);
+    if (oldDefaultValueStr !== undefined) {
       if (newDefaultValueStr === undefined) {
         schemaChanges.push({
           type: DangerousChangeType.INPUT_FIELD_DEFAULT_VALUE_CHANGE,
@@ -512,20 +524,10 @@ function findInputObjectTypeChanges(
           description: `${oldField} has changed defaultValue from ${oldDefaultValueStr} to ${newDefaultValueStr}.`,
         });
       }
-    } else if (
-      newDefaultValueStr !== undefined &&
-      oldDefaultValueStr === undefined
-    ) {
+    } else if (newDefaultValueStr !== undefined) {
       schemaChanges.push({
         type: SafeChangeType.INPUT_FIELD_DEFAULT_VALUE_ADDED,
         description: `${oldField} added a defaultValue ${newDefaultValueStr}.`,
-      });
-    } else if (oldField.type.toString() !== newField.type.toString()) {
-      schemaChanges.push({
-        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
-        description:
-          `Field ${oldType}.${oldField.name} changed type from ` +
-          `${String(oldField.type)} to ${String(newField.type)}.`,
       });
     }
 
@@ -697,14 +699,25 @@ function findArgChanges(
       newArg.type,
     );
 
-    const oldDefaultValueStr = getDefaultValue(oldArg);
-    const newDefaultValueStr = getDefaultValue(newArg);
     if (!isSafe) {
       schemaChanges.push({
         type: BreakingChangeType.ARG_CHANGED_KIND,
         description: `Argument ${newArg} has changed type from ${oldArg.type} to ${newArg.type}.`,
       });
-    } else if (oldDefaultValueStr !== undefined) {
+    } else if (oldArg.type.toString() !== newArg.type.toString()) {
+      schemaChanges.push({
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          `Argument ${oldArg} has changed type from ` +
+          `${String(oldArg.type)} to ${String(newArg.type)}.`,
+      });
+    }
+
+    // The default value is compared independently of the type, so that a
+    // change to both is reported as two changes rather than just the first.
+    const oldDefaultValueStr = getDefaultValue(oldArg);
+    const newDefaultValueStr = getDefaultValue(newArg);
+    if (oldDefaultValueStr !== undefined) {
       if (newDefaultValueStr === undefined) {
         schemaChanges.push({
           type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
@@ -716,20 +729,10 @@ function findArgChanges(
           description: `${oldArg} has changed defaultValue from ${oldDefaultValueStr} to ${newDefaultValueStr}.`,
         });
       }
-    } else if (
-      newDefaultValueStr !== undefined &&
-      oldDefaultValueStr === undefined
-    ) {
+    } else if (newDefaultValueStr !== undefined) {
       schemaChanges.push({
         type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
         description: `${oldArg} added a defaultValue ${newDefaultValueStr}.`,
-      });
-    } else if (oldArg.type.toString() !== newArg.type.toString()) {
-      schemaChanges.push({
-        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
-        description:
-          `Argument ${oldArg} has changed type from ` +
-          `${String(oldArg.type)} to ${String(newArg.type)}.`,
       });
     }
 

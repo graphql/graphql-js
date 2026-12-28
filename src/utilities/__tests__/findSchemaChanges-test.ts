@@ -131,6 +131,119 @@ describe('findSchemaChanges', () => {
     ]);
   });
 
+  it('should detect default value changes alongside a breaking arg type change', () => {
+    const oldSchema = buildSchema(`
+      type Query {
+        foo(
+          changed: String! = "Hello World"
+          added: String!
+          removed: String! = "Hello World"
+        ): String
+        id: ID
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      type Query {
+        foo(
+          changed: ID! = "1"
+          added: ID! = "1"
+          removed: ID!
+        ): String
+        id: ID
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument Query.foo(changed:) has changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description:
+          'Query.foo(changed:) has changed defaultValue from "Hello World" to "1".',
+      },
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument Query.foo(added:) has changed type from String! to ID!.',
+      },
+      {
+        type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
+        description: 'Query.foo(added:) added a defaultValue "1".',
+      },
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument Query.foo(removed:) has changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description: 'Query.foo(removed:) defaultValue was removed.',
+      },
+    ]);
+  });
+
+  it('should detect default value changes alongside a safe arg type change', () => {
+    const oldSchema = buildSchema(`
+      type Query {
+        foo(
+          changed: String! = "Hello World"
+          added: String!
+          removed: String! = "Hello World"
+          unchanged: String! = "Hello World"
+        ): String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      type Query {
+        foo(
+          changed: String = "Goodbye"
+          added: String = "Hello World"
+          removed: String
+          unchanged: String = "Hello World"
+        ): String
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument Query.foo(changed:) has changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description:
+          'Query.foo(changed:) has changed defaultValue from "Hello World" to "Goodbye".',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument Query.foo(added:) has changed type from String! to String.',
+      },
+      {
+        type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
+        description: 'Query.foo(added:) added a defaultValue "Hello World".',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument Query.foo(removed:) has changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description: 'Query.foo(removed:) defaultValue was removed.',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument Query.foo(unchanged:) has changed type from String! to String.',
+      },
+    ]);
+  });
+
   it('should detect if an arg value changes description', () => {
     const oldSchema = buildSchema(`
       type Query {
@@ -318,6 +431,127 @@ describe('findSchemaChanges', () => {
     expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([]);
   });
 
+  it('should detect default value changes alongside a breaking directive argument type change', () => {
+    const oldSchema = buildSchema(`
+      directive @Foo(
+        changed: String! = "Hello World"
+        added: String!
+        removed: String! = "Hello World"
+      ) on FIELD_DEFINITION
+
+      type Query {
+        foo: String
+        id: ID
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      directive @Foo(
+        changed: ID! = "1"
+        added: ID! = "1"
+        removed: ID!
+      ) on FIELD_DEFINITION
+
+      type Query {
+        foo: String
+        id: ID
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument @Foo(changed:) has changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description:
+          '@Foo(changed:) has changed defaultValue from "Hello World" to "1".',
+      },
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument @Foo(added:) has changed type from String! to ID!.',
+      },
+      {
+        type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
+        description: '@Foo(added:) added a defaultValue "1".',
+      },
+      {
+        type: BreakingChangeType.ARG_CHANGED_KIND,
+        description:
+          'Argument @Foo(removed:) has changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description: '@Foo(removed:) defaultValue was removed.',
+      },
+    ]);
+  });
+
+  it('should detect default value changes alongside a safe directive argument type change', () => {
+    const oldSchema = buildSchema(`
+      directive @Foo(
+        changed: String! = "Hello World"
+        added: String!
+        removed: String! = "Hello World"
+        unchanged: String! = "Hello World"
+      ) on FIELD_DEFINITION
+
+      type Query {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      directive @Foo(
+        changed: String = "Goodbye"
+        added: String = "Hello World"
+        removed: String
+        unchanged: String = "Hello World"
+      ) on FIELD_DEFINITION
+
+      type Query {
+        foo: String
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument @Foo(changed:) has changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description:
+          '@Foo(changed:) has changed defaultValue from "Hello World" to "Goodbye".',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument @Foo(added:) has changed type from String! to String.',
+      },
+      {
+        type: SafeChangeType.ARG_DEFAULT_VALUE_ADDED,
+        description: '@Foo(added:) added a defaultValue "Hello World".',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument @Foo(removed:) has changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.ARG_DEFAULT_VALUE_CHANGE,
+        description: '@Foo(removed:) defaultValue was removed.',
+      },
+      {
+        type: SafeChangeType.ARG_CHANGED_KIND_SAFE,
+        description:
+          'Argument @Foo(unchanged:) has changed type from String! to String.',
+      },
+    ]);
+  });
+
   it('should detect if a directive changes description', () => {
     const oldSchema = buildSchema(`
       directive @Foo on FIELD_DEFINITION
@@ -501,6 +735,120 @@ describe('findSchemaChanges', () => {
         description:
           'Description of input-field Foo.x has changed to "New Description".',
         type: SafeChangeType.DESCRIPTION_CHANGED,
+      },
+    ]);
+  });
+
+  it('should detect default value changes alongside a breaking input field type change', () => {
+    const oldSchema = buildSchema(`
+      input Foo {
+        changed: String! = "Hello World"
+        added: String!
+        removed: String! = "Hello World"
+      }
+
+      type Query {
+        foo: String
+        id: ID
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      input Foo {
+        changed: ID! = "1"
+        added: ID! = "1"
+        removed: ID!
+      }
+
+      type Query {
+        foo: String
+        id: ID
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.FIELD_CHANGED_KIND,
+        description: 'Field Foo.changed changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.INPUT_FIELD_DEFAULT_VALUE_CHANGE,
+        description:
+          'Foo.changed has changed defaultValue from "Hello World" to "1".',
+      },
+      {
+        type: BreakingChangeType.FIELD_CHANGED_KIND,
+        description: 'Field Foo.added changed type from String! to ID!.',
+      },
+      {
+        type: SafeChangeType.INPUT_FIELD_DEFAULT_VALUE_ADDED,
+        description: 'Foo.added added a defaultValue "1".',
+      },
+      {
+        type: BreakingChangeType.FIELD_CHANGED_KIND,
+        description: 'Field Foo.removed changed type from String! to ID!.',
+      },
+      {
+        type: DangerousChangeType.INPUT_FIELD_DEFAULT_VALUE_CHANGE,
+        description: 'Foo.removed defaultValue was removed.',
+      },
+    ]);
+  });
+
+  it('should detect default value changes alongside a safe input field type change', () => {
+    const oldSchema = buildSchema(`
+      input Foo {
+        changed: String! = "Hello World"
+        added: String!
+        removed: String! = "Hello World"
+        unchanged: String! = "Hello World"
+      }
+
+      type Query {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      input Foo {
+        changed: String = "Goodbye"
+        added: String = "Hello World"
+        removed: String
+        unchanged: String = "Hello World"
+      }
+
+      type Query {
+        foo: String
+      }
+    `);
+    expect(findSchemaChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
+        description: 'Field Foo.changed changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.INPUT_FIELD_DEFAULT_VALUE_CHANGE,
+        description:
+          'Foo.changed has changed defaultValue from "Hello World" to "Goodbye".',
+      },
+      {
+        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
+        description: 'Field Foo.added changed type from String! to String.',
+      },
+      {
+        type: SafeChangeType.INPUT_FIELD_DEFAULT_VALUE_ADDED,
+        description: 'Foo.added added a defaultValue "Hello World".',
+      },
+      {
+        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
+        description: 'Field Foo.removed changed type from String! to String.',
+      },
+      {
+        type: DangerousChangeType.INPUT_FIELD_DEFAULT_VALUE_CHANGE,
+        description: 'Foo.removed defaultValue was removed.',
+      },
+      {
+        type: SafeChangeType.FIELD_CHANGED_KIND_SAFE,
+        description: 'Field Foo.unchanged changed type from String! to String.',
       },
     ]);
   });
