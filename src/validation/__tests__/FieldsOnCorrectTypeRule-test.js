@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 
+import { DEFAULT_SUGGESTION_BUDGET } from '../../jsutils/suggestionList';
+
 import { parse } from '../../language/parser';
 
 import type { GraphQLSchema } from '../../type/schema';
@@ -10,7 +12,7 @@ import { buildSchema } from '../../utilities/buildASTSchema';
 import { validate } from '../validate';
 import { FieldsOnCorrectTypeRule } from '../rules/FieldsOnCorrectTypeRule';
 
-import { expectValidationErrors } from './harness';
+import { expectValidationErrors, testSchema } from './harness';
 
 function expectErrors(queryStr: string) {
   return expectValidationErrors(FieldsOnCorrectTypeRule, queryStr);
@@ -355,6 +357,47 @@ describe('Validate: Fields on correct type', () => {
       expectErrorMessage(schema, '{ t { foo } }').to.equal(
         'Cannot query field "foo" on type "T". Did you mean to use an inline fragment on "Z", "Y", or "X"?',
       );
+    });
+
+    it('Omits inline fragment suggestions when scanning possible types exhausts the budget', () => {
+      const doc = parse('{ human { pets { meowsVolume } } }');
+      const errors = validate(testSchema, doc, [
+        (context) => ({
+          Document() {
+            // Cover the field name but leave no budget for possible types.
+            context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET - 12);
+          },
+        }),
+        FieldsOnCorrectTypeRule,
+      ]);
+
+      expect(errors.map((error) => error.message)).to.deep.equal([
+        'Cannot query field "meowsVolume" on type "Pet".',
+      ]);
+    });
+
+    it('Omits a partial list of inline fragment suggestions', () => {
+      const doc = parse('{ human { pets { nickname } } }');
+      const message = 'Cannot query field "nickname" on type "Pet".';
+      function validateWithBudget(limit: number) {
+        const errors = validate(testSchema, doc, [
+          (context) => ({
+            Document() {
+              context.suggestionBudget.spend(DEFAULT_SUGGESTION_BUDGET - limit);
+            },
+          }),
+          FieldsOnCorrectTypeRule,
+        ]);
+        return errors.map((error) => error.message);
+      }
+
+      // Scanning both implementations costs 51 units and sorting them costs 7.
+      for (let limit = 0; limit < 58; ++limit) {
+        expect(validateWithBudget(limit)).to.deep.equal([message]);
+      }
+      expect(validateWithBudget(58)).to.deep.equal([
+        message + ' Did you mean to use an inline fragment on "Cat" or "Dog"?',
+      ]);
     });
 
     it('Limits lots of type suggestions', () => {
