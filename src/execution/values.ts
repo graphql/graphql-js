@@ -15,6 +15,7 @@ import type {
   FieldNode,
   FragmentArgumentNode,
   FragmentSpreadNode,
+  ValueNode,
   VariableDefinitionNode,
 } from '../language/ast.ts';
 import { Kind } from '../language/kinds.ts';
@@ -320,33 +321,23 @@ export function getFragmentVariableValues(
   const sources: ObjMap<FragmentVariableValueSource> = Object.create(null);
   const coerced: ObjMap<unknown> = Object.create(null);
   for (const [varName, varSignature] of Object.entries(fragmentSignatures)) {
-    const argumentNode = argNodeMap.get(varName);
-    if (argumentNode !== undefined) {
-      sources[varName] =
-        fragmentVariableValues == null
-          ? { signature: varSignature, value: argumentNode.value }
-          : {
-              signature: varSignature,
-              value: argumentNode.value,
-              fragmentVariableValues,
-            };
-    } else {
-      sources[varName] = {
-        signature: varSignature,
-      };
-    }
-
-    coerceArgument(
+    const value = coerceArgument(
       coerced,
       fragmentSpreadNode,
       varName,
       varSignature,
-      argumentNode,
+      argNodeMap.get(varName),
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
       suggestionBudget,
     );
+    sources[varName] =
+      value === undefined
+        ? { signature: varSignature }
+        : fragmentVariableValues == null
+          ? { signature: varSignature, value }
+          : { signature: varSignature, value, fragmentVariableValues };
   }
 
   return { sources, coerced };
@@ -477,7 +468,7 @@ function coerceArgument(
   fragmentVariableValues: Maybe<FragmentVariableValues>,
   hideSuggestions: Maybe<boolean>,
   suggestionBudget?: SuggestionBudget,
-): void {
+): ValueNode | undefined {
   const argType = argDef.type;
   const onArgDefaultValueError = (
     error: GraphQLError,
@@ -571,6 +562,7 @@ function coerceArgument(
     invariant(false, 'Invalid argument');
   }
   coercedValues[argName] = coercedValue;
+  return valueNode;
 }
 
 // TODO: clean up the naming of isRequiredArgument(), isArgument(), and argDef if/when experimental fragment variables are merged
