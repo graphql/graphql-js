@@ -5,6 +5,7 @@ import { keyMap } from '../jsutils/keyMap';
 import type { Maybe } from '../jsutils/Maybe';
 import type { ObjMap } from '../jsutils/ObjMap';
 import { printPathArray } from '../jsutils/printPathArray';
+import { SuggestionBudget } from '../jsutils/suggestionList';
 
 import { GraphQLError } from '../error/GraphQLError';
 
@@ -21,7 +22,7 @@ import { isInputType, isNonNullType } from '../type/definition';
 import type { GraphQLDirective } from '../type/directives';
 import type { GraphQLSchema } from '../type/schema';
 
-import { coerceInputValue } from '../utilities/coerceInputValue';
+import { coerceInputValueImpl } from '../utilities/coerceInputValue';
 import { typeFromAST } from '../utilities/typeFromAST';
 import { valueFromAST } from '../utilities/valueFromAST';
 
@@ -162,6 +163,7 @@ function coerceVariableValues(
   hideSuggestions?: Maybe<boolean>,
 ): { [variable: string]: unknown } {
   const coercedValues: { [variable: string]: unknown } = Object.create(null);
+  const suggestionBudget = new SuggestionBudget();
   for (const varDefNode of varDefNodes) {
     const varName = varDefNode.variable.name.value;
     const varType = typeFromAST(schema, varDefNode.type);
@@ -205,7 +207,7 @@ function coerceVariableValues(
       continue;
     }
 
-    coercedValues[varName] = coerceInputValue(
+    coercedValues[varName] = coerceInputValueImpl(
       value,
       varType,
       (path, invalidValue, error) => {
@@ -221,7 +223,9 @@ function coerceVariableValues(
           }),
         );
       },
+      undefined,
       hideSuggestions,
+      suggestionBudget,
     );
   }
 
