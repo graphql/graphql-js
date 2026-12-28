@@ -284,6 +284,7 @@ export function createWorkQueue<
     } else {
       onCleanup(task.computation.abort(reason));
     }
+    removeTask(task);
   }
 
   function addGroupsAndTasks(
@@ -642,7 +643,6 @@ export function createWorkQueue<
     for (const [task, registration] of groupNode.tasks) {
       if (--registration.remainingGroups === 0) {
         cancelTask(task, reason, ignoreRejection);
-        removeTask(task);
       }
     }
     for (const childGroup of groupNode.childGroups) {
