@@ -3,6 +3,7 @@
 import { AccumulatorMap } from '../../jsutils/AccumulatorMap.ts';
 import { inspect } from '../../jsutils/inspect.ts';
 import type { Maybe } from '../../jsutils/Maybe.ts';
+import { memoize3 } from '../../jsutils/memoize3.ts';
 
 import { GraphQLError } from '../../error/GraphQLError.ts';
 
@@ -731,11 +732,7 @@ function collectSpreadConflict(
   secondScope: VariableScope | undefined,
 ): void {
   spendComplexityBudget(ruleContext, 1);
-  const comparison = compareArguments(
-    ruleContext,
-    first.arguments,
-    second.arguments,
-  );
+  const comparison = compareSpreadArguments(ruleContext, first, second);
   if (!sameArguments(ruleContext, comparison, firstScope, secondScope)) {
     reportSpreadConflict(
       validationContext,
@@ -745,6 +742,13 @@ function collectSpreadConflict(
     );
   }
 }
+
+// Reuse the structural comparison when the same two spread calls are visited
+// in the same order under different caller scopes.
+const compareSpreadArguments = memoize3(
+  (ruleContext: RuleContext, first: FragmentSpread, second: FragmentSpread) =>
+    compareArguments(ruleContext, first.arguments, second.arguments),
+);
 
 function reportSpreadConflict(
   validationContext: ValidationContext,
