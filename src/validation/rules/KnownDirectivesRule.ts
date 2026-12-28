@@ -61,13 +61,15 @@ export function KnownDirectivesRule(
     ? schema.getDirectives()
     : specifiedDirectives;
   for (const directive of definedDirectives) {
-    locationsMap[directive.name] = directive.locations;
+    locationsMap[directive.name] = new Set(directive.locations);
   }
 
   const astDefinitions = context.getDocument().definitions;
   for (const def of astDefinitions) {
     if (def.kind === Kind.DIRECTIVE_DEFINITION) {
-      locationsMap[def.name.value] = def.locations.map((name) => name.value);
+      locationsMap[def.name.value] = new Set(
+        def.locations.map((name) => name.value),
+      );
     }
   }
 
@@ -84,7 +86,7 @@ export function KnownDirectivesRule(
       }
 
       const candidateLocation = getDirectiveLocationForASTPath(ancestors);
-      if (candidateLocation && !locations.includes(candidateLocation)) {
+      if (candidateLocation && !locations.has(candidateLocation)) {
         context.reportError(
           new GraphQLError(
             `Directive "@${name}" may not be used on ${candidateLocation}.`,
