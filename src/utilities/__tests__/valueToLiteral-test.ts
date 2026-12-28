@@ -179,6 +179,22 @@ describe('valueToLiteral', () => {
     test({ foo: 'bar' }, customScalar, '{ foo: "bar" }');
   });
 
+  it('returns undefined when the default scalar converter cannot produce a literal', () => {
+    const scalar = new GraphQLScalarType({ name: 'CustomScalar' });
+    test(Symbol(), scalar, undefined);
+    test([{ field: Symbol() }], scalar, undefined);
+  });
+
+  it('returns undefined when a getter throws inside the default scalar converter', () => {
+    const scalar = new GraphQLScalarType({ name: 'CustomScalar' });
+    const value = {
+      get field(): never {
+        throw new TypeError('Cannot read property');
+      },
+    };
+    test(value, scalar, undefined);
+  });
+
   describe('defaultScalarValueToLiteral', () => {
     function testDefault(value: unknown, expected: string) {
       return expect(defaultScalarValueToLiteral(value)).to.deep.equal(
