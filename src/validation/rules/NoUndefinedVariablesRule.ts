@@ -48,17 +48,22 @@ export function NoUndefinedVariablesRule(
 ): ASTVisitor {
   return {
     OperationDefinition(operation) {
-      const variableNameDefined = new Set<string>(
-        operation.variableDefinitions?.map((node) => node.variable.name.value),
-      );
-
       const usages = context.getRecursiveVariableUsages(operation);
+      if (usages.length === 0) {
+        return;
+      }
+
+      const definedNames = new Set<string>();
+      for (const varDef of operation.variableDefinitions ?? []) {
+        definedNames.add(varDef.variable.name.value);
+      }
+
       for (const { node, fragmentVariableDefinition } of usages) {
         if (fragmentVariableDefinition) {
           continue;
         }
         const varName = node.name.value;
-        if (!variableNameDefined.has(varName)) {
+        if (!definedNames.has(varName)) {
           const printedName = truncateString(varName);
           context.reportError(
             new GraphQLError(
