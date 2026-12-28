@@ -177,9 +177,10 @@ export class SDLValidationContext extends ASTValidationContext {
     ast: DocumentNode,
     schema: ?GraphQLSchema,
     onError: (err: GraphQLError) => void,
+    hideSuggestions: boolean = false,
   ) {
     super(ast, onError);
-    this.hideSuggestions = false;
+    this.hideSuggestions = hideSuggestions;
     this._schema = schema;
   }
 

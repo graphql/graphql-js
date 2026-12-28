@@ -64,6 +64,7 @@ export class SDLValidationContext extends ASTValidationContext {
     ast: DocumentNode,
     schema: Maybe<GraphQLSchema>,
     onError: (err: GraphQLError) => void,
+    hideSuggestions?: boolean,
   );
 
   getSchema(): Maybe<GraphQLSchema>;

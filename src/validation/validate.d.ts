@@ -34,6 +34,10 @@ export function validate(
   options?: { maxErrors?: number; hideSuggestions?: boolean | null },
 ): ReadonlyArray<GraphQLError>;
 
+interface SDLValidationOptions {
+  hideSuggestions?: boolean | null;
+}
+
 /**
  * @internal
  */
@@ -41,6 +45,7 @@ export function validateSDL(
   documentAST: DocumentNode,
   schemaToExtend?: Maybe<GraphQLSchema>,
   rules?: ReadonlyArray<SDLValidationRule>,
+  options?: SDLValidationOptions,
 ): Array<GraphQLError>;
 
 /**
@@ -49,7 +54,10 @@ export function validateSDL(
  *
  * @internal
  */
-export function assertValidSDL(documentAST: DocumentNode): void;
+export function assertValidSDL(
+  documentAST: DocumentNode,
+  options?: SDLValidationOptions,
+): void;
 
 /**
  * Utility function which asserts a SDL document is valid by throwing an error
@@ -60,4 +68,5 @@ export function assertValidSDL(documentAST: DocumentNode): void;
 export function assertValidSDLExtension(
   documentAST: DocumentNode,
   schema: GraphQLSchema,
+  options?: SDLValidationOptions,
 ): void;

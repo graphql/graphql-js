@@ -107,6 +107,8 @@ type Options = {|
    * Default: false
    */
   assumeValidSDL?: boolean,
+  /** Omit suggestions from SDL validation errors. */
+  hideSuggestions?: ?boolean,
 |};
 
 /**
@@ -140,7 +142,9 @@ export function extendSchema(
   );
 
   if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-    assertValidSDLExtension(documentAST, schema);
+    assertValidSDLExtension(documentAST, schema, {
+      hideSuggestions: options?.hideSuggestions,
+    });
   }
 
   const schemaConfig = schema.toConfig();

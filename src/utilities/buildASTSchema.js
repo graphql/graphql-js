@@ -33,6 +33,8 @@ export type BuildSchemaOptions = {|
    * Default: false
    */
   assumeValidSDL?: boolean,
+  /** Omit suggestions from SDL validation errors. */
+  hideSuggestions?: ?boolean,
 |};
 
 /**
@@ -61,7 +63,7 @@ export function buildASTSchema(
   );
 
   if (options?.assumeValid !== true && options?.assumeValidSDL !== true) {
-    assertValidSDL(documentAST);
+    assertValidSDL(documentAST, { hideSuggestions: options?.hideSuggestions });
   }
 
   const emptySchemaConfig = {
@@ -127,5 +129,6 @@ export function buildSchema(
     commentDescriptions: options?.commentDescriptions,
     assumeValidSDL: options?.assumeValidSDL,
     assumeValid: options?.assumeValid,
+    hideSuggestions: options?.hideSuggestions,
   });
 }
