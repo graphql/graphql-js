@@ -36,6 +36,7 @@ import { TypeInfo, visitWithTypeInfo } from '../utilities/TypeInfo.ts';
 
 import { validationAbortedError } from './validationAbortedError.ts';
 
+type FragmentWorkItems = ReadonlyArray<unknown> | ReadonlySet<string>;
 type NodeWithSelectionSet = OperationDefinitionNode | FragmentDefinitionNode;
 /** @internal */
 export interface VariableUsage {
@@ -55,7 +56,9 @@ export interface VariableUsage {
  * @internal
  */
 export class ASTValidationContext {
+  // This budget is shared across operations because validate() checks the whole document.
   private _remainingFragmentWork = 50_000;
+  private _visitedFragmentCollections?: WeakSet<FragmentWorkItems>;
   private _suggestionBudget = new SuggestionBudget();
   private _ast: DocumentNode;
   private _onError: (error: GraphQLError) => void;
@@ -148,14 +151,14 @@ export class ASTValidationContext {
     let fragments = this._recursivelyReferencedFragments.get(fragmentNames);
     if (!fragments) {
       fragments = [];
-      this.spendFragmentWork(fragmentNames.size);
+      this.spendFragmentWork(fragmentNames);
       const collectedNames = new Set(fragmentNames);
       for (const fragName of collectedNames) {
         const fragment = this.getFragment(fragName);
         if (fragment) {
           fragments.push(fragment);
           const spreads = this.getFragmentSpreads(fragment.selectionSet);
-          this.spendFragmentWork(spreads.length);
+          this.spendFragmentWork(spreads);
           for (const spread of spreads) {
             collectedNames.add(spread.name.value);
           }
@@ -167,9 +170,18 @@ export class ASTValidationContext {
   }
 
   /** @internal */
-  spendFragmentWork(cost: number): void {
-    this._remainingFragmentWork -= cost;
-    /* node:coverage ignore next 3 */
+  spendFragmentWork(items: FragmentWorkItems): void {
+    const size = 'length' in items ? items.length : items.size;
+    if (size === 0) {
+      return;
+    }
+    // The first walk of each collection is free across the document.
+    const visited = (this._visitedFragmentCollections ??= new WeakSet());
+    if (!visited.has(items)) {
+      visited.add(items);
+      return;
+    }
+    this._remainingFragmentWork -= size;
     if (this._remainingFragmentWork < 0) {
       throw validationAbortedError;
     }
@@ -519,15 +531,15 @@ export class ValidationContext extends ASTValidationContext {
       const fragments = this.getRecursivelyReferencedFragments(operation);
       let fragmentUsages = this._recursiveVariableUsages.get(fragments);
       if (!fragmentUsages) {
-        this.spendFragmentWork(fragments.length);
+        this.spendFragmentWork(fragments);
         fragmentUsages = fragments.flatMap((frag) => {
           const localUsages = this.getVariableUsages(frag);
-          this.spendFragmentWork(localUsages.length);
+          this.spendFragmentWork(localUsages);
           return localUsages;
         });
         this._recursiveVariableUsages.set(fragments, fragmentUsages);
       }
-      this.spendFragmentWork(fragmentUsages.length);
+      this.spendFragmentWork(fragmentUsages);
       usages = this.getVariableUsages(operation).concat(fragmentUsages);
       this._recursiveVariableUsages.set(operation, usages);
     }
