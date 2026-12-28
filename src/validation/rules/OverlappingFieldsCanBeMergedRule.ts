@@ -727,11 +727,15 @@ function collectSpreadConflict(
   spendComplexityBudget(ruleContext, 1);
   const comparison = compareSpreadArguments(ruleContext, first, second);
   if (!sameArguments(ruleContext, comparison, firstScope, secondScope)) {
+    const reason = comparison.sameStructure
+      ? 'reference variables from different scopes'
+      : 'have different fragment arguments';
     reportSpreadConflict(
       validationContext,
       ruleContext,
       first.node,
       second.node,
+      reason,
     );
   }
 }
@@ -748,6 +752,7 @@ function reportSpreadConflict(
   ruleContext: RuleContext,
   node1: FragmentSpreadNode,
   node2: FragmentSpreadNode,
+  reason: string,
 ): void {
   // Different caller scopes can lead to the same two written spreads.
   const reported = (ruleContext.reportedSpreadPairs ??= new PairSet());
@@ -758,7 +763,7 @@ function reportSpreadConflict(
 
   validationContext.reportError(
     new GraphQLError(
-      `Spreads "${maybeAbbreviate(node1.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, node1)} and ${getFragmentSpreadDescription(ruleContext, node2)} have different fragment arguments.`,
+      `Spreads "${maybeAbbreviate(node1.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, node1)} and ${getFragmentSpreadDescription(ruleContext, node2)} ${reason}.`,
       { nodes: [node1, node2] },
     ),
   );
