@@ -989,7 +989,11 @@ function completeListValue(
   // where the list contains no Promises by avoiding creating another Promise.
   const itemType = returnType.ofType;
   let containsPromise = false;
-  const completedResults = Array.from(result, (item, index) => {
+  const completedResults = Array.from(result, completeListItem);
+
+  return containsPromise ? Promise.all(completedResults) : completedResults;
+
+  function completeListItem(item: unknown, index: number): unknown {
     // No need to modify the info object containing the path,
     // since from here on it is not ever accessed by resolver functions.
     const itemPath = addPath(path, index, undefined);
@@ -1035,9 +1039,7 @@ function completeListValue(
       const error = locatedError(rawError, fieldNodes, pathToArray(itemPath));
       return handleFieldError(error, itemType, itemPath, exeContext);
     }
-  });
-
-  return containsPromise ? Promise.all(completedResults) : completedResults;
+  }
 }
 
 /**
