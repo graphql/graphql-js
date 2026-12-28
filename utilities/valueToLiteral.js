@@ -6,6 +6,7 @@ const inspect_ts_1 = require("../jsutils/inspect.js");
 const isIterableObject_ts_1 = require("../jsutils/isIterableObject.js");
 const isObjectLike_ts_1 = require("../jsutils/isObjectLike.js");
 const kinds_ts_1 = require("../language/kinds.js");
+const assertName_ts_1 = require("../type/assertName.js");
 const definition_ts_1 = require("../type/definition.js");
 function valueToLiteral(value, type) {
     if ((0, definition_ts_1.isNonNullType)(type)) {
@@ -110,7 +111,7 @@ function defaultScalarValueToLiteral(value) {
                 if (fieldValue !== undefined) {
                     fields.push({
                         kind: kinds_ts_1.Kind.OBJECT_FIELD,
-                        name: { kind: kinds_ts_1.Kind.NAME, value: fieldName },
+                        name: { kind: kinds_ts_1.Kind.NAME, value: (0, assertName_ts_1.assertName)(fieldName) },
                         value: defaultScalarValueToLiteral(fieldValue),
                     });
                 }

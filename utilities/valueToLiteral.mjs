@@ -2,6 +2,7 @@ import { inspect } from "../jsutils/inspect.mjs";
 import { isIterableObject } from "../jsutils/isIterableObject.mjs";
 import { isObjectLike } from "../jsutils/isObjectLike.mjs";
 import { Kind } from "../language/kinds.mjs";
+import { assertName } from "../type/assertName.mjs";
 import { assertLeafType, isInputObjectType, isListType, isNonNullType, isRequiredInputField, } from "../type/definition.mjs";
 export function valueToLiteral(value, type) {
     if (isNonNullType(type)) {
@@ -106,7 +107,7 @@ export function defaultScalarValueToLiteral(value) {
                 if (fieldValue !== undefined) {
                     fields.push({
                         kind: Kind.OBJECT_FIELD,
-                        name: { kind: Kind.NAME, value: fieldName },
+                        name: { kind: Kind.NAME, value: assertName(fieldName) },
                         value: defaultScalarValueToLiteral(fieldValue),
                     });
                 }
