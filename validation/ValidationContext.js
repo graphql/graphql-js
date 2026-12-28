@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ValidationContext = exports.SDLValidationContext = exports.ASTValidationContext = void 0;
 const SetMap_ts_1 = require("../jsutils/SetMap.js");
+const suggestionList_ts_1 = require("../jsutils/suggestionList.js");
 const kinds_ts_1 = require("../language/kinds.js");
 const visitor_ts_1 = require("../language/visitor.js");
 const TypeInfo_ts_1 = require("../utilities/TypeInfo.js");
@@ -9,6 +10,7 @@ const validationAbortedError_ts_1 = require("./validationAbortedError.js");
 class ASTValidationContext {
     constructor(ast, onError) {
         this._remainingFragmentWork = 50_000;
+        this._suggestionBudget = new suggestionList_ts_1.SuggestionBudget();
         this._ast = ast;
         this._fragments = undefined;
         this._fragmentSpreads = new Map();
@@ -17,6 +19,9 @@ class ASTValidationContext {
     }
     get [Symbol.toStringTag]() {
         return 'ASTValidationContext';
+    }
+    get suggestionBudget() {
+        return this._suggestionBudget;
     }
     reportError(error) {
         this._onError(error);

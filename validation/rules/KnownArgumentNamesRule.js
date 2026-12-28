@@ -18,7 +18,7 @@ function KnownArgumentNamesRule(context) {
                     const argName = argNode.name.value;
                     const suggestions = context.hideSuggestions
                         ? []
-                        : (0, suggestionList_ts_1.suggestionList)(argName, Array.from(fragmentSignature.variableDefinitions.values()).map((varSignature) => varSignature.variable.name.value));
+                        : (0, suggestionList_ts_1.suggestionList)(argName, fragmentSignature.variableDefinitions.keys(), context.suggestionBudget);
                     context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on fragment "${fragmentSignature.definition.name.value}".` +
                         (0, didYouMean_ts_1.didYouMean)(suggestions), { nodes: argNode }));
                 }
@@ -31,7 +31,7 @@ function KnownArgumentNamesRule(context) {
                 const argName = argNode.name.value;
                 const suggestions = context.hideSuggestions
                     ? []
-                    : (0, suggestionList_ts_1.suggestionList)(argName, fieldDef.args.map((arg) => arg.name));
+                    : (0, suggestionList_ts_1.suggestionList)(argName, fieldDef.args, context.suggestionBudget);
                 context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on field "${fieldDef}".` +
                     (0, didYouMean_ts_1.didYouMean)(suggestions), { nodes: argNode }));
             }
@@ -64,7 +64,7 @@ function KnownArgumentNamesOnDirectivesRule(context) {
                     if (!knownArgs.has(argName)) {
                         const suggestion = context.hideSuggestions
                             ? ''
-                            : (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(argName, [...knownArgs]));
+                            : (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(argName, knownArgs, context.suggestionBudget));
                         context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown argument "${argName}" on directive "@${directiveName}".` +
                             suggestion, { nodes: argNode }));
                     }

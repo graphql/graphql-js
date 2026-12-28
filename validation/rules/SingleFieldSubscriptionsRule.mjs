@@ -7,7 +7,7 @@ function toNodes(fieldDetailsList) {
 }
 export function SingleFieldSubscriptionsRule(context) {
     let fragments;
-    const visitSelectionSets = (visitContext, selectionSet, groupedFieldSet, newDeferUsages, ...[deferUsage, fragmentVariableValues]) => {
+    const visitSelectionSets = (visitContext, selectionSet, groupedFieldSet, newDeferUsages, deferUsage, fragmentVariableValues) => {
         context.spendFragmentWork(selectionSet.selections.length);
         for (const selection of selectionSet.selections) {
             const directives = selection.directives;
@@ -38,7 +38,7 @@ export function SingleFieldSubscriptionsRule(context) {
                             }
                         }
                     }
-                    const { groupedFieldSet, forbiddenDirectiveInstances } = collectFields(schema, fragments, variableValues, subscriptionType, node.selectionSet, context.hideSuggestions, true, visitSelectionSets);
+                    const { groupedFieldSet, forbiddenDirectiveInstances } = collectFields(schema, fragments, variableValues, subscriptionType, node.selectionSet, context.hideSuggestions, true, visitSelectionSets, context.suggestionBudget);
                     if (forbiddenDirectiveInstances.length > 0) {
                         context.reportError(new GraphQLError(operationName != null
                             ? `Subscription "${operationName}" must not use \`@skip\` or \`@include\` directives in the top level selection.`

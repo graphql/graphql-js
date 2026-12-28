@@ -1,7 +1,7 @@
 import { inspect } from "../jsutils/inspect.mjs";
 import { invariant } from "../jsutils/invariant.mjs";
 import { Kind } from "../language/kinds.mjs";
-import { isInputObjectType, isLeafType, isListType, isNonNullType, } from "../type/definition.mjs";
+import { isEnumType, isInputObjectType, isLeafType, isListType, isNonNullType, } from "../type/definition.mjs";
 export function valueFromAST(valueNode, type, variables) {
     if (!valueNode) {
         return;
@@ -101,7 +101,9 @@ export function valueFromAST(valueNode, type, variables) {
     if (isLeafType(type)) {
         let result;
         try {
-            result = type.parseLiteral(valueNode, variables);
+            result = isEnumType(type)
+                ? type.parseLiteral(valueNode, variables, true)
+                : type.parseLiteral(valueNode, variables);
         }
         catch (_error) {
             return;

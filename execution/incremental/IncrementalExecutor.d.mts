@@ -272,7 +272,7 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
     executeCollectedRootFields(rootType: GraphQLObjectType, rootValue: unknown, originalGroupedFieldSet: GroupedFieldSet, serially: boolean, newDeferUsages: ReadonlyArray<DeferUsage>): PromiseOrValue<ObjMap<unknown>>;
     getOrCreateIncrementalWork(): CollectedIncrementalWork;
     buildRootExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
-    executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, newDeferUsages: ReadonlyArray<DeferUsage>, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined): PromiseOrValue<ObjMap<unknown>>;
+    executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, newDeferUsages: ReadonlyArray<DeferUsage>, fieldDetailsList: FieldDetailsList, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined): PromiseOrValue<ObjMap<unknown>>;
     buildSubExecutionPlan(originalGroupedFieldSet: GroupedFieldSet): ExecutionPlan;
     collectExecutionGroups(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, newGroupedFieldSets: SetMap<DeferUsage, GroupedFieldSet>, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>): void;
     executeExecutionGroup(deliveryGroups: ReadonlyArray<DeliveryGroup>, parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, groupedFieldSet: GroupedFieldSet, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>): PromiseOrValue<ExecutionGroupResult>;
@@ -287,7 +287,7 @@ export declare class IncrementalExecutor<TExperimental = ExperimentalIncremental
      *
      * @internal
      */
-    getNewDeliveryGroupMap(newDeferUsages: ReadonlyArray<DeferUsage>, deliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup> | undefined, path: Path | undefined): {
+    getNewDeliveryGroupMap(newDeferUsages: ReadonlyArray<DeferUsage>, fieldDetailsList?: FieldDetailsList, deliveryGroupMap?: ReadonlyMap<DeferUsage, DeliveryGroup>, path?: Path): {
         newDeliveryGroups: ReadonlyArray<DeliveryGroup>;
         newDeliveryGroupMap: ReadonlyMap<DeferUsage, DeliveryGroup>;
     };

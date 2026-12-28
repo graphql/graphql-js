@@ -313,7 +313,8 @@ function executeSubscription(validatedExecutionArgs) {
     if (rootType == null) {
         throw new GraphQLError('Schema is not configured to execute subscription operation.', { nodes: operation });
     }
-    const { groupedFieldSet } = collectFields(schema, fragments, variableValues, rootType, operation.selectionSet, hideSuggestions);
+    const sharedExecutionContext = createSharedExecutionContext(() => externalAbortSignal);
+    const { groupedFieldSet } = collectFields(schema, fragments, variableValues, rootType, operation.selectionSet, hideSuggestions, undefined, undefined, sharedExecutionContext.suggestionBudget);
     if (groupedFieldSet.size !== 1) {
         throw new GraphQLError('Subscription must select exactly one top level field.', { nodes: operation.selectionSet });
     }
@@ -327,12 +328,11 @@ function executeSubscription(validatedExecutionArgs) {
     if (!fieldDef) {
         throw new GraphQLError(`The subscription field "${fieldName}" is not defined.`, { nodes: fieldNodes });
     }
-    const sharedExecutionContext = createSharedExecutionContext(() => externalAbortSignal);
     const path = addPath(undefined, responseName, rootType.name);
     const info = buildResolveInfo(validatedExecutionArgs, fieldDef, fieldNodes, rootType, path, sharedExecutionContext.getAbortSignal, sharedExecutionContext.getAsyncHelpers);
     try {
         externalAbortSignal?.throwIfAborted();
-        const args = getArgumentValues(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions);
+        const args = getArgumentValues(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions, sharedExecutionContext.suggestionBudget);
         const resolveFn = fieldDef.subscribe ?? validatedExecutionArgs.subscribeFieldResolver;
         const result = resolveFn(rootValue, args, contextValue, info);
         if (isPromiseLike(result)) {

@@ -3,6 +3,7 @@ import type { Maybe } from "../jsutils/Maybe.mjs";
 import type { ObjMap } from "../jsutils/ObjMap.mjs";
 import type { Path } from "../jsutils/Path.mjs";
 import type { PromiseOrValue } from "../jsutils/PromiseOrValue.mjs";
+import type { SuggestionBudget } from "../jsutils/suggestionList.mjs";
 import type { ConstValueNode, EnumTypeDefinitionNode, EnumTypeExtensionNode, EnumValueDefinitionNode, FieldDefinitionNode, FieldNode, FragmentDefinitionNode, InputObjectTypeDefinitionNode, InputObjectTypeExtensionNode, InputValueDefinitionNode, InterfaceTypeDefinitionNode, InterfaceTypeExtensionNode, ObjectTypeDefinitionNode, ObjectTypeExtensionNode, OperationDefinitionNode, ScalarTypeDefinitionNode, ScalarTypeExtensionNode, UnionTypeDefinitionNode, UnionTypeExtensionNode, ValueNode } from "../language/ast.mjs";
 import type { GraphQLVariableSignature } from "../execution/getVariableSignature.mjs";
 import type { VariableValues } from "../execution/values.mjs";
@@ -3362,6 +3363,7 @@ export declare class GraphQLEnumType/* <T> */  implements GraphQLSchemaElement {
      * Coerces an external enum name to its internal runtime value.
      * @param inputValue - External enum name to coerce.
      * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+     * @param suggestionBudget - Shared work allowance for computing error suggestions.
      * @returns The internal runtime value for the enum name.
      * @example
      * ```ts
@@ -3381,7 +3383,7 @@ export declare class GraphQLEnumType/* <T> */  implements GraphQLSchemaElement {
      * RGB.coerceInputValue(2); // throws an error
      * ```
      */
-    coerceInputValue(inputValue: unknown, hideSuggestions?: Maybe<boolean>): Maybe<any>;
+    coerceInputValue(inputValue: unknown, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): Maybe<any>;
     /**
      * Deprecated legacy enum parser for externally provided input literals. Use
      * `coerceInputLiteral()` instead.
@@ -3413,6 +3415,7 @@ export declare class GraphQLEnumType/* <T> */  implements GraphQLSchemaElement {
      * Coerces an enum value AST node to its internal runtime value.
      * @param valueNode - Enum value AST node to coerce.
      * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+     * @param suggestionBudget - Shared work allowance for computing error suggestions.
      * @returns The internal runtime value for the enum literal.
      * @example
      * ```ts
@@ -3432,7 +3435,7 @@ export declare class GraphQLEnumType/* <T> */  implements GraphQLSchemaElement {
      * RGB.coerceInputLiteral(parseConstValue('"RED"'), true); // throws an error
      * ```
      */
-    coerceInputLiteral(valueNode: ConstValueNode, hideSuggestions?: Maybe<boolean>): Maybe<any>;
+    coerceInputLiteral(valueNode: ConstValueNode, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): Maybe<any>;
     /**
      * Converts an external enum value name to a GraphQL enum value AST node.
      * @param value - External enum value name to convert.

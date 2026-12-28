@@ -2,7 +2,7 @@
 import type { ASTVisitor } from "../../language/visitor.js";
 import type { ASTValidationContext } from "../ValidationContext.js";
 /**
- * Implements the max introspection depth validation rule.
+ * Rejects a third nested list field while introspecting a type or directive.
  * @param context - The validation context used while checking the document.
  * @returns A visitor that reports validation errors for this rule.
  * @example

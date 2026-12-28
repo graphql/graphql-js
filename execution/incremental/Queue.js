@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Queue = void 0;
+const FifoQueue_ts_1 = require("../../jsutils/FifoQueue.js");
 const ignoreRejection_ts_1 = require("../../jsutils/ignoreRejection.js");
 const isPromise_ts_1 = require("../../jsutils/isPromise.js");
 const promiseWithResolvers_ts_1 = require("../../jsutils/promiseWithResolvers.js");
@@ -8,7 +9,7 @@ const withConcurrentAbruptClose_ts_1 = require("../withConcurrentAbruptClose.js"
 class Queue {
     constructor(executor, initialCapacity = 1) {
         this._waiters = [];
-        this._entries = [];
+        this._entries = new FifoQueue_ts_1.FifoQueue();
         this._isStopped = false;
         this._stopRequested = false;
         this._stopCleanupCallbacks = [];
@@ -82,8 +83,11 @@ class Queue {
         return Math.max(1, Math.floor(capacity));
     }
     _flush() {
-        while (this._waiters.length > 0 && this._entries.length < this._capacity) {
-            this._waiters.shift()?.();
+        if (this._waiters.length > 0 && this._entries.length < this._capacity) {
+            for (const resolve of this._waiters) {
+                resolve();
+            }
+            this._waiters = [];
         }
     }
     _reserve() {
@@ -187,9 +191,10 @@ class Queue {
     }
     _discardEntries(reason) {
         const entries = this._entries;
-        this._entries = [];
+        this._entries = new FifoQueue_ts_1.FifoQueue();
         this._flush();
-        for (const entry of entries) {
+        let entry;
+        while ((entry = entries.shift()) !== undefined) {
             try {
                 entry.abortable?.abort(reason);
             }
@@ -264,7 +269,7 @@ class Queue {
         }
     }
     _peekSettled() {
-        const item = this._entries[0];
+        const item = this._entries.peek();
         if (item !== undefined) {
             return item.settled;
         }

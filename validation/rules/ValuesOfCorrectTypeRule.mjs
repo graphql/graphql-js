@@ -15,7 +15,7 @@ function isValidValueNode(context, node, inputType) {
     if (inputType) {
         validateInputLiteral(node, inputType, (error) => {
             context.reportError(error);
-        }, undefined, undefined, context.hideSuggestions);
+        }, undefined, undefined, context.hideSuggestions, context.suggestionBudget);
     }
     return false;
 }

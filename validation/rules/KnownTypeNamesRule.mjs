@@ -1,4 +1,6 @@
+import { concatIterables } from "../../jsutils/concatIterables.mjs";
 import { didYouMean } from "../../jsutils/didYouMean.mjs";
+import { enumerableKeys } from "../../jsutils/enumerableKeys.mjs";
 import { suggestionList } from "../../jsutils/suggestionList.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { isTypeDefinitionNode, isTypeSystemDefinitionNode, isTypeSystemExtensionNode, } from "../../language/predicates.mjs";
@@ -8,7 +10,6 @@ export function KnownTypeNamesRule(context) {
     const { definitions } = context.getDocument();
     const existingTypesMap = context.getSchema()?.getTypeMap() ?? {};
     let definedTypeNames;
-    let typeNames;
     return {
         NamedType(node, _1, parent, _2, ancestors) {
             const typeName = node.name.value;
@@ -21,10 +22,7 @@ export function KnownTypeNamesRule(context) {
                 }
                 let suggestion = '';
                 if (!context.hideSuggestions) {
-                    typeNames ??= [
-                        ...new Set([...Object.keys(existingTypesMap), ...definedTypeNames]),
-                    ];
-                    suggestion = didYouMean(suggestionList(typeName, isSDL ? [...standardTypeNames, ...typeNames] : typeNames));
+                    suggestion = didYouMean(suggestionList(typeName, concatIterables(isSDL ? standardTypeNames : [], enumerableKeys(existingTypesMap), definedTypeNames), context.suggestionBudget));
                 }
                 context.reportError(new GraphQLError(`Unknown type "${typeName}".` + suggestion, {
                     nodes: node,

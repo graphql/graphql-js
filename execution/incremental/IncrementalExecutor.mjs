@@ -14,6 +14,15 @@ import { buildExecutionPlan } from "./buildExecutionPlan.mjs";
 import { Computation } from "./Computation.mjs";
 import { IncrementalPublisher } from "./IncrementalPublisher.mjs";
 import { Queue } from "./Queue.mjs";
+const getInheritedDeferUsages = memoize1((fieldDetailsList) => {
+    const usages = new Set();
+    for (const { deferUsage } of fieldDetailsList) {
+        if (deferUsage) {
+            usages.add(deferUsage);
+        }
+    }
+    return usages;
+});
 const buildExecutionPlanFromInitial = memoize1((groupedFieldSet) => buildExecutionPlan(groupedFieldSet));
 const buildExecutionPlanFromDeferred = memoize2((groupedFieldSet, deferUsageSet) => buildExecutionPlan(groupedFieldSet, deferUsageSet));
 export class IncrementalExecutor extends Executor {
@@ -63,7 +72,7 @@ export class IncrementalExecutor extends Executor {
         if (!(this.validatedExecutionArgs.operation.operation !==
             OperationTypeNode.SUBSCRIPTION))
             invariant(false, '`@defer` directive not supported on subscription operations. Disable `@defer` by setting the `if` argument to `false`.');
-        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, undefined, undefined);
+        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages);
         const { groupedFieldSet, newGroupedFieldSets } = this.buildRootExecutionPlan(originalGroupedFieldSet);
         const data = this.executeRootGroupedFieldSet(rootType, rootValue, groupedFieldSet, serially, newDeliveryGroupMap);
         this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
@@ -78,7 +87,7 @@ export class IncrementalExecutor extends Executor {
     buildRootExecutionPlan(originalGroupedFieldSet) {
         return buildExecutionPlanFromInitial(originalGroupedFieldSet);
     }
-    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, newDeferUsages, deliveryGroupMap) {
+    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, newDeferUsages, fieldDetailsList, deliveryGroupMap) {
         if (newDeferUsages.length > 0) {
             if (!(this.validatedExecutionArgs.operation.operation !==
                 OperationTypeNode.SUBSCRIPTION))
@@ -87,7 +96,7 @@ export class IncrementalExecutor extends Executor {
         if (deliveryGroupMap === undefined && newDeferUsages.length === 0) {
             return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, deliveryGroupMap);
         }
-        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path);
+        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, fieldDetailsList, deliveryGroupMap, path);
         const { groupedFieldSet, newGroupedFieldSets } = this.buildSubExecutionPlan(originalGroupedFieldSet);
         const data = this.executeFields(parentType, sourceValue, path, groupedFieldSet, newDeliveryGroupMap);
         if (newDeliveryGroups.length > 0) {
@@ -175,12 +184,17 @@ export class IncrementalExecutor extends Executor {
             return !collectedErrors.hasNulledPosition(taskOrStream.path);
         }
     }
-    getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path) {
+    getNewDeliveryGroupMap(newDeferUsages, fieldDetailsList, deliveryGroupMap, path) {
         const newDeliveryGroups = [];
         if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
             return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
         }
-        const newDeliveryGroupMap = new Map(deliveryGroupMap);
+        const newDeliveryGroupMap = new Map();
+        if (fieldDetailsList !== undefined && deliveryGroupMap !== undefined) {
+            for (const deferUsage of getInheritedDeferUsages(fieldDetailsList)) {
+                newDeliveryGroupMap.set(deferUsage, deliveryGroupFromDeferUsage(deferUsage, deliveryGroupMap));
+            }
+        }
         for (const newDeferUsage of newDeferUsages) {
             const parentDeferUsage = newDeferUsage.parentDeferUsage;
             const parent = parentDeferUsage === undefined

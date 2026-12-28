@@ -1,6 +1,14 @@
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { Kind } from "../../language/kinds.mjs";
+import { getNullableType, isListType, isObjectType, } from "../../type/definition.mjs";
+import { __Schema, introspectionTypes } from "../../type/introspection.mjs";
 const MAX_LISTS_DEPTH = 3;
+const nestedListFieldNames = new Set(introspectionTypes
+    .filter(isObjectType)
+    .filter((type) => type !== __Schema)
+    .flatMap((type) => Object.values(type.getFields()))
+    .filter((field) => isListType(getNullableType(field.type)))
+    .map((field) => field.name));
 export function MaxIntrospectionDepthRule(context) {
     const checkedFragments = Object.create(null);
     const exceededFragments = Object.create(null);
@@ -29,11 +37,7 @@ export function MaxIntrospectionDepthRule(context) {
             checkedFragments[fragmentName] = depth;
             return false;
         }
-        if (node.kind === Kind.FIELD &&
-            (node.name.value === 'fields' ||
-                node.name.value === 'interfaces' ||
-                node.name.value === 'possibleTypes' ||
-                node.name.value === 'inputFields')) {
+        if (node.kind === Kind.FIELD && nestedListFieldNames.has(node.name.value)) {
             depth++;
             if (depth >= MAX_LISTS_DEPTH) {
                 return true;

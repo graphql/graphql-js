@@ -1,5 +1,5 @@
 import { isObjectLike } from "../jsutils/isObjectLike.mjs";
-import { getLocations } from "../language/location.mjs";
+import { getLocation, getLocations } from "../language/location.mjs";
 import { printLocation, printSourceLocation, } from "../language/printLocation.mjs";
 export class GraphQLError extends Error {
     constructor(message, options = {}) {
@@ -20,7 +20,7 @@ export class GraphQLError extends Error {
         this.positions = positions ?? nodeLocations?.map((loc) => loc.start);
         this.locations =
             positions && source
-                ? getLocations(positions.map((start) => ({ source, start })))
+                ? positions.map((position) => getLocation(source, position))
                 : nodeLocations && getLocations(nodeLocations);
         const originalExtensions = isObjectLike(underlyingError?.extensions)
             ? underlyingError.extensions

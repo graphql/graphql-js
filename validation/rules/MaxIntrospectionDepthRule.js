@@ -3,7 +3,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MaxIntrospectionDepthRule = MaxIntrospectionDepthRule;
 const GraphQLError_ts_1 = require("../../error/GraphQLError.js");
 const kinds_ts_1 = require("../../language/kinds.js");
+const definition_ts_1 = require("../../type/definition.js");
+const introspection_ts_1 = require("../../type/introspection.js");
 const MAX_LISTS_DEPTH = 3;
+const nestedListFieldNames = new Set(introspection_ts_1.introspectionTypes
+    .filter(definition_ts_1.isObjectType)
+    .filter((type) => type !== introspection_ts_1.__Schema)
+    .flatMap((type) => Object.values(type.getFields()))
+    .filter((field) => (0, definition_ts_1.isListType)((0, definition_ts_1.getNullableType)(field.type)))
+    .map((field) => field.name));
 function MaxIntrospectionDepthRule(context) {
     const checkedFragments = Object.create(null);
     const exceededFragments = Object.create(null);
@@ -32,11 +40,7 @@ function MaxIntrospectionDepthRule(context) {
             checkedFragments[fragmentName] = depth;
             return false;
         }
-        if (node.kind === kinds_ts_1.Kind.FIELD &&
-            (node.name.value === 'fields' ||
-                node.name.value === 'interfaces' ||
-                node.name.value === 'possibleTypes' ||
-                node.name.value === 'inputFields')) {
+        if (node.kind === kinds_ts_1.Kind.FIELD && nestedListFieldNames.has(node.name.value)) {
             depth++;
             if (depth >= MAX_LISTS_DEPTH) {
                 return true;

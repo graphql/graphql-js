@@ -1,20 +1,21 @@
 import { didYouMean } from "../jsutils/didYouMean.mjs";
+import { enumerableKeys } from "../jsutils/enumerableKeys.mjs";
 import { inspect } from "../jsutils/inspect.mjs";
 import { isIterableObject } from "../jsutils/isIterableObject.mjs";
 import { isObjectLike } from "../jsutils/isObjectLike.mjs";
 import { keyMap } from "../jsutils/keyMap.mjs";
 import { addPath, pathToArray } from "../jsutils/Path.mjs";
-import { suggestionList } from "../jsutils/suggestionList.mjs";
+import { SuggestionBudget, suggestionList } from "../jsutils/suggestionList.mjs";
 import { ensureGraphQLError } from "../error/ensureGraphQLError.mjs";
 import { GraphQLError } from "../error/GraphQLError.mjs";
 import { Kind } from "../language/kinds.mjs";
 import { printForError as print } from "../language/printer.mjs";
-import { assertLeafType, isInputObjectType, isListType, isNonNullType, isRequiredInputField, } from "../type/definition.mjs";
+import { assertLeafType, isEnumType, isInputObjectType, isListType, isNonNullType, isRequiredInputField, } from "../type/definition.mjs";
 import { replaceVariables } from "./replaceVariables.mjs";
-export function validateInputValue(inputValue, type, onError, hideSuggestions) {
-    return validateInputValueImpl(inputValue, type, onError, hideSuggestions, undefined);
+export function validateInputValue(inputValue, type, onError, hideSuggestions, suggestionBudget = new SuggestionBudget()) {
+    return validateInputValueImpl(inputValue, type, onError, hideSuggestions, suggestionBudget, undefined);
 }
-function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path) {
+function validateInputValueImpl(inputValue, type, onError, hideSuggestions, suggestionBudget, path) {
     if (isNonNullType(type)) {
         if (inputValue === undefined) {
             reportInvalidValue(onError, `Expected a value of non-null type "${type}" to be provided.`, path);
@@ -24,19 +25,19 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
             reportInvalidValue(onError, `Expected value of non-null type "${type}" not to be null.`, path);
             return;
         }
-        return validateInputValueImpl(inputValue, type.ofType, onError, hideSuggestions, path);
+        return validateInputValueImpl(inputValue, type.ofType, onError, hideSuggestions, suggestionBudget, path);
     }
     if (inputValue == null) {
         return;
     }
     if (isListType(type)) {
         if (!isIterableObject(inputValue)) {
-            validateInputValueImpl(inputValue, type.ofType, onError, hideSuggestions, path);
+            validateInputValueImpl(inputValue, type.ofType, onError, hideSuggestions, suggestionBudget, path);
         }
         else {
             let index = 0;
             for (const itemValue of inputValue) {
-                validateInputValueImpl(itemValue, type.ofType, onError, hideSuggestions, addPath(path, index++, undefined));
+                validateInputValueImpl(itemValue, type.ofType, onError, hideSuggestions, suggestionBudget, addPath(path, index++, undefined));
             }
         }
     }
@@ -54,7 +55,7 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
                 }
             }
             else {
-                validateInputValueImpl(fieldValue, field.type, onError, hideSuggestions, addPath(path, field.name, type.name));
+                validateInputValueImpl(fieldValue, field.type, onError, hideSuggestions, suggestionBudget, addPath(path, field.name, type.name));
             }
         }
         const fields = [];
@@ -63,9 +64,7 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
                 continue;
             }
             if (!Object.hasOwn(fieldDefs, fieldName)) {
-                const suggestion = hideSuggestions
-                    ? ''
-                    : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+                const suggestion = suggestInputField(fieldDefs, fieldName, hideSuggestions, suggestionBudget);
                 reportInvalidValue(onError, `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${inspect(inputValue)}.`, path);
                 continue;
             }
@@ -83,12 +82,14 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
         }
     }
     else {
-        assertLeafType(type);
+        const leafType = assertLeafType(type);
         let result;
         let caughtError;
         let originalError;
         try {
-            result = type.coerceInputValue(inputValue, hideSuggestions);
+            result = isEnumType(leafType)
+                ? leafType.coerceInputValue(inputValue, hideSuggestions, suggestionBudget)
+                : leafType.coerceInputValue(inputValue);
         }
         catch (error) {
             if (error instanceof GraphQLError) {
@@ -105,12 +106,18 @@ function validateInputValueImpl(inputValue, type, onError, hideSuggestions, path
         }
     }
 }
+function suggestInputField(fields, fieldName, hideSuggestions, budget) {
+    return hideSuggestions || budget.exhausted
+        ? ''
+        : didYouMean(suggestionList(fieldName, enumerableKeys(fields), budget));
+}
 function reportInvalidValue(onError, message, path, originalError) {
     onError(new GraphQLError(message, { originalError }), pathToArray(path));
 }
-export function validateInputLiteral(valueNode, type, onError, variables, fragmentVariableValues, hideSuggestions) {
+export function validateInputLiteral(valueNode, type, onError, variables, fragmentVariableValues, hideSuggestions, suggestionBudget = new SuggestionBudget()) {
     const context = {
         static: !variables && !fragmentVariableValues,
+        suggestionBudget,
         onError,
         variables,
         fragmentVariableValues,
@@ -195,9 +202,7 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         for (const fieldNode of fields) {
             const fieldName = fieldNode.name.value;
             if (!Object.hasOwn(fieldDefs, fieldName)) {
-                const suggestion = hideSuggestions
-                    ? ''
-                    : didYouMean(suggestionList(fieldName, Object.keys(fieldDefs)));
+                const suggestion = suggestInputField(fieldDefs, fieldName, hideSuggestions, context.suggestionBudget);
                 reportInvalidLiteral(context.onError, `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${print(valueNode)}.`, fieldNode, path);
             }
             else {
@@ -218,14 +223,20 @@ function validateInputLiteralImpl(context, valueNode, type, hideSuggestions, pat
         }
     }
     else {
-        assertLeafType(type);
+        const leafType = assertLeafType(type);
         let result;
         let caughtError;
         let originalError;
         try {
-            result = type.coerceInputLiteral
-                ? type.coerceInputLiteral(replaceVariables(valueNode, context.variables, context.fragmentVariableValues), hideSuggestions)
-                : type.parseLiteral(valueNode, undefined, hideSuggestions);
+            if (leafType.coerceInputLiteral) {
+                const literal = replaceVariables(valueNode, context.variables, context.fragmentVariableValues);
+                result = isEnumType(leafType)
+                    ? leafType.coerceInputLiteral(literal, hideSuggestions, context.suggestionBudget)
+                    : leafType.coerceInputLiteral(literal);
+            }
+            else {
+                result = leafType.parseLiteral(valueNode, undefined);
+            }
         }
         catch (error) {
             if (error instanceof GraphQLError) {

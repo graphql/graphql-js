@@ -605,33 +605,33 @@ export class GraphQLEnumType {
     parseValue(inputValue, hideSuggestions) {
         return this.coerceInputValue(inputValue, hideSuggestions);
     }
-    coerceInputValue(inputValue, hideSuggestions) {
+    coerceInputValue(inputValue, hideSuggestions, suggestionBudget) {
         if (typeof inputValue !== 'string') {
             const valueStr = inspect(inputValue);
             throw new GraphQLError(`Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
-                (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)));
+                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget));
         }
         const enumValue = this.getValue(inputValue);
         if (enumValue == null) {
             throw new GraphQLError(`Value "${inputValue}" does not exist in "${this.name}" enum.` +
-                (hideSuggestions ? '' : didYouMeanEnumValue(this, inputValue)));
+                didYouMeanEnumValue(this, inputValue, hideSuggestions, suggestionBudget));
         }
         return enumValue.value;
     }
     parseLiteral(valueNode, _variables, hideSuggestions) {
         return this.coerceInputLiteral(valueNode, hideSuggestions);
     }
-    coerceInputLiteral(valueNode, hideSuggestions) {
+    coerceInputLiteral(valueNode, hideSuggestions, suggestionBudget) {
         if (valueNode.kind !== Kind.ENUM) {
             const valueStr = print(valueNode);
             throw new GraphQLError(`Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-                (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         const enumValue = this.getValue(valueNode.value);
         if (enumValue == null) {
             const valueStr = print(valueNode);
             throw new GraphQLError(`Value "${valueStr}" does not exist in "${this.name}" enum.` +
-                (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)), { nodes: valueNode });
+                didYouMeanEnumValue(this, valueStr, hideSuggestions, suggestionBudget), { nodes: valueNode });
         }
         return enumValue.value;
     }
@@ -661,9 +661,11 @@ function defineEnumValues(parentEnum, values) {
     const valueMap = resolveObjMapThunk(values);
     return Object.entries(valueMap).map(([valueName, valueConfig]) => new GraphQLEnumValue(parentEnum, valueName, valueConfig));
 }
-function didYouMeanEnumValue(enumType, unknownValueStr) {
-    const allNames = enumType.getValues().map((value) => value.name);
-    const suggestedValues = suggestionList(unknownValueStr, allNames);
+function didYouMeanEnumValue(enumType, unknownValueStr, hideSuggestions, budget) {
+    if (hideSuggestions || budget?.exhausted) {
+        return '';
+    }
+    const suggestedValues = suggestionList(unknownValueStr, enumType.getValues(), budget);
     return didYouMean('the enum value', suggestedValues);
 }
 export class GraphQLEnumValue {

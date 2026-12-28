@@ -1,5 +1,6 @@
 /** @category Validation */
 import type { Maybe } from "../jsutils/Maybe.js";
+import { SuggestionBudget } from "../jsutils/suggestionList.js";
 import { GraphQLError } from "../error/GraphQLError.js";
 import type { GraphQLDefaultInput, GraphQLInputType } from "./definition.js";
 import type { GraphQLSchema } from "./schema.js";
@@ -45,4 +46,4 @@ export declare function validateSchema(schema: GraphQLSchema): ReadonlyArray<Gra
  */
 export declare function assertValidSchema(schema: GraphQLSchema): void;
 /** @internal */
-export declare function validateDefaultInput(defaultInput: GraphQLDefaultInput, inputType: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, hideSuggestions?: Maybe<boolean>): void;
+export declare function validateDefaultInput(defaultInput: GraphQLDefaultInput, inputType: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): void;

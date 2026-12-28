@@ -1,4 +1,6 @@
+import { concatIterables } from "../../jsutils/concatIterables.mjs";
 import { didYouMean } from "../../jsutils/didYouMean.mjs";
+import { enumerableKeys } from "../../jsutils/enumerableKeys.mjs";
 import { inspect } from "../../jsutils/inspect.mjs";
 import { invariant } from "../../jsutils/invariant.mjs";
 import { suggestionList } from "../../jsutils/suggestionList.mjs";
@@ -51,11 +53,7 @@ export function PossibleTypeExtensionsRule(context) {
         else {
             let suggestion = '';
             if (!context.hideSuggestions) {
-                const allTypeNames = [
-                    ...definedTypes.keys(),
-                    ...Object.keys(schema?.getTypeMap() ?? {}),
-                ];
-                suggestion = didYouMean(suggestionList(typeName, allTypeNames));
+                suggestion = didYouMean(suggestionList(typeName, concatIterables(definedTypes.keys(), enumerableKeys(schema?.getTypeMap() ?? {})), context.suggestionBudget));
             }
             context.reportError(new GraphQLError(`Cannot extend type "${typeName}" because it is not defined.` +
                 suggestion, { nodes: node.name }));

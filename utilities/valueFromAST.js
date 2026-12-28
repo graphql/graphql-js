@@ -104,7 +104,9 @@ function valueFromAST(valueNode, type, variables) {
     if ((0, definition_ts_1.isLeafType)(type)) {
         let result;
         try {
-            result = type.parseLiteral(valueNode, variables);
+            result = (0, definition_ts_1.isEnumType)(type)
+                ? type.parseLiteral(valueNode, variables, true)
+                : type.parseLiteral(valueNode, variables);
         }
         catch (_error) {
             return;

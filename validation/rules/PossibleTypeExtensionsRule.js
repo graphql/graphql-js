@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PossibleTypeExtensionsRule = PossibleTypeExtensionsRule;
+const concatIterables_ts_1 = require("../../jsutils/concatIterables.js");
 const didYouMean_ts_1 = require("../../jsutils/didYouMean.js");
+const enumerableKeys_ts_1 = require("../../jsutils/enumerableKeys.js");
 const inspect_ts_1 = require("../../jsutils/inspect.js");
 const invariant_ts_1 = require("../../jsutils/invariant.js");
 const suggestionList_ts_1 = require("../../jsutils/suggestionList.js");
@@ -54,11 +56,7 @@ function PossibleTypeExtensionsRule(context) {
         else {
             let suggestion = '';
             if (!context.hideSuggestions) {
-                const allTypeNames = [
-                    ...definedTypes.keys(),
-                    ...Object.keys(schema?.getTypeMap() ?? {}),
-                ];
-                suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, allTypeNames));
+                suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, (0, concatIterables_ts_1.concatIterables)(definedTypes.keys(), (0, enumerableKeys_ts_1.enumerableKeys)(schema?.getTypeMap() ?? {})), context.suggestionBudget));
             }
             context.reportError(new GraphQLError_ts_1.GraphQLError(`Cannot extend type "${typeName}" because it is not defined.` +
                 suggestion, { nodes: node.name }));

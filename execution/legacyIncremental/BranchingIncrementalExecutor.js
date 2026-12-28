@@ -6,6 +6,7 @@ const isSameSet_ts_1 = require("../../jsutils/isSameSet.js");
 const memoize1_ts_1 = require("../../jsutils/memoize1.js");
 const memoize2_ts_1 = require("../../jsutils/memoize2.js");
 const SetMap_ts_1 = require("../../jsutils/SetMap.js");
+const collectFields_ts_1 = require("../collectFields.js");
 const IncrementalExecutor_ts_1 = require("../incremental/IncrementalExecutor.js");
 const BranchingIncrementalPublisher_ts_1 = require("./BranchingIncrementalPublisher.js");
 const buildBranchingExecutionPlanFromInitial = (0, memoize1_ts_1.memoize1)((groupedFieldSet) => buildBranchingExecutionPlan(groupedFieldSet));
@@ -34,7 +35,7 @@ function buildBranchingExecutionPlan(originalGroupedFieldSet, parentDeferUsages 
     const groupedFieldSet = new AccumulatorMap_ts_1.AccumulatorMap();
     const newGroupedFieldSets = new SetMap_ts_1.SetMap();
     for (const [responseKey, fieldGroup] of originalGroupedFieldSet) {
-        for (const fieldDetails of fieldGroup) {
+        for (const fieldDetails of limitBranching(fieldGroup)) {
             const deferUsage = fieldDetails.deferUsage;
             const deferUsageSet = deferUsage === undefined
                 ? new Set()
@@ -52,5 +53,17 @@ function buildBranchingExecutionPlan(originalGroupedFieldSet, parentDeferUsages 
         groupedFieldSet,
         newGroupedFieldSets,
     };
+}
+function limitBranching(fields) {
+    if (fields.length === 1) {
+        return fields;
+    }
+    const groups = (0, collectFields_ts_1.countDeferGroups)(fields);
+    if (groups === 1) {
+        return fields;
+    }
+    const parentLimit = fields[0].maxGroupsPerField ?? collectFields_ts_1.DEFAULT_MAX_GROUPS_PER_FIELD;
+    const maxGroupsPerField = Math.floor(parentLimit / groups);
+    return fields.map((field) => ({ ...field, maxGroupsPerField }));
 }
 //# sourceMappingURL=BranchingIncrementalExecutor.js.map

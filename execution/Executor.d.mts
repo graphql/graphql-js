@@ -9,8 +9,7 @@ import type { GraphQLAbstractType, GraphQLLeafType, GraphQLList, GraphQLObjectTy
 import type { GraphQLSchema } from "../type/schema.mjs";
 import type { GraphQLExecuteRootSelectionSetContext, GraphQLResolveContext, MinimalTracingChannel } from "../diagnostics.mjs";
 import { AbortedGraphQLExecutionError } from "./AbortedGraphQLExecutionError.mjs";
-import type { DeferUsage, FieldDetailsList, GroupedFieldSet } from "./collectFields.mjs";
-import { collectSubfields as _collectSubfields } from "./collectFields.mjs";
+import type { DeferUsage, FieldDetailsList, GroupedFieldSet, SubfieldCollector } from "./collectFields.mjs";
 import type { SharedExecutionContext } from "./createSharedExecutionContext.mjs";
 import type { ValidatedExecutionArgs } from "./ExecutionArgs.mjs";
 import type { StreamUsage } from "./getStreamUsage.mjs";
@@ -44,9 +43,10 @@ import { ResolverAbortController } from "./ResolverAbortController.mjs";
  * type. Memoizing ensures the subfields are not repeatedly calculated, which
  * saves overhead when resolving lists of values.
  *
+ * @deprecated Use createSubfieldCollector() to create a cache per execution.
  * @internal
  */
-export declare const collectSubfields: (validatedExecutionArgs: ValidatedExecutionArgs, returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList) => ReturnType<typeof _collectSubfields>;
+export declare const collectSubfields: SubfieldCollector;
 /** @internal */
 export { getStreamUsage };
 declare class CollectedErrors {
@@ -178,7 +178,7 @@ TAlternativeInitialResponse = ExecutionResult> {
      * @internal
      */
     completeValue(returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<unknown>;
-    completePromisedValue(returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: PromiseLike<unknown>, positionContext: TPositionContext | undefined): Promise<unknown>;
+    completePromisedValue(returnType: GraphQLOutputType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: PromiseLike<unknown>, positionContext: TPositionContext | undefined): PromiseLike<unknown>;
     /** @internal */
     collectAsyncIterableValue(returnType: GraphQLList<GraphQLOutputType>, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, items: AsyncIterable<unknown>, positionContext: TPositionContext | undefined, list: PromiseWithResolvers<ReadonlyArray<unknown>>): Promise<void>;
     handleStream?(index: number, path: Path, iterator: ListIterator, streamUsage: StreamUsage, info: GraphQLResolveInfo, itemType: GraphQLOutputType): void;
@@ -216,7 +216,7 @@ TAlternativeInitialResponse = ExecutionResult> {
     completeObjectValue(returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, info: GraphQLResolveInfo, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
     invalidReturnTypeError(returnType: GraphQLObjectType, result: unknown, fieldDetailsList: FieldDetailsList): GraphQLError;
     collectAndExecuteSubfields(returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, path: Path, result: unknown, positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
-    executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, _newDeferUsages: ReadonlyArray<DeferUsage>, _positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
+    executeCollectedSubfields(parentType: GraphQLObjectType, sourceValue: unknown, path: Path | undefined, originalGroupedFieldSet: GroupedFieldSet, _newDeferUsages: ReadonlyArray<DeferUsage>, _fieldDetailsList: FieldDetailsList, _positionContext: TPositionContext | undefined): PromiseOrValue<ObjMap<unknown>>;
     addError(error: GraphQLError, path: Path | undefined, returnType?: GraphQLOutputType): void;
     cancelWorkAt(path: Path | undefined, error: GraphQLError): void;
     private isPathAborted;

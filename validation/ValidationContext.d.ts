@@ -1,5 +1,6 @@
 /** @category Validation Context */
 import type { Maybe } from "../jsutils/Maybe.js";
+import { SuggestionBudget } from "../jsutils/suggestionList.js";
 import type { GraphQLError } from "../error/GraphQLError.js";
 import type { DocumentNode, FragmentDefinitionNode, FragmentSpreadNode, OperationDefinitionNode, SelectionSetNode, VariableDefinitionNode, VariableNode } from "../language/ast.js";
 import type { ASTVisitor } from "../language/visitor.js";
@@ -27,6 +28,7 @@ export interface VariableUsage {
  */
 export declare class ASTValidationContext {
     private _remainingFragmentWork;
+    private _suggestionBudget;
     private _ast;
     private _onError;
     private _fragments;
@@ -34,6 +36,8 @@ export declare class ASTValidationContext {
     private _recursivelyReferencedFragments;
     constructor(ast: DocumentNode, onError: (error: GraphQLError) => void);
     get [Symbol.toStringTag](): string;
+    /** @internal */
+    get suggestionBudget(): SuggestionBudget;
     reportError(error: GraphQLError): void;
     getDocument(): DocumentNode;
     getFragment(name: string): Maybe<FragmentDefinitionNode>;

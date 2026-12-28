@@ -88,7 +88,9 @@ function coerceInputValue(inputValue, type) {
     }
     const leafType = (0, definition_ts_1.assertLeafType)(type);
     try {
-        return leafType.coerceInputValue(inputValue);
+        return (0, definition_ts_1.isEnumType)(leafType)
+            ? leafType.coerceInputValue(inputValue, true)
+            : leafType.coerceInputValue(inputValue);
     }
     catch (_error) {
     }
@@ -183,9 +185,13 @@ function coerceInputLiteral(valueNode, type, variableValues, fragmentVariableVal
     }
     const leafType = (0, definition_ts_1.assertLeafType)(type);
     try {
-        return leafType.coerceInputLiteral
-            ? leafType.coerceInputLiteral((0, replaceVariables_ts_1.replaceVariables)(valueNode, variableValues, fragmentVariableValues))
-            : leafType.parseLiteral(valueNode, variableValues?.coerced);
+        if (leafType.coerceInputLiteral) {
+            const literal = (0, replaceVariables_ts_1.replaceVariables)(valueNode, variableValues, fragmentVariableValues);
+            return (0, definition_ts_1.isEnumType)(leafType)
+                ? leafType.coerceInputLiteral(literal, true)
+                : leafType.coerceInputLiteral(literal);
+        }
+        return leafType.parseLiteral(valueNode, variableValues?.coerced);
     }
     catch (_error) {
     }

@@ -17,6 +17,15 @@ const buildExecutionPlan_ts_1 = require("./buildExecutionPlan.js");
 const Computation_ts_1 = require("./Computation.js");
 const IncrementalPublisher_ts_1 = require("./IncrementalPublisher.js");
 const Queue_ts_1 = require("./Queue.js");
+const getInheritedDeferUsages = (0, memoize1_ts_1.memoize1)((fieldDetailsList) => {
+    const usages = new Set();
+    for (const { deferUsage } of fieldDetailsList) {
+        if (deferUsage) {
+            usages.add(deferUsage);
+        }
+    }
+    return usages;
+});
 const buildExecutionPlanFromInitial = (0, memoize1_ts_1.memoize1)((groupedFieldSet) => (0, buildExecutionPlan_ts_1.buildExecutionPlan)(groupedFieldSet));
 const buildExecutionPlanFromDeferred = (0, memoize2_ts_1.memoize2)((groupedFieldSet, deferUsageSet) => (0, buildExecutionPlan_ts_1.buildExecutionPlan)(groupedFieldSet, deferUsageSet));
 class IncrementalExecutor extends Executor_ts_1.Executor {
@@ -66,7 +75,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
         if (!(this.validatedExecutionArgs.operation.operation !==
             ast_ts_1.OperationTypeNode.SUBSCRIPTION))
             (0, invariant_ts_1.invariant)(false, '`@defer` directive not supported on subscription operations. Disable `@defer` by setting the `if` argument to `false`.');
-        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, undefined, undefined);
+        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages);
         const { groupedFieldSet, newGroupedFieldSets } = this.buildRootExecutionPlan(originalGroupedFieldSet);
         const data = this.executeRootGroupedFieldSet(rootType, rootValue, groupedFieldSet, serially, newDeliveryGroupMap);
         this.getOrCreateIncrementalWork().groups.push(...newDeliveryGroups);
@@ -81,7 +90,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
     buildRootExecutionPlan(originalGroupedFieldSet) {
         return buildExecutionPlanFromInitial(originalGroupedFieldSet);
     }
-    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, newDeferUsages, deliveryGroupMap) {
+    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, newDeferUsages, fieldDetailsList, deliveryGroupMap) {
         if (newDeferUsages.length > 0) {
             if (!(this.validatedExecutionArgs.operation.operation !==
                 ast_ts_1.OperationTypeNode.SUBSCRIPTION))
@@ -90,7 +99,7 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
         if (deliveryGroupMap === undefined && newDeferUsages.length === 0) {
             return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, deliveryGroupMap);
         }
-        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path);
+        const { newDeliveryGroups, newDeliveryGroupMap } = this.getNewDeliveryGroupMap(newDeferUsages, fieldDetailsList, deliveryGroupMap, path);
         const { groupedFieldSet, newGroupedFieldSets } = this.buildSubExecutionPlan(originalGroupedFieldSet);
         const data = this.executeFields(parentType, sourceValue, path, groupedFieldSet, newDeliveryGroupMap);
         if (newDeliveryGroups.length > 0) {
@@ -178,12 +187,17 @@ class IncrementalExecutor extends Executor_ts_1.Executor {
             return !collectedErrors.hasNulledPosition(taskOrStream.path);
         }
     }
-    getNewDeliveryGroupMap(newDeferUsages, deliveryGroupMap, path) {
+    getNewDeliveryGroupMap(newDeferUsages, fieldDetailsList, deliveryGroupMap, path) {
         const newDeliveryGroups = [];
         if (deliveryGroupMap !== undefined && newDeferUsages.length === 0) {
             return { newDeliveryGroups, newDeliveryGroupMap: deliveryGroupMap };
         }
-        const newDeliveryGroupMap = new Map(deliveryGroupMap);
+        const newDeliveryGroupMap = new Map();
+        if (fieldDetailsList !== undefined && deliveryGroupMap !== undefined) {
+            for (const deferUsage of getInheritedDeferUsages(fieldDetailsList)) {
+                newDeliveryGroupMap.set(deferUsage, deliveryGroupFromDeferUsage(deferUsage, deliveryGroupMap));
+            }
+        }
         for (const newDeferUsage of newDeferUsages) {
             const parentDeferUsage = newDeferUsage.parentDeferUsage;
             const parent = parentDeferUsage === undefined

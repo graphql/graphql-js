@@ -8,6 +8,7 @@ import { isObjectLike } from "../jsutils/isObjectLike.mjs";
 import { keyMap } from "../jsutils/keyMap.mjs";
 import { mapValue } from "../jsutils/mapValue.mjs";
 import { printPathArray } from "../jsutils/printPathArray.mjs";
+import { SuggestionBudget } from "../jsutils/suggestionList.mjs";
 import { GraphQLError } from "../error/GraphQLError.mjs";
 import { OperationTypeNode } from "../language/ast.mjs";
 import { Kind } from "../language/kinds.mjs";
@@ -38,6 +39,7 @@ export function assertValidSchema(schema) {
 }
 class SchemaValidationContext {
     constructor(schema) {
+        this.suggestionBudget = new SuggestionBudget();
         this._errors = [];
         this.schema = schema;
     }
@@ -119,7 +121,7 @@ function validateDefaultValue(context, inputValue) {
     const errors = [];
     validateDefaultInput(defaultInput, inputValue.type, (error, path) => {
         errors.push([error, path]);
-    });
+    }, undefined, context.suggestionBudget);
     if (errors.length === 0) {
         return;
     }
@@ -129,7 +131,7 @@ function validateDefaultValue(context, inputValue) {
             const uncoercedErrors = [];
             validateInputValue(uncoercedValue, inputValue.type, (error, path) => {
                 uncoercedErrors.push([error, path]);
-            });
+            }, undefined, context.suggestionBudget);
             if (uncoercedErrors.length === 0) {
                 context.reportError(`${inputValue} has invalid default value: ${inspect(defaultInput.value)}. Did you mean: ${inspect(uncoercedValue)}?`, inputValue.astNode?.defaultValue);
                 return;
@@ -142,12 +144,12 @@ function validateDefaultValue(context, inputValue) {
         context.reportError(`${inputValue} has invalid default value${printPathArray(path)}: ${error.message}`, error.nodes ?? inputValue.astNode?.defaultValue);
     }
 }
-export function validateDefaultInput(defaultInput, inputType, onError, hideSuggestions) {
+export function validateDefaultInput(defaultInput, inputType, onError, hideSuggestions, suggestionBudget = new SuggestionBudget()) {
     if (defaultInput.literal) {
-        validateInputLiteral(defaultInput.literal, inputType, onError, undefined, undefined, hideSuggestions);
+        validateInputLiteral(defaultInput.literal, inputType, onError, undefined, undefined, hideSuggestions, suggestionBudget);
         return;
     }
-    validateInputValue(defaultInput.value, inputType, onError, hideSuggestions);
+    validateInputValue(defaultInput.value, inputType, onError, hideSuggestions, suggestionBudget);
 }
 function uncoerceDefaultValue(value, type) {
     if (isNonNullType(type)) {

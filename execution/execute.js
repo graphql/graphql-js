@@ -332,7 +332,8 @@ function executeSubscription(validatedExecutionArgs) {
     if (rootType == null) {
         throw new GraphQLError_ts_1.GraphQLError('Schema is not configured to execute subscription operation.', { nodes: operation });
     }
-    const { groupedFieldSet } = (0, collectFields_ts_1.collectFields)(schema, fragments, variableValues, rootType, operation.selectionSet, hideSuggestions);
+    const sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(() => externalAbortSignal);
+    const { groupedFieldSet } = (0, collectFields_ts_1.collectFields)(schema, fragments, variableValues, rootType, operation.selectionSet, hideSuggestions, undefined, undefined, sharedExecutionContext.suggestionBudget);
     if (groupedFieldSet.size !== 1) {
         throw new GraphQLError_ts_1.GraphQLError('Subscription must select exactly one top level field.', { nodes: operation.selectionSet });
     }
@@ -346,12 +347,11 @@ function executeSubscription(validatedExecutionArgs) {
     if (!fieldDef) {
         throw new GraphQLError_ts_1.GraphQLError(`The subscription field "${fieldName}" is not defined.`, { nodes: fieldNodes });
     }
-    const sharedExecutionContext = (0, createSharedExecutionContext_ts_1.createSharedExecutionContext)(() => externalAbortSignal);
     const path = (0, Path_ts_1.addPath)(undefined, responseName, rootType.name);
     const info = (0, buildResolveInfo_ts_1.buildResolveInfo)(validatedExecutionArgs, fieldDef, fieldNodes, rootType, path, sharedExecutionContext.getAbortSignal, sharedExecutionContext.getAsyncHelpers);
     try {
         externalAbortSignal?.throwIfAborted();
-        const args = (0, values_ts_1.getArgumentValues)(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions);
+        const args = (0, values_ts_1.getArgumentValues)(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions, sharedExecutionContext.suggestionBudget);
         const resolveFn = fieldDef.subscribe ?? validatedExecutionArgs.subscribeFieldResolver;
         const result = resolveFn(rootValue, args, contextValue, info);
         if ((0, isPromise_ts_1.isPromiseLike)(result)) {

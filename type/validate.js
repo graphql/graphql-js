@@ -13,6 +13,7 @@ const isObjectLike_ts_1 = require("../jsutils/isObjectLike.js");
 const keyMap_ts_1 = require("../jsutils/keyMap.js");
 const mapValue_ts_1 = require("../jsutils/mapValue.js");
 const printPathArray_ts_1 = require("../jsutils/printPathArray.js");
+const suggestionList_ts_1 = require("../jsutils/suggestionList.js");
 const GraphQLError_ts_1 = require("../error/GraphQLError.js");
 const ast_ts_1 = require("../language/ast.js");
 const kinds_ts_1 = require("../language/kinds.js");
@@ -43,6 +44,7 @@ function assertValidSchema(schema) {
 }
 class SchemaValidationContext {
     constructor(schema) {
+        this.suggestionBudget = new suggestionList_ts_1.SuggestionBudget();
         this._errors = [];
         this.schema = schema;
     }
@@ -124,7 +126,7 @@ function validateDefaultValue(context, inputValue) {
     const errors = [];
     validateDefaultInput(defaultInput, inputValue.type, (error, path) => {
         errors.push([error, path]);
-    });
+    }, undefined, context.suggestionBudget);
     if (errors.length === 0) {
         return;
     }
@@ -134,7 +136,7 @@ function validateDefaultValue(context, inputValue) {
             const uncoercedErrors = [];
             (0, validateInputValue_ts_1.validateInputValue)(uncoercedValue, inputValue.type, (error, path) => {
                 uncoercedErrors.push([error, path]);
-            });
+            }, undefined, context.suggestionBudget);
             if (uncoercedErrors.length === 0) {
                 context.reportError(`${inputValue} has invalid default value: ${(0, inspect_ts_1.inspect)(defaultInput.value)}. Did you mean: ${(0, inspect_ts_1.inspect)(uncoercedValue)}?`, inputValue.astNode?.defaultValue);
                 return;
@@ -147,12 +149,12 @@ function validateDefaultValue(context, inputValue) {
         context.reportError(`${inputValue} has invalid default value${(0, printPathArray_ts_1.printPathArray)(path)}: ${error.message}`, error.nodes ?? inputValue.astNode?.defaultValue);
     }
 }
-function validateDefaultInput(defaultInput, inputType, onError, hideSuggestions) {
+function validateDefaultInput(defaultInput, inputType, onError, hideSuggestions, suggestionBudget = new suggestionList_ts_1.SuggestionBudget()) {
     if (defaultInput.literal) {
-        (0, validateInputValue_ts_1.validateInputLiteral)(defaultInput.literal, inputType, onError, undefined, undefined, hideSuggestions);
+        (0, validateInputValue_ts_1.validateInputLiteral)(defaultInput.literal, inputType, onError, undefined, undefined, hideSuggestions, suggestionBudget);
         return;
     }
-    (0, validateInputValue_ts_1.validateInputValue)(defaultInput.value, inputType, onError, hideSuggestions);
+    (0, validateInputValue_ts_1.validateInputValue)(defaultInput.value, inputType, onError, hideSuggestions, suggestionBudget);
 }
 function uncoerceDefaultValue(value, type) {
     if ((0, definition_ts_1.isNonNullType)(type)) {

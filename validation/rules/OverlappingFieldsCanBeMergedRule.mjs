@@ -1,10 +1,14 @@
+import { AccumulatorMap } from "../../jsutils/AccumulatorMap.mjs";
 import { inspect } from "../../jsutils/inspect.mjs";
+import { memoize1 } from "../../jsutils/memoize1.mjs";
+import { memoize3 } from "../../jsutils/memoize3.mjs";
 import { GraphQLError } from "../../error/GraphQLError.mjs";
 import { isNode } from "../../language/ast.mjs";
 import { Kind } from "../../language/kinds.mjs";
 import { print } from "../../language/printer.mjs";
 import { getNamedType, isCompositeType, isLeafType, isListType, isNonNullType, isObjectType, } from "../../type/definition.mjs";
 import { typeFromAST } from "../../utilities/typeFromAST.mjs";
+import { getFragmentGraph } from "../getFragmentGraph.mjs";
 import { validationAbortedError } from "../validationAbortedError.mjs";
 const MAX_CONFLICT_DETAIL_LENGTH = 1000;
 const MAX_CONFLICT_NODES = 20;
@@ -12,12 +16,12 @@ const MAX_FRAGMENT_ARGUMENT_SIZE = 256;
 const MAX_COMPLEXITY_BUDGET = 500_000;
 export function OverlappingFieldsCanBeMergedRule(validationContext) {
     const ruleContext = {
-        comparedFieldsAndFragmentPairs: new Map(),
-        comparedFragmentPairs: new Map(),
+        comparedSelectionsAndFragmentPairs: new OrderedPairSet(),
+        comparedFragmentPairs: new PairSet(),
         cachedCollectFieldsResults: new Map(),
         valueInfoByNode: new Map(),
-        fragmentSpreadInfoByNode: new Map(),
         fragmentSpreadInfoByKey: new Map(),
+        hasOnlyCompatibleSimpleFields: memoize1((fields) => fields.every((field) => areCompatibleSimpleFields(ruleContext, fields[0], field))),
         remainingComplexityBudget: MAX_COMPLEXITY_BUDGET,
     };
     let fragmentScope;
@@ -26,7 +30,10 @@ export function OverlappingFieldsCanBeMergedRule(validationContext) {
             enter(node) {
                 const fragmentName = node.name.value;
                 const fragmentSignature = validationContext.getFragmentSignatureByName()(fragmentName);
-                fragmentScope = getVariableScope(fragmentSignature);
+                fragmentScope =
+                    fragmentSignature && fragmentSignature.variableDefinitions.size !== 0
+                        ? fragmentSignature
+                        : undefined;
             },
             leave() {
                 fragmentScope = undefined;
@@ -54,171 +61,179 @@ function findConflictsWithinSelectionSet(validationContext, ruleContext, parentT
     if (collectFieldsResult.spreads.length !== 0 &&
         (collectFieldsResult.groupedFieldSet.size !== 0 ||
             collectFieldsResult.spreads.length > 1)) {
-        const fragmentSpreads = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult, scope);
-        for (let i = 0; i < fragmentSpreads.length; i++) {
-            collectConflictsBetweenFieldsAndFragment(validationContext, ruleContext, conflicts, false, collectFieldsResult, scope, fragmentSpreads[i]);
-            for (let j = i + 1; j < fragmentSpreads.length; j++) {
-                collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, false, fragmentSpreads[i], fragmentSpreads[j]);
+        const selections = getScopedSelections(ruleContext, collectFieldsResult, scope);
+        forEachPairWithin(selections.spreadsByName, (_name, first, second) => collectSpreadConflict(validationContext, ruleContext, first, scope, second, scope), hasOnlySimpleSpreads);
+        const { scopedFragments } = selections;
+        for (let i = 0; i < scopedFragments.length; i++) {
+            collectConflictsBetweenSelectionsAndFragment(validationContext, ruleContext, conflicts, false, selections, scopedFragments[i]);
+            for (let j = i + 1; j < scopedFragments.length; j++) {
+                collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, false, scopedFragments[i], scopedFragments[j]);
             }
         }
     }
     return conflicts;
 }
-function collectConflictsBetweenFieldsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult, scope, fragmentSpread) {
+function collectConflictsBetweenSelectionsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections, fragment) {
     spendComplexityBudget(ruleContext, 1);
-    if (collectFieldsResult.groupedFieldSet.size === 0) {
+    if (selections.fields.size === 0 &&
+        (areMutuallyExclusive || selections.spreadsByName.size === 0)) {
         return;
     }
-    const fragment = fragmentSpread.definition;
-    let byFragmentScope = ruleContext.comparedFieldsAndFragmentPairs.get(scope);
-    if (byFragmentScope === undefined) {
-        byFragmentScope = new Map();
-        ruleContext.comparedFieldsAndFragmentPairs.set(scope, byFragmentScope);
-    }
-    let comparedFieldsAndFragmentPairs = byFragmentScope.get(fragmentSpread.scope);
-    if (comparedFieldsAndFragmentPairs === undefined) {
-        comparedFieldsAndFragmentPairs = new OrderedPairSet();
-        byFragmentScope.set(fragmentSpread.scope, comparedFieldsAndFragmentPairs);
-    }
-    if (comparedFieldsAndFragmentPairs.has(collectFieldsResult, fragment, areMutuallyExclusive)) {
+    const comparedPairs = ruleContext.comparedSelectionsAndFragmentPairs;
+    if (comparedPairs.has(selections, fragment, areMutuallyExclusive)) {
         return;
     }
-    comparedFieldsAndFragmentPairs.add(collectFieldsResult, fragment, areMutuallyExclusive);
-    if (!fragment) {
+    comparedPairs.add(selections, fragment, areMutuallyExclusive);
+    const fragmentSelections = collectFragmentSelections(validationContext, ruleContext, fragment);
+    if (selections === fragmentSelections) {
         return;
     }
-    const collectFieldsResult2 = collectFragmentFields(validationContext, ruleContext, fragment);
-    const referencedFragmentSpreads = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult2, fragmentSpread.scope);
-    if (collectFieldsResult === collectFieldsResult2 &&
-        scope === fragmentSpread.scope) {
-        return;
-    }
-    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult, scope, collectFieldsResult2, fragmentSpread.scope);
-    for (const referencedFragmentSpread of referencedFragmentSpreads) {
-        collectConflictsBetweenFieldsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult, scope, referencedFragmentSpread);
+    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections, fragmentSelections);
+    for (const referencedFragment of fragmentSelections.scopedFragments) {
+        collectConflictsBetweenSelectionsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections, referencedFragment);
     }
 }
-function collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, fragmentSpread1, fragmentSpread2) {
-    const fragment1 = fragmentSpread1.definition;
-    const fragment2 = fragmentSpread2.definition;
-    const scope1 = fragmentSpread1.scope;
-    const scope2 = fragmentSpread2.scope;
+function collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, firstFragment, secondFragment) {
     spendComplexityBudget(ruleContext, 2);
-    if (fragment1 === fragment2 && scope1 === scope2) {
+    if (firstFragment.definition === secondFragment.definition) {
         return;
     }
-    let byScope = ruleContext.comparedFragmentPairs.get(scope1);
-    let comparedFragmentPairs = byScope?.get(scope2) ??
-        ruleContext.comparedFragmentPairs.get(scope2)?.get(scope1);
-    if (comparedFragmentPairs === undefined) {
-        if (byScope === undefined) {
-            byScope = new Map();
-            ruleContext.comparedFragmentPairs.set(scope1, byScope);
-        }
-        comparedFragmentPairs = new PairSet();
-        byScope.set(scope2, comparedFragmentPairs);
-    }
-    if (fragment1 === fragment2) {
-        if (areMutuallyExclusive) {
-            return;
-        }
-        if (comparedFragmentPairs.has(fragment1, fragment2, false)) {
-            return;
-        }
-        comparedFragmentPairs.add(fragment1, fragment2, false);
-        validationContext.reportError(new GraphQLError(`Spreads "${maybeAbbreviate(fragmentSpread1.node.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, fragmentSpread1.node)} and ${getFragmentSpreadDescription(ruleContext, fragmentSpread2.node)} have different fragment arguments.`, { nodes: [fragmentSpread1.node, fragmentSpread2.node] }));
+    const { comparedFragmentPairs } = ruleContext;
+    if (comparedFragmentPairs.has(firstFragment, secondFragment, areMutuallyExclusive)) {
         return;
     }
-    if (comparedFragmentPairs.has(fragment1, fragment2, areMutuallyExclusive)) {
-        return;
+    comparedFragmentPairs.add(firstFragment, secondFragment, areMutuallyExclusive);
+    const selections1 = collectFragmentSelections(validationContext, ruleContext, firstFragment);
+    const selections2 = collectFragmentSelections(validationContext, ruleContext, secondFragment);
+    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections1, selections2);
+    for (const referencedFragment2 of selections2.scopedFragments) {
+        collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, firstFragment, referencedFragment2);
     }
-    comparedFragmentPairs.add(fragment1, fragment2, areMutuallyExclusive);
-    if (!fragment1 || !fragment2) {
-        return;
-    }
-    const collectFieldsResult1 = collectFragmentFields(validationContext, ruleContext, fragment1);
-    const referencedFragmentSpreads1 = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult1, fragmentSpread1.scope);
-    const collectFieldsResult2 = collectFragmentFields(validationContext, ruleContext, fragment2);
-    const referencedFragmentSpreads2 = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult2, fragmentSpread2.scope);
-    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult1, fragmentSpread1.scope, collectFieldsResult2, fragmentSpread2.scope);
-    for (const referencedFragmentSpread2 of referencedFragmentSpreads2) {
-        collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, fragmentSpread1, referencedFragmentSpread2);
-    }
-    for (const referencedFragmentSpread1 of referencedFragmentSpreads1) {
-        collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, referencedFragmentSpread1, fragmentSpread2);
+    for (const referencedFragment1 of selections1.scopedFragments) {
+        collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, referencedFragment1, secondFragment);
     }
 }
 function findConflictsBetweenSubSelectionSets(validationContext, ruleContext, areMutuallyExclusive, parentType1, selectionSet1, scope1, parentType2, selectionSet2, scope2) {
     const conflicts = [];
     const collectFieldsResult1 = collectFields(validationContext, ruleContext, parentType1, selectionSet1);
-    const fragmentSpreads1 = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult1, scope1);
+    const selections1 = getScopedSelections(ruleContext, collectFieldsResult1, scope1);
     const collectFieldsResult2 = collectFields(validationContext, ruleContext, parentType2, selectionSet2);
-    const fragmentSpreads2 = getFragmentSpreads(validationContext, ruleContext, collectFieldsResult2, scope2);
-    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult1, scope1, collectFieldsResult2, scope2);
-    for (const fragmentSpread2 of fragmentSpreads2) {
-        collectConflictsBetweenFieldsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult1, scope1, fragmentSpread2);
+    const selections2 = getScopedSelections(ruleContext, collectFieldsResult2, scope2);
+    collectConflictsBetween(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections1, selections2);
+    for (const fragment2 of selections2.scopedFragments) {
+        collectConflictsBetweenSelectionsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections1, fragment2);
     }
-    for (const fragmentSpread1 of fragmentSpreads1) {
-        collectConflictsBetweenFieldsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, collectFieldsResult2, scope2, fragmentSpread1);
+    for (const fragment1 of selections1.scopedFragments) {
+        collectConflictsBetweenSelectionsAndFragment(validationContext, ruleContext, conflicts, areMutuallyExclusive, selections2, fragment1);
     }
-    for (const fragmentSpread1 of fragmentSpreads1) {
-        for (const fragmentSpread2 of fragmentSpreads2) {
-            collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, fragmentSpread1, fragmentSpread2);
+    for (const fragment1 of selections1.scopedFragments) {
+        for (const fragment2 of selections2.scopedFragments) {
+            collectConflictsBetweenFragments(validationContext, ruleContext, conflicts, areMutuallyExclusive, fragment1, fragment2);
         }
     }
     return conflicts;
 }
 function collectConflictsWithin(validationContext, ruleContext, conflicts, collectFieldsResult, scope) {
-    for (const [responseName, fieldDetailsList,] of collectFieldsResult.groupedFieldSet.entries()) {
-        if (fieldDetailsList.length > 1) {
-            for (let i = 0; i < fieldDetailsList.length; i++) {
-                for (let j = i + 1; j < fieldDetailsList.length; j++) {
-                    const conflict = findConflict(validationContext, ruleContext, false, responseName, fieldDetailsList[i], scope, fieldDetailsList[j], scope);
-                    if (conflict) {
-                        conflicts.push(conflict);
-                    }
-                }
+    forEachPairWithin(collectFieldsResult.groupedFieldSet, (responseName, field1, field2) => {
+        const conflict = findConflict(validationContext, ruleContext, false, responseName, field1, scope, field2, scope);
+        if (conflict) {
+            conflicts.push(conflict);
+        }
+    }, ruleContext.hasOnlyCompatibleSimpleFields);
+}
+function forEachPairWithin(groups, visit, canSkipGroup) {
+    for (const [name, selections] of groups) {
+        if (selections.length < 2 || canSkipGroup(selections)) {
+            continue;
+        }
+        for (let i = 0; i < selections.length; i++) {
+            for (let j = i + 1; j < selections.length; j++) {
+                visit(name, selections[i], selections[j]);
             }
         }
     }
 }
-function collectConflictsBetween(validationContext, ruleContext, conflicts, parentFieldsAreMutuallyExclusive, collectFieldsResult1, scope1, collectFieldsResult2, scope2) {
-    if (collectFieldsResult1.groupedFieldSet.size === 0 ||
-        collectFieldsResult2.groupedFieldSet.size === 0) {
+function collectConflictsBetween(validationContext, ruleContext, conflicts, parentFieldsAreMutuallyExclusive, first, second) {
+    forEachPairBetween(ruleContext, first.fields, second.fields, (responseName, field1, field2) => {
+        const conflict = findConflict(validationContext, ruleContext, parentFieldsAreMutuallyExclusive, responseName, field1, first.scope, field2, second.scope);
+        if (conflict) {
+            conflicts.push(conflict);
+        }
+    }, (left, right) => areCompatibleSimpleFields(ruleContext, left[0], right[0]) &&
+        (left.length === 1 || ruleContext.hasOnlyCompatibleSimpleFields(left)) &&
+        (right.length === 1 || ruleContext.hasOnlyCompatibleSimpleFields(right)));
+    if (!parentFieldsAreMutuallyExclusive) {
+        forEachPairBetween(ruleContext, first.spreadsByName, second.spreadsByName, (_name, spread1, spread2) => collectSpreadConflict(validationContext, ruleContext, spread1, first.scope, spread2, second.scope), (left, right) => hasOnlySimpleSpreads(left) && hasOnlySimpleSpreads(right));
+    }
+}
+function forEachPairBetween(ruleContext, first, second, visit, canSkipGroups) {
+    if (first.size === 0 || second.size === 0) {
         return;
     }
-    for (const { responseName, fieldDetailsList1, fieldDetailsList2, } of getOverlappingFields(ruleContext, collectFieldsResult1, collectFieldsResult2)) {
-        for (const fieldDetails1 of fieldDetailsList1) {
-            for (const fieldDetails2 of fieldDetailsList2) {
-                const conflict = findConflict(validationContext, ruleContext, parentFieldsAreMutuallyExclusive, responseName, fieldDetails1, scope1, fieldDetails2, scope2);
-                if (conflict) {
-                    conflicts.push(conflict);
-                }
+    const overlaps = getOverlappingGroups(ruleContext, first, second);
+    for (const group of overlaps) {
+        if (canSkipGroups(group.first, group.second)) {
+            spendComplexityBudget(ruleContext, 1);
+            continue;
+        }
+        for (const selection1 of group.first) {
+            for (const selection2 of group.second) {
+                visit(group.name, selection1, selection2);
             }
         }
     }
 }
-function getOverlappingFields(ruleContext, collectFieldsResult1, collectFieldsResult2) {
-    const byCollectFieldsResult = (collectFieldsResult1.overlappingFields ??=
-        new Map());
-    const cached = byCollectFieldsResult.get(collectFieldsResult2);
+function getOverlappingGroups(ruleContext, first, second) {
+    const cache = (first.overlaps ??= new Map());
+    const cached = cache.get(second);
     if (cached !== undefined) {
         return cached;
     }
-    const overlappingFields = [];
-    for (const [responseName, fieldDetailsList1,] of collectFieldsResult1.groupedFieldSet.entries()) {
+    const overlaps = [];
+    for (const [name, selections] of first) {
         spendComplexityBudget(ruleContext, 1);
-        const fieldDetailsList2 = collectFieldsResult2.groupedFieldSet.get(responseName);
-        if (fieldDetailsList2 != null) {
-            overlappingFields.push({
-                responseName,
-                fieldDetailsList1,
-                fieldDetailsList2,
-            });
+        const other = second.get(name);
+        if (other !== undefined) {
+            overlaps.push({ name, first: selections, second: other });
         }
     }
-    byCollectFieldsResult.set(collectFieldsResult2, overlappingFields);
-    return overlappingFields;
+    cache.set(second, overlaps);
+    return overlaps;
+}
+function isSimpleSpread(spread) {
+    return spread.arguments === undefined;
+}
+const hasOnlySimpleSpreads = memoize1((group) => group.every(isSimpleSpread));
+function collectSpreadConflict(validationContext, ruleContext, first, firstScope, second, secondScope) {
+    spendComplexityBudget(ruleContext, 1);
+    const comparison = compareSpreadArguments(ruleContext, first, second);
+    if (!sameArguments(ruleContext, comparison, firstScope, secondScope)) {
+        const reason = comparison.sameStructure
+            ? 'reference variables from different scopes'
+            : 'have different fragment arguments';
+        reportSpreadConflict(validationContext, ruleContext, first.node, second.node, reason);
+    }
+}
+const compareSpreadArguments = memoize3((ruleContext, first, second) => compareArguments(ruleContext, first.arguments, second.arguments));
+function reportSpreadConflict(validationContext, ruleContext, node1, node2, reason) {
+    const reported = (ruleContext.reportedSpreadPairs ??= new PairSet());
+    if (reported.has(node1, node2)) {
+        return;
+    }
+    reported.add(node1, node2);
+    validationContext.reportError(new GraphQLError(`Spreads "${maybeAbbreviate(node1.name.value)}" conflict because ${getFragmentSpreadDescription(ruleContext, node1)} and ${getFragmentSpreadDescription(ruleContext, node2)} ${reason}.`, { nodes: [node1, node2] }));
+}
+function areCompatibleSimpleFields(ruleContext, first, second) {
+    if (!first.isSimpleLeaf ||
+        !second.isSimpleLeaf ||
+        first.node.name.value !== second.node.name.value) {
+        return false;
+    }
+    const type1 = first.definition?.type;
+    const type2 = second.definition?.type;
+    return type1 === undefined || type2 === undefined
+        ? type1 === type2
+        : !doTypesConflict(ruleContext, type1, type2);
 }
 function findConflict(validationContext, ruleContext, parentFieldsAreMutuallyExclusive, responseName, fieldDetails1, scope1, fieldDetails2, scope2) {
     const { parentType: parentType1, node: node1, definition: def1, streamDirective: streamDirective1, } = fieldDetails1;
@@ -228,10 +243,7 @@ function findConflict(validationContext, ruleContext, parentFieldsAreMutuallyExc
             isObjectType(parentType1) &&
             isObjectType(parentType2));
     spendComplexityBudget(ruleContext, 2);
-    if (fieldDetails1.isSimpleLeaf &&
-        fieldDetails2.isSimpleLeaf &&
-        def1?.type === def2?.type &&
-        node1.name.value === node2.name.value) {
+    if (areCompatibleSimpleFields(ruleContext, fieldDetails1, fieldDetails2)) {
         return;
     }
     const fieldInfo1 = getFieldInfo(fieldDetails1);
@@ -255,9 +267,16 @@ function findConflict(validationContext, ruleContext, parentFieldsAreMutuallyExc
         }
         const comparedArguments = (comparison.arguments ??= compareArguments(ruleContext, fieldInfo1.arguments, fieldInfo2.arguments));
         if (!sameArguments(ruleContext, comparedArguments, scope1, scope2)) {
+            let reason = 'they have differing arguments';
+            if (comparedArguments.sameStructure) {
+                reason =
+                    scope1 && scope1.definition === scope2?.definition
+                        ? `their arguments use a variable from spreads of "${maybeAbbreviate(scope1.definition.name.value)}" with different fragment arguments`
+                        : 'their arguments reference variables from different scopes';
+            }
             return {
                 responseName,
-                reason: 'they have differing arguments',
+                reason,
                 fields1: [node1],
                 fields2: [node2],
             };
@@ -298,43 +317,43 @@ function getFieldInfo(fieldDetails) {
     return (fieldDetails.info ??= {
         comparisons: new Map(),
         namedType: getNamedType(fieldDetails.definition?.type),
-        arguments: getArgumentInfo(fieldDetails.node.arguments),
-        streamArguments: getArgumentInfo(fieldDetails.streamDirective?.arguments),
+        arguments: getSortedArguments(fieldDetails.node.arguments),
+        streamArguments: getSortedArguments(fieldDetails.streamDirective?.arguments),
     });
 }
-function getArgumentInfo(args) {
+function getSortedArguments(args) {
     if (args === undefined || args.length === 0) {
         return;
     }
-    const values = new Map();
-    for (const { name, value } of args) {
-        values.set(name.value, value);
-    }
-    return {
-        nodes: args,
-        values,
-    };
+    return args.length === 1 ? args : args.slice().sort(compareByName);
 }
-function compareArguments(ruleContext, argumentInfo1, argumentInfo2) {
+function compareByName(first, second) {
+    if (first.name.value === second.name.value) {
+        return 0;
+    }
+    return first.name.value < second.name.value ? -1 : 1;
+}
+function compareArguments(ruleContext, args1, args2) {
     const valuesWithVariables = [];
-    if (argumentInfo1 === undefined) {
+    if (args1 === undefined) {
         return {
-            sameStructure: argumentInfo2 === undefined,
+            sameStructure: args2 === undefined,
             valuesWithVariables,
         };
     }
-    if (argumentInfo1.nodes.length !== argumentInfo2?.nodes.length) {
+    if (args1.length !== args2?.length) {
         return { sameStructure: false, valuesWithVariables };
     }
-    for (const arg1 of argumentInfo1.nodes) {
+    for (let i = 0; i < args1.length; ++i) {
         spendComplexityBudget(ruleContext, 1);
-        const value2 = argumentInfo2.values.get(arg1.name.value);
-        if (value2 === undefined) {
+        const arg1 = args1[i];
+        const arg2 = args2[i];
+        if (arg1.name.value !== arg2.name.value) {
             return { sameStructure: false, valuesWithVariables };
         }
         const valueInfo1 = getValueInfo(ruleContext, arg1.value);
         if (valueInfo1.comparisonKey !==
-            getValueInfo(ruleContext, value2).comparisonKey) {
+            getValueInfo(ruleContext, arg2.value).comparisonKey) {
             return { sameStructure: false, valuesWithVariables };
         }
         if (valueInfo1.variables.length !== 0) {
@@ -359,15 +378,15 @@ function usesLocalVariables(ruleContext, value, scope) {
         return false;
     }
     const dependencies = (value.scopeDependencies ??= new Map());
-    const cached = dependencies.get(scope.signature);
+    const cached = dependencies.get(scope.definition);
     if (cached !== undefined) {
         return cached;
     }
     const dependsOnScope = value.variables.some((variable) => {
         spendComplexityBudget(ruleContext, 1);
-        return scope.signature.variableDefinitions.has(variable);
+        return scope.variableDefinitions.has(variable);
     });
-    dependencies.set(scope.signature, dependsOnScope);
+    dependencies.set(scope.definition, dependsOnScope);
     return dependsOnScope;
 }
 function getValueInfo(ruleContext, value) {
@@ -385,16 +404,7 @@ function getValueInfo(ruleContext, value) {
                 variables.push(node.name.value);
                 return [node.kind, node.name.value];
             case Kind.OBJECT:
-                return [
-                    node.kind,
-                    node.fields
-                        .slice()
-                        .sort((first, second) => first.name.value < second.name.value
-                        ? -1
-                        : first.name.value > second.name.value
-                            ? 1
-                            : 0),
-                ];
+                return [node.kind, node.fields.slice().sort(compareByName)];
             case Kind.OBJECT_FIELD:
                 return [node.name.value, node.value];
             case Kind.LIST:
@@ -444,19 +454,23 @@ function collectFields(validationContext, ruleContext, parentType, selectionSet)
     }
     let collectFieldsResult = bySelectionSet.get(selectionSet);
     if (!collectFieldsResult) {
-        const groupedFieldSet = new Map();
-        const spreads = [];
-        collectFieldsImpl(validationContext, parentType, selectionSet, groupedFieldSet, spreads);
-        collectFieldsResult = { groupedFieldSet, spreads };
+        collectFieldsResult = {
+            groupedFieldSet: new AccumulatorMap(),
+            spreads: [],
+            spreadsByName: new AccumulatorMap(),
+        };
+        collectFieldsImpl(validationContext, parentType, selectionSet, collectFieldsResult);
         bySelectionSet.set(selectionSet, collectFieldsResult);
     }
     return collectFieldsResult;
 }
-function collectFragmentFields(validationContext, ruleContext, fragment) {
+function collectFragmentSelections(validationContext, ruleContext, scopedFragment) {
+    const fragment = scopedFragment.definition;
     const fragmentType = typeFromAST(validationContext.getSchema(), fragment.typeCondition);
-    return collectFields(validationContext, ruleContext, fragmentType, fragment.selectionSet);
+    const fields = collectFields(validationContext, ruleContext, fragmentType, fragment.selectionSet);
+    return getScopedSelections(ruleContext, fields, scopedFragment.variableDefinitions.size !== 0 ? scopedFragment : undefined);
 }
-function collectFieldsImpl(validationContext, parentType, selectionSet, groupedFieldSet, fragmentSpreads) {
+function collectFieldsImpl(validationContext, parentType, selectionSet, result) {
     for (const selection of selectionSet.selections) {
         switch (selection.kind) {
             case Kind.FIELD: {
@@ -467,13 +481,8 @@ function collectFieldsImpl(validationContext, parentType, selectionSet, groupedF
                 const responseName = selection.alias
                     ? selection.alias.value
                     : fieldName;
-                let fieldDetailsList = groupedFieldSet.get(responseName);
-                if (fieldDetailsList == null) {
-                    fieldDetailsList = [];
-                    groupedFieldSet.set(responseName, fieldDetailsList);
-                }
                 const streamDirective = selection.directives?.find((directive) => directive.name.value === 'stream');
-                fieldDetailsList.push({
+                result.groupedFieldSet.add(responseName, {
                     parentType,
                     node: selection,
                     definition: fieldDef,
@@ -485,7 +494,21 @@ function collectFieldsImpl(validationContext, parentType, selectionSet, groupedF
                 break;
             }
             case Kind.FRAGMENT_SPREAD: {
-                fragmentSpreads.push(selection);
+                if ((selection.arguments?.length ?? 0) > 0 &&
+                    getFragmentGraph(validationContext).closingSpreads.has(selection)) {
+                    break;
+                }
+                const name = selection.name.value;
+                const signature = validationContext.getFragmentSignatureByName()(name);
+                if (signature) {
+                    const spread = {
+                        node: selection,
+                        signature,
+                        arguments: getSortedArguments(selection.arguments),
+                    };
+                    result.spreads.push(spread);
+                    result.spreadsByName.add(name, spread);
+                }
                 break;
             }
             case Kind.INLINE_FRAGMENT: {
@@ -493,77 +516,62 @@ function collectFieldsImpl(validationContext, parentType, selectionSet, groupedF
                 const inlineFragmentType = typeCondition
                     ? typeFromAST(validationContext.getSchema(), typeCondition)
                     : parentType;
-                collectFieldsImpl(validationContext, inlineFragmentType, selection.selectionSet, groupedFieldSet, fragmentSpreads);
+                collectFieldsImpl(validationContext, inlineFragmentType, selection.selectionSet, result);
                 break;
             }
         }
     }
 }
-function getFragmentSpreads(validationContext, ruleContext, collectFieldsResult, scope) {
+function getScopedSelections(ruleContext, collectFieldsResult, scope) {
     const byScope = (collectFieldsResult.byScope ??= new Map());
     const cached = byScope.get(scope);
     if (cached) {
         return cached;
     }
-    const spreadsByScope = new Map();
-    const result = [];
-    for (const spreadNode of collectFieldsResult.spreads) {
-        const spread = getFragmentSpread(validationContext, ruleContext, spreadNode, scope);
-        let byDefinition = spreadsByScope.get(spread.scope);
-        if (byDefinition === undefined) {
-            byDefinition = new Map();
-            spreadsByScope.set(spread.scope, byDefinition);
-        }
-        const previous = byDefinition.get(spread.definition);
-        if (previous === undefined) {
-            byDefinition.set(spread.definition, spread);
-            result.push(spread);
-        }
-        else {
-            previous.node = spread.node;
-        }
+    const distinctFragments = new Set();
+    for (const spread of collectFieldsResult.spreads) {
+        spendComplexityBudget(ruleContext, 1);
+        distinctFragments.add(getScopedFragment(ruleContext, spread, scope));
     }
+    const result = {
+        scope,
+        fields: collectFieldsResult.groupedFieldSet,
+        scopedFragments: Array.from(distinctFragments),
+        spreadsByName: collectFieldsResult.spreadsByName,
+    };
     byScope.set(scope, result);
     return result;
 }
-function getFragmentSpread(validationContext, ruleContext, fragmentSpreadNode, scope) {
-    spendComplexityBudget(ruleContext, 1);
-    let fragmentSpreadInfo = ruleContext.fragmentSpreadInfoByNode.get(fragmentSpreadNode);
+function getScopedFragment(ruleContext, spread, scope) {
+    if (spread.signature.variableDefinitions.size === 0) {
+        return spread.signature;
+    }
+    let fragmentSpreadInfo = spread.info;
     if (fragmentSpreadInfo === undefined) {
-        const signature = validationContext.getFragmentSignatureByName()(fragmentSpreadNode.name.value);
-        const argumentInfo = getArgumentInfo(fragmentSpreadNode.arguments);
         const parts = [];
         const values = [];
-        if (signature && argumentInfo !== undefined) {
-            const argMap = argumentInfo.values;
-            const names = [];
-            for (const name of argMap.keys()) {
-                if (signature.variableDefinitions.has(name)) {
-                    names.push(name);
-                }
-            }
-            for (const name of names.sort()) {
-                const argument = getValueInfo(ruleContext, argMap.get(name));
-                parts.push(name, argument.comparisonKey);
+        if (spread.arguments !== undefined) {
+            for (const { name, value } of spread.arguments) {
+                const argument = getValueInfo(ruleContext, value);
+                parts.push(name.value, argument.comparisonKey);
                 if (argument.variables.length !== 0) {
                     values.push(argument);
                 }
             }
         }
         const fragmentSpreadInfoKey = JSON.stringify([
-            signature?.definition.name.value,
+            spread.node.name.value,
             parts,
         ]);
         fragmentSpreadInfo = ruleContext.fragmentSpreadInfoByKey.get(fragmentSpreadInfoKey);
         if (fragmentSpreadInfo === undefined) {
             fragmentSpreadInfo = {
-                signature,
                 values,
                 byScope: new Map(),
             };
             ruleContext.fragmentSpreadInfoByKey.set(fragmentSpreadInfoKey, fragmentSpreadInfo);
         }
-        ruleContext.fragmentSpreadInfoByNode.set(fragmentSpreadNode, fragmentSpreadInfo);
+        spread.info = fragmentSpreadInfo;
     }
     const variableScope = fragmentSpreadInfo.values.some((value) => {
         spendComplexityBudget(ruleContext, 1);
@@ -572,21 +580,11 @@ function getFragmentSpread(validationContext, ruleContext, fragmentSpreadNode, s
         ? scope
         : undefined;
     let fragmentScope = fragmentSpreadInfo.byScope.get(variableScope);
-    if (!fragmentSpreadInfo.byScope.has(variableScope)) {
-        fragmentScope = getVariableScope(fragmentSpreadInfo.signature);
+    if (fragmentScope === undefined) {
+        fragmentScope = { ...spread.signature };
         fragmentSpreadInfo.byScope.set(variableScope, fragmentScope);
     }
-    return {
-        node: fragmentSpreadNode,
-        scope: fragmentScope,
-        definition: fragmentSpreadInfo.signature?.definition,
-    };
-}
-function getVariableScope(fragmentSignature) {
-    if (!fragmentSignature || fragmentSignature.variableDefinitions.size === 0) {
-        return;
-    }
-    return { signature: fragmentSignature };
+    return fragmentScope;
 }
 function getFragmentSpreadDescription(ruleContext, node) {
     const description = {
@@ -673,11 +671,11 @@ class PairSet {
     constructor() {
         this._orderedPairSet = new OrderedPairSet();
     }
-    has(a, b, weaklyPresent) {
+    has(a, b, weaklyPresent = false) {
         return (this._orderedPairSet.has(a, b, weaklyPresent) ||
             this._orderedPairSet.has(b, a, weaklyPresent));
     }
-    add(a, b, weaklyPresent) {
+    add(a, b, weaklyPresent = false) {
         this._orderedPairSet.add(a, b, weaklyPresent);
     }
 }

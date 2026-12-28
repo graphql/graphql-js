@@ -1,6 +1,7 @@
 /** @category Values */
 import type { Maybe } from "../jsutils/Maybe.js";
 import type { ObjMap, ReadOnlyObjMap } from "../jsutils/ObjMap.js";
+import { SuggestionBudget } from "../jsutils/suggestionList.js";
 import { GraphQLError } from "../error/GraphQLError.js";
 import type { DirectiveNode, FieldNode, FragmentSpreadNode, VariableDefinitionNode } from "../language/ast.js";
 import type { GraphQLField } from "../type/definition.js";
@@ -123,7 +124,7 @@ export declare function getVariableValues(schema: GraphQLSchema, varDefNodes: Re
     hideSuggestions?: boolean;
 }): VariableValuesOrErrors;
 /** @internal */
-export declare function getFragmentVariableValues(fragmentSpreadNode: FragmentSpreadNode, fragmentSignatures: ReadOnlyObjMap<GraphQLVariableSignature>, variableValues: VariableValues, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>): FragmentVariableValues;
+export declare function getFragmentVariableValues(fragmentSpreadNode: FragmentSpreadNode, fragmentSignatures: ReadOnlyObjMap<GraphQLVariableSignature>, variableValues: VariableValues, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): FragmentVariableValues;
 /**
  * Prepares an object map of argument values given a list of argument
  * definitions and list of argument AST nodes.
@@ -135,6 +136,7 @@ export declare function getFragmentVariableValues(fragmentSpreadNode: FragmentSp
  * @param variableValues - Operation variable values returned by getVariableValues.
  * @param fragmentVariableValues - Fragment variable values for the current fragment scope.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns A map of coerced argument values.
  * @example
  * ```ts
@@ -193,7 +195,7 @@ export declare function getFragmentVariableValues(fragmentSpreadNode: FragmentSp
  * getArgumentValues(fieldDef, fieldNode); // throws an error
  * ```
  */
-export declare function getArgumentValues(def: GraphQLField<unknown, unknown> | GraphQLDirective, node: FieldNode | DirectiveNode, variableValues?: Maybe<VariableValues>, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>): ObjMap<unknown>;
+export declare function getArgumentValues(def: GraphQLField<unknown, unknown> | GraphQLDirective, node: FieldNode | DirectiveNode, variableValues?: Maybe<VariableValues>, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): ObjMap<unknown>;
 /**
  * Prepares an object map of argument values given a directive definition
  * and a AST node which may contain directives. Optionally also accepts a map

@@ -8,10 +8,10 @@ export interface SourceLocation {
     readonly column: number;
 }
 /**
- * Takes a Source and a UTF-8 character offset, and returns the corresponding
+ * Takes a Source and a UTF-16 code unit offset, and returns the corresponding
  * line and column as a SourceLocation.
  * @param source - The source document that contains the position.
- * @param position - The UTF-8 character offset in the source body.
+ * @param position - The UTF-16 code unit offset in the source body.
  * @returns The 1-indexed line and column for the given source position.
  * @example
  * ```ts
@@ -27,3 +27,16 @@ export declare function getLocations(locations: ReadonlyArray<{
     source: Source;
     start: number;
 }>): Array<SourceLocation>;
+/** @internal */
+export declare function getLineStartIndex(source: Source): LineStartIndex;
+declare class LineStartIndex {
+    body: string;
+    private lineStarts;
+    private lineEndings;
+    constructor(body: string);
+    getLocation(position: number): SourceLocation;
+    getLines(firstLine: number, lastLine: number): Array<string>;
+    private getLineNumber;
+    private scanNextLine;
+}
+export {};

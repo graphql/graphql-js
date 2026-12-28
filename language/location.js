@@ -2,49 +2,82 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getLocation = getLocation;
 exports.getLocations = getLocations;
-const AccumulatorMap_ts_1 = require("../jsutils/AccumulatorMap.js");
-const LineRegExp = /\n|\r(?!\n)/g;
+exports.getLineStartIndex = getLineStartIndex;
+const lineStartIndexes = new WeakMap();
 function getLocation(source, position) {
-    const matches = source.body.matchAll(LineRegExp);
-    let match = matches.next().value;
-    let line = 1;
-    let lastLineStart = 0;
-    while (match !== undefined && match.index < position) {
-        lastLineStart = match.index + match[0].length;
-        line++;
-        match = matches.next().value;
-    }
-    return { line, column: position + 1 - lastLineStart };
+    return getLineStartIndex(source).getLocation(position);
 }
 function getLocations(locations) {
-    if (locations.length < 2) {
-        return locations.map(({ source, start }) => getLocation(source, start));
+    return locations.map(({ source, start }) => getLocation(source, start));
+}
+function getLineStartIndex(source) {
+    const { body } = source;
+    let index = lineStartIndexes.get(source);
+    if (index?.body !== body) {
+        index = new LineStartIndex(body);
+        lineStartIndexes.set(source, index);
     }
-    const bySource = new AccumulatorMap_ts_1.AccumulatorMap();
-    locations.forEach(({ source, start }, index) => {
-        bySource.add(source, {
-            position: start,
-            index,
-        });
-    });
-    const result = new Array(locations.length);
-    for (const [source, positions] of bySource) {
-        const matches = source.body.matchAll(LineRegExp);
-        let match = matches.next().value;
-        let line = 1;
-        let lastLineStart = 0;
-        for (const { position, index } of positions.toSorted((a, b) => a.position - b.position)) {
-            while (match !== undefined && match.index < position) {
-                lastLineStart = match.index + match[0].length;
-                line++;
-                match = matches.next().value;
+    return index;
+}
+class LineStartIndex {
+    constructor(body) {
+        this.lineStarts = [0];
+        this.lineEndings = /\r\n|[\n\r]/g;
+        this.body = body;
+    }
+    getLocation(position) {
+        const line = this.getLineNumber(position);
+        return { line, column: position + 1 - this.lineStarts[line - 1] };
+    }
+    getLines(firstLine, lastLine) {
+        const { body, lineStarts, lineEndings } = this;
+        while (lineStarts.length <= lastLine &&
+            lineEndings.lastIndex < body.length) {
+            this.scanNextLine();
+        }
+        const lines = [];
+        const lastAvailableLine = Math.min(lastLine, lineStarts.length);
+        for (let line = firstLine; line <= lastAvailableLine; ++line) {
+            let end = lineStarts[line];
+            if (end !== undefined) {
+                end -= body.endsWith('\r\n', end) ? 2 : 1;
             }
-            result[index] = {
-                line,
-                column: position + 1 - lastLineStart,
-            };
+            lines.push(body.slice(lineStarts[line - 1], end));
+        }
+        return lines;
+    }
+    getLineNumber(position) {
+        const { body, lineStarts, lineEndings } = this;
+        const penultimateLineStart = lineStarts.at(-2) ?? 0;
+        if (position >= penultimateLineStart) {
+            const end = Math.min(position, body.length);
+            while (lineEndings.lastIndex < end) {
+                this.scanNextLine();
+            }
+            const lastLine = lineStarts.length;
+            return position < lineStarts[lastLine - 1] ? lastLine - 1 : lastLine;
+        }
+        let low = 1;
+        let high = Math.max(1, lineStarts.length - 2);
+        while (low < high) {
+            const mid = Math.floor((low + high) / 2);
+            if (lineStarts[mid] <= position) {
+                low = mid + 1;
+            }
+            else {
+                high = mid;
+            }
+        }
+        return low;
+    }
+    scanNextLine() {
+        const { body, lineStarts, lineEndings } = this;
+        if (lineEndings.test(body)) {
+            lineStarts.push(lineEndings.lastIndex);
+        }
+        else {
+            lineEndings.lastIndex = body.length;
         }
     }
-    return result;
 }
 //# sourceMappingURL=location.js.map

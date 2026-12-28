@@ -1,6 +1,9 @@
+import { SuggestionBudget } from "../jsutils/suggestionList.mjs";
 import { AsyncWorkTracker } from "./AsyncWorkTracker.mjs";
+import { createSubfieldCollector } from "./collectFields.mjs";
 export function createSharedExecutionContext(getAbortSignal) {
     const asyncWorkTracker = new AsyncWorkTracker();
+    const suggestionBudget = new SuggestionBudget();
     let resolveInfoHelpers;
     const promiseAll = (values) => asyncWorkTracker.promiseAllTrackOnReject(values);
     const getAsyncHelpers = () => (resolveInfoHelpers ??= {
@@ -9,6 +12,8 @@ export function createSharedExecutionContext(getAbortSignal) {
     });
     return {
         asyncWorkTracker,
+        suggestionBudget,
+        collectSubfields: createSubfieldCollector(suggestionBudget),
         getAbortSignal,
         getAsyncHelpers,
         promiseAll,

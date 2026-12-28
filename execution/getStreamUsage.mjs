@@ -26,6 +26,7 @@ function readStreamUsage(validatedExecutionArgs, fieldDetailsList) {
     const streamedFieldDetailsList = fieldDetailsList.map((fieldDetails) => ({
         node: fieldDetails.node,
         deferUsage: undefined,
+        maxGroupsPerField: fieldDetails.maxGroupsPerField,
         fragmentVariableValues: fieldDetails.fragmentVariableValues,
     }));
     return {

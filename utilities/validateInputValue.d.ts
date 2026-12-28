@@ -1,5 +1,6 @@
 /** @category Values */
 import type { Maybe } from "../jsutils/Maybe.js";
+import { SuggestionBudget } from "../jsutils/suggestionList.js";
 import { GraphQLError } from "../error/GraphQLError.js";
 import type { ValueNode } from "../language/ast.js";
 import type { GraphQLInputType } from "../type/definition.js";
@@ -12,6 +13,7 @@ import type { VariableValues } from "../execution/values.js";
  * @param type - GraphQL input type to validate the value against.
  * @param onError - Callback invoked for each validation error and path.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns Nothing.
  * @example
  * ```ts
@@ -64,7 +66,7 @@ import type { VariableValues } from "../execution/values.js";
  * errors; // => ['Expected value of type "ReviewInput" not to include unknown field "rating", found: { rating: "extra field" }.']
  * ```
  */
-export declare function validateInputValue(inputValue: unknown, type: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, hideSuggestions?: Maybe<boolean>): void;
+export declare function validateInputValue(inputValue: unknown, type: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): void;
 /**
  * Validate that the provided input literal is allowed for this type, collecting
  * all errors via a callback function.
@@ -77,6 +79,7 @@ export declare function validateInputValue(inputValue: unknown, type: GraphQLInp
  * @param variables - Operation variable values returned by getVariableValues.
  * @param fragmentVariableValues - Fragment variable values for the current fragment scope.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns Nothing.
  * @example
  * ```ts
@@ -144,4 +147,4 @@ export declare function validateInputValue(inputValue: unknown, type: GraphQLInp
  * errors; // => []
  * ```
  */
-export declare function validateInputLiteral(valueNode: ValueNode, type: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, variables?: Maybe<VariableValues>, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>): void;
+export declare function validateInputLiteral(valueNode: ValueNode, type: GraphQLInputType, onError: (error: GraphQLError, path: ReadonlyArray<string | number>) => void, variables?: Maybe<VariableValues>, fragmentVariableValues?: Maybe<FragmentVariableValues>, hideSuggestions?: Maybe<boolean>, suggestionBudget?: SuggestionBudget): void;

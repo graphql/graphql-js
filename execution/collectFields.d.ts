@@ -1,15 +1,24 @@
 import { AccumulatorMap } from "../jsutils/AccumulatorMap.js";
 import type { ObjMap, ReadOnlyObjMap } from "../jsutils/ObjMap.js";
+import { SuggestionBudget } from "../jsutils/suggestionList.js";
 import type { DirectiveNode, FieldNode, FragmentDefinitionNode, SelectionSetNode, ValueNode } from "../language/ast.js";
 import type { GraphQLObjectType } from "../type/definition.js";
 import type { GraphQLSchema } from "../type/schema.js";
+import type { ValidatedExecutionArgs } from "./ExecutionArgs.js";
 import type { GraphQLVariableSignature } from "./getVariableSignature.js";
 import type { VariableValues } from "./values.js";
+/**
+ * Default maximum number of delivery groups per response key.
+ * @internal
+ */
+export declare const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
 /** @internal */
 export interface DeferUsage {
     directiveNode: DirectiveNode;
     label: string | undefined;
     parentDeferUsage: DeferUsage | undefined;
+    depth: number;
+    jump: DeferUsage | undefined;
 }
 /** @internal */
 export interface FragmentVariableValues {
@@ -26,6 +35,7 @@ export interface FragmentVariableValueSource {
 export interface FieldDetails {
     node: FieldNode;
     deferUsage?: DeferUsage | undefined;
+    maxGroupsPerField?: number | undefined;
     fragmentVariableValues?: FragmentVariableValues | undefined;
 }
 /** @internal */
@@ -45,8 +55,10 @@ interface CollectFieldsContext {
     runtimeType: GraphQLObjectType;
     visitedFragmentNames: VisitedFragmentNames;
     hideSuggestions: boolean;
+    suggestionBudget: SuggestionBudget;
     forbiddenDirectiveInstances: Array<DirectiveNode>;
-    forbidSkipAndInclude: boolean;
+    forSubscriptionValidation: boolean;
+    inlineNewDefers?: boolean;
 }
 /**
  * Given a selectionSet, collects all of the fields and returns them.
@@ -57,11 +69,15 @@ interface CollectFieldsContext {
  *
  * @internal
  */
-export declare function collectFields(schema: GraphQLSchema, fragments: ObjMap<FragmentDetails>, variableValues: VariableValues, runtimeType: GraphQLObjectType, selectionSet: SelectionSetNode, hideSuggestions: boolean, forbidSkipAndInclude?: boolean, visit?: typeof visitSelectionSets): {
+export declare function collectFields(schema: GraphQLSchema, fragments: ObjMap<FragmentDetails>, variableValues: VariableValues, runtimeType: GraphQLObjectType, selectionSet: SelectionSetNode, hideSuggestions: boolean, forSubscriptionValidation?: boolean, visit?: typeof visitSelectionSets, suggestionBudget?: SuggestionBudget): {
     groupedFieldSet: GroupedFieldSet;
     newDeferUsages: ReadonlyArray<DeferUsage>;
     forbiddenDirectiveInstances: ReadonlyArray<DirectiveNode>;
 };
+/** @internal */
+export type SubfieldCollector = (args: ValidatedExecutionArgs, returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList) => ReturnType<typeof collectSubfields>;
+/** @internal */
+export declare function createSubfieldCollector(suggestionBudget?: SuggestionBudget): SubfieldCollector;
 /**
  * Given an array of field nodes, collects all of the subfields of the passed
  * in fields, and returns them at the end.
@@ -72,10 +88,15 @@ export declare function collectFields(schema: GraphQLSchema, fragments: ObjMap<F
  *
  * @internal
  */
-export declare function collectSubfields(schema: GraphQLSchema, fragments: ObjMap<FragmentDetails>, variableValues: VariableValues, returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, hideSuggestions: boolean): {
+export declare function collectSubfields(schema: GraphQLSchema, fragments: ObjMap<FragmentDetails>, variableValues: VariableValues, returnType: GraphQLObjectType, fieldDetailsList: FieldDetailsList, hideSuggestions: boolean, suggestionBudget?: SuggestionBudget): {
     groupedFieldSet: GroupedFieldSet;
     newDeferUsages: ReadonlyArray<DeferUsage>;
 };
 /** @internal */
-export declare function visitSelectionSets(context: CollectFieldsContext, selectionSet: SelectionSetNode, groupedFieldSet: AccumulatorMap<string, FieldDetails>, newDeferUsages: Array<DeferUsage>, deferUsage?: DeferUsage, fragmentVariableValues?: FragmentVariableValues, recurse?: typeof visitSelectionSets): void;
+export declare function visitSelectionSets(context: CollectFieldsContext, selectionSet: SelectionSetNode, groupedFieldSet: AccumulatorMap<string, FieldDetails>, newDeferUsages: Array<DeferUsage>, deferUsage?: DeferUsage, fragmentVariableValues?: FragmentVariableValues, recurse?: typeof visitSelectionSets, parentField?: FieldDetails): void;
+/**
+ * Counts distinct groups until the limit is exceeded.
+ * @internal
+ */
+export declare function countDeferGroups(fields: FieldDetailsList, limit?: number): number;
 export {};

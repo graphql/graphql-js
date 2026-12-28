@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.KnownTypeNamesRule = KnownTypeNamesRule;
+const concatIterables_ts_1 = require("../../jsutils/concatIterables.js");
 const didYouMean_ts_1 = require("../../jsutils/didYouMean.js");
+const enumerableKeys_ts_1 = require("../../jsutils/enumerableKeys.js");
 const suggestionList_ts_1 = require("../../jsutils/suggestionList.js");
 const GraphQLError_ts_1 = require("../../error/GraphQLError.js");
 const predicates_ts_1 = require("../../language/predicates.js");
@@ -11,7 +13,6 @@ function KnownTypeNamesRule(context) {
     const { definitions } = context.getDocument();
     const existingTypesMap = context.getSchema()?.getTypeMap() ?? {};
     let definedTypeNames;
-    let typeNames;
     return {
         NamedType(node, _1, parent, _2, ancestors) {
             const typeName = node.name.value;
@@ -24,10 +25,7 @@ function KnownTypeNamesRule(context) {
                 }
                 let suggestion = '';
                 if (!context.hideSuggestions) {
-                    typeNames ??= [
-                        ...new Set([...Object.keys(existingTypesMap), ...definedTypeNames]),
-                    ];
-                    suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, isSDL ? [...standardTypeNames, ...typeNames] : typeNames));
+                    suggestion = (0, didYouMean_ts_1.didYouMean)((0, suggestionList_ts_1.suggestionList)(typeName, (0, concatIterables_ts_1.concatIterables)(isSDL ? standardTypeNames : [], (0, enumerableKeys_ts_1.enumerableKeys)(existingTypesMap), definedTypeNames), context.suggestionBudget));
                 }
                 context.reportError(new GraphQLError_ts_1.GraphQLError(`Unknown type "${typeName}".` + suggestion, {
                     nodes: node,

@@ -1,4 +1,5 @@
 import { SetMap } from "../jsutils/SetMap.mjs";
+import { SuggestionBudget } from "../jsutils/suggestionList.mjs";
 import { Kind } from "../language/kinds.mjs";
 import { visit } from "../language/visitor.mjs";
 import { TypeInfo, visitWithTypeInfo } from "../utilities/TypeInfo.mjs";
@@ -6,6 +7,7 @@ import { validationAbortedError } from "./validationAbortedError.mjs";
 export class ASTValidationContext {
     constructor(ast, onError) {
         this._remainingFragmentWork = 50_000;
+        this._suggestionBudget = new SuggestionBudget();
         this._ast = ast;
         this._fragments = undefined;
         this._fragmentSpreads = new Map();
@@ -14,6 +16,9 @@ export class ASTValidationContext {
     }
     get [Symbol.toStringTag]() {
         return 'ASTValidationContext';
+    }
+    get suggestionBudget() {
+        return this._suggestionBudget;
     }
     reportError(error) {
         this._onError(error);

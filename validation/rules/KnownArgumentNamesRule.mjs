@@ -14,7 +14,7 @@ export function KnownArgumentNamesRule(context) {
                     const argName = argNode.name.value;
                     const suggestions = context.hideSuggestions
                         ? []
-                        : suggestionList(argName, Array.from(fragmentSignature.variableDefinitions.values()).map((varSignature) => varSignature.variable.name.value));
+                        : suggestionList(argName, fragmentSignature.variableDefinitions.keys(), context.suggestionBudget);
                     context.reportError(new GraphQLError(`Unknown argument "${argName}" on fragment "${fragmentSignature.definition.name.value}".` +
                         didYouMean(suggestions), { nodes: argNode }));
                 }
@@ -27,7 +27,7 @@ export function KnownArgumentNamesRule(context) {
                 const argName = argNode.name.value;
                 const suggestions = context.hideSuggestions
                     ? []
-                    : suggestionList(argName, fieldDef.args.map((arg) => arg.name));
+                    : suggestionList(argName, fieldDef.args, context.suggestionBudget);
                 context.reportError(new GraphQLError(`Unknown argument "${argName}" on field "${fieldDef}".` +
                     didYouMean(suggestions), { nodes: argNode }));
             }
@@ -60,7 +60,7 @@ export function KnownArgumentNamesOnDirectivesRule(context) {
                     if (!knownArgs.has(argName)) {
                         const suggestion = context.hideSuggestions
                             ? ''
-                            : didYouMean(suggestionList(argName, [...knownArgs]));
+                            : didYouMean(suggestionList(argName, knownArgs, context.suggestionBudget));
                         context.reportError(new GraphQLError(`Unknown argument "${argName}" on directive "@${directiveName}".` +
                             suggestion, { nodes: argNode }));
                     }

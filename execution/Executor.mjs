@@ -3,7 +3,6 @@ import { invariant } from "../jsutils/invariant.mjs";
 import { isAsyncIterable } from "../jsutils/isAsyncIterable.mjs";
 import { isIterableObject } from "../jsutils/isIterableObject.mjs";
 import { isPromiseLike } from "../jsutils/isPromise.mjs";
-import { memoize3 } from "../jsutils/memoize3.mjs";
 import { addPath, pathToArray } from "../jsutils/Path.mjs";
 import { promiseReduce } from "../jsutils/promiseReduce.mjs";
 import { promiseWithResolvers } from "../jsutils/promiseWithResolvers.mjs";
@@ -16,17 +15,14 @@ import { executeRootSelectionSetChannel, resolveChannel, shouldTrace, traceMixed
 import { AbortedGraphQLExecutionError } from "./AbortedGraphQLExecutionError.mjs";
 import { buildResolveInfo } from "./buildResolveInfo.mjs";
 import { withCancellation } from "./cancellablePromise.mjs";
-import { collectFields, collectSubfields as _collectSubfields, } from "./collectFields.mjs";
+import { collectFields, createSubfieldCollector } from "./collectFields.mjs";
 import { createSharedExecutionContext } from "./createSharedExecutionContext.mjs";
 import { getStreamUsage } from "./getStreamUsage.mjs";
 import { runAsyncWorkFinishedHook } from "./hooks.mjs";
 import { PendingWork } from "./PendingWork.mjs";
 import { ResolverAbortController } from "./ResolverAbortController.mjs";
 import { getArgumentValues } from "./values.mjs";
-export const collectSubfields = memoize3((validatedExecutionArgs, returnType, fieldDetailsList) => {
-    const { schema, fragments, variableValues, hideSuggestions } = validatedExecutionArgs;
-    return _collectSubfields(schema, fragments, variableValues, returnType, fieldDetailsList, hideSuggestions);
-});
+export const collectSubfields = createSubfieldCollector();
 export { getStreamUsage };
 class CollectedErrors {
     constructor() {
@@ -114,7 +110,7 @@ export class Executor {
             if (rootType == null) {
                 throw new GraphQLError(`Schema is not configured to execute ${operationType} operation.`, { nodes: operation });
             }
-            const { groupedFieldSet, newDeferUsages } = collectFields(schema, fragments, variableValues, rootType, selectionSet, hideSuggestions);
+            const { groupedFieldSet, newDeferUsages } = collectFields(schema, fragments, variableValues, rootType, selectionSet, hideSuggestions, undefined, undefined, this.sharedExecutionContext.suggestionBudget);
             result = this.executeCollectedRootFields(rootType, rootValue, groupedFieldSet, serially ?? operationType === OperationTypeNode.MUTATION, newDeferUsages);
             if (isPromiseLike(result)) {
                 const promise = result.then((data) => {
@@ -295,7 +291,7 @@ export class Executor {
         }
         const info = buildResolveInfo(validatedExecutionArgs, fieldDef, toNodes(fieldDetailsList), parentType, path, this.getAbortSignal, this.getAsyncHelpers);
         try {
-            const args = getArgumentValues(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions);
+            const args = getArgumentValues(fieldDef, firstNode, variableValues, firstFieldDetails.fragmentVariableValues, hideSuggestions, this.sharedExecutionContext.suggestionBudget);
             const result = resolveFn(source, args, contextValue, info);
             if (isPromiseLike(result)) {
                 return this.completePromisedValue(returnType, fieldDetailsList, info, path, result, positionContext);
@@ -362,23 +358,27 @@ export class Executor {
         }
         invariant(false, 'Cannot complete value of unexpected output type: ' + inspect(returnType));
     }
-    async completePromisedValue(returnType, fieldDetailsList, info, path, result, positionContext) {
-        try {
-            const resolved = await result;
-            if (this.isPathAborted(path)) {
-                this.sharedExecutionContext.asyncWorkTracker.collectListValue(resolved, returnType);
-                throw new Error('Aborted!');
+    completePromisedValue(returnType, fieldDetailsList, info, path, result, positionContext) {
+        return result.then((resolved) => {
+            try {
+                if (this.isPathAborted(path)) {
+                    this.sharedExecutionContext.asyncWorkTracker.collectListValue(resolved, returnType);
+                    throw new Error('Aborted!');
+                }
+                const completed = this.completeValue(returnType, fieldDetailsList, info, path, resolved, positionContext);
+                if (isPromiseLike(completed)) {
+                    return this.handleCompletionRejection(completed, returnType, fieldDetailsList, path);
+                }
+                return completed;
             }
-            let completed = this.completeValue(returnType, fieldDetailsList, info, path, resolved, positionContext);
-            if (isPromiseLike(completed)) {
-                completed = await completed;
+            catch (rawError) {
+                this.handleFieldError(rawError, returnType, fieldDetailsList, path);
+                return null;
             }
-            return completed;
-        }
-        catch (rawError) {
+        }, (rawError) => {
             this.handleFieldError(rawError, returnType, fieldDetailsList, path);
             return null;
-        }
+        });
     }
     async collectAsyncIterableValue(returnType, fieldDetailsList, info, path, items, positionContext, list) {
         const tracker = this.sharedExecutionContext.asyncWorkTracker;
@@ -599,10 +599,10 @@ export class Executor {
         return new GraphQLError(`Expected value of type "${returnType}" but got: ${inspect(result)}.`, { nodes: toNodes(fieldDetailsList) });
     }
     collectAndExecuteSubfields(returnType, fieldDetailsList, path, result, positionContext) {
-        const { groupedFieldSet, newDeferUsages } = collectSubfields(this.validatedExecutionArgs, returnType, fieldDetailsList);
-        return this.executeCollectedSubfields(returnType, result, path, groupedFieldSet, newDeferUsages, positionContext);
+        const { groupedFieldSet, newDeferUsages } = this.sharedExecutionContext.collectSubfields(this.validatedExecutionArgs, returnType, fieldDetailsList);
+        return this.executeCollectedSubfields(returnType, result, path, groupedFieldSet, newDeferUsages, fieldDetailsList, positionContext);
     }
-    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, _newDeferUsages, _positionContext) {
+    executeCollectedSubfields(parentType, sourceValue, path, originalGroupedFieldSet, _newDeferUsages, _fieldDetailsList, _positionContext) {
         return this.executeFields(parentType, sourceValue, path, originalGroupedFieldSet, undefined);
     }
     addError(error, path, returnType) {

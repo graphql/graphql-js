@@ -59,7 +59,7 @@ export function createWorkQueue(initialWork) {
         function cancelGroup(group) {
             const groupNode = groupNodes.get(group);
             if (groupNode) {
-                for (const task of groupNode.tasks) {
+                for (const task of groupNode.tasks.keys()) {
                     cancelTask(task, reason, collect);
                 }
                 for (const childGroup of groupNode.childGroups) {
@@ -78,6 +78,7 @@ export function createWorkQueue(initialWork) {
         else {
             onCleanup(task.computation.abort(reason));
         }
+        removeTask(task);
     }
     function addGroupsAndTasks(work) {
         if (!work) {
@@ -118,25 +119,25 @@ export function createWorkQueue(initialWork) {
         }
         const groupNode = {
             childGroups: [],
-            tasks: new Set(),
+            tasks: new Map(),
             pending: 0,
         };
         groupNodes.set(group, groupNode);
     }
     function addTask(task) {
-        let owned = false;
+        const registration = { remainingGroups: 0 };
         for (const group of task.groups) {
             const groupNode = groupNodes.get(group);
             if (groupNode) {
-                owned = true;
-                groupNode.tasks.add(task);
+                ++registration.remainingGroups;
+                groupNode.tasks.set(task, registration);
                 groupNode.pending++;
                 if (rootGroups.has(group)) {
                     startCallbacks.push(() => startTask(task));
                 }
             }
         }
-        if (!owned) {
+        if (registration.remainingGroups === 0) {
             ignoreRejection(task.computation.abort());
         }
     }
@@ -158,7 +159,7 @@ export function createWorkQueue(initialWork) {
     function startGroup(group) {
         const groupNode = groupNodes.get(group);
         if (groupNode) {
-            for (const task of groupNode.tasks) {
+            for (const task of groupNode.tasks.keys()) {
                 startTask(task);
             }
         }
@@ -332,7 +333,7 @@ export function createWorkQueue(initialWork) {
         groupNodes.delete(group);
         const values = [];
         const newStreams = [];
-        for (const task of groupNode.tasks) {
+        for (const task of groupNode.tasks.keys()) {
             const taskResult = taskResults.get(task);
             if (taskResult) {
                 const { value, work } = taskResult;
@@ -361,10 +362,9 @@ export function createWorkQueue(initialWork) {
     function removeGroup(group, groupNode, reason) {
         rootGroups.delete(group);
         groupNodes.delete(group);
-        for (const task of groupNode.tasks) {
-            if (task.groups.every((taskGroup) => !groupNodes.has(taskGroup))) {
+        for (const [task, registration] of groupNode.tasks) {
+            if (--registration.remainingGroups === 0) {
                 cancelTask(task, reason, ignoreRejection);
-                removeTask(task);
             }
         }
         for (const childGroup of groupNode.childGroups) {
