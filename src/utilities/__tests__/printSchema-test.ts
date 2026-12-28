@@ -202,6 +202,38 @@ describe('Type System Printer', () => {
     `);
   });
 
+  it('Identifies an argument whose default cannot be printed', () => {
+    const custom = new GraphQLScalarType({ name: 'Custom' });
+    const schema = buildSingleFieldSchema({
+      type: GraphQLString,
+      args: { filter: { type: custom, default: { value: Symbol() } } },
+    });
+
+    expect(() => printSchema(schema)).to.throw(
+      'Cannot convert default value for "Query.singleField(filter:)" to a literal of type "Custom".',
+    );
+  });
+
+  it('Identifies an argument when serializing its legacy default throws', () => {
+    const error = new Error('Cannot serialize');
+    const custom = new GraphQLScalarType({
+      name: 'Custom',
+      coerceOutputValue() {
+        throw error;
+      },
+    });
+    const schema = buildSingleFieldSchema({
+      type: GraphQLString,
+      args: { filter: { type: custom, defaultValue: 1 } },
+    });
+
+    expect(() => printSchema(schema))
+      .to.throw(
+        'Cannot convert default value for "Query.singleField(filter:)" to a literal of type "Custom".',
+      )
+      .with.property('cause', error);
+  });
+
   it('Prints String Field With Multiple Args', () => {
     const schema = buildSingleFieldSchema({
       type: GraphQLString,
@@ -527,6 +559,20 @@ describe('Type System Printer', () => {
         int: Int
       }
     `);
+  });
+
+  it('Identifies an input field whose legacy default cannot be printed', () => {
+    const input = new GraphQLInputObjectType({
+      name: 'Filter',
+      fields: {
+        limit: { type: new GraphQLNonNull(GraphQLInt), defaultValue: null },
+      },
+    });
+    const schema = new GraphQLSchema({ types: [input] });
+
+    expect(() => printSchema(schema)).to.throw(
+      'Cannot convert default value for "Filter.limit" to a literal of type "Int!".',
+    );
   });
 
   it('Custom Scalar', () => {
