@@ -652,7 +652,7 @@ function validateInputLiteralImpl(
             )
           : leafType.coerceInputLiteral(literal);
       } else {
-        result = leafType.parseLiteral(valueNode, undefined);
+        result = leafType.parseLiteral(valueNode, context.variables?.coerced);
       }
     } catch (error) {
       if (error instanceof GraphQLError) {
