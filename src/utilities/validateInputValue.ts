@@ -197,7 +197,12 @@ function validateInputValueImpl(
 
     const fieldDefs = type.getFields();
 
+    // Schema lookup can also find inherited and non-enumerable fields.
+    let matchedFieldCount = 0;
     let nullField: string | undefined;
+    // TODO: In v18, use Object.hasOwn for ordinary and OneOf input objects.
+    // Read enumerable and non-enumerable own fields. Ignore inherited fields.
+    // For OneOf, drop the separate count of enumerable keys.
     for (const field of Object.values(fieldDefs)) {
       const fieldValue = inputValue[field.name];
       if (fieldValue === undefined) {
@@ -211,6 +216,7 @@ function validateInputValueImpl(
           );
         }
       } else {
+        matchedFieldCount++;
         const result = validateInputValueImpl(
           fieldValue,
           field.type,
@@ -225,7 +231,7 @@ function validateInputValueImpl(
       }
     }
 
-    const fields: Array<string> = [];
+    let suppliedKeyCount = 0;
     // Ensure every provided field is defined.
     for (const fieldName of Object.keys(inputValue)) {
       if (inputValue[fieldName] === undefined) {
@@ -247,11 +253,11 @@ function validateInputValueImpl(
         );
         continue;
       }
-      fields.push(fieldName);
+      suppliedKeyCount++;
     }
 
     if (type.isOneOf) {
-      if (fields.length !== 1) {
+      if (suppliedKeyCount !== 1 || matchedFieldCount !== 1) {
         reportInvalidValue(
           onError,
           getOneOfInputObjectErrorMessage(type),

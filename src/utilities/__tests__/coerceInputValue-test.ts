@@ -206,6 +206,15 @@ describe('coerceInputValue', () => {
       isOneOf: true,
     });
 
+    it('rejects a lone inherited field', () => {
+      test(Object.create({ foo: 123 }), TestInputObject, undefined);
+    });
+
+    it('rejects a lone non-enumerable field', () => {
+      const input = Object.defineProperty({}, 'foo', { value: 123 });
+      test(input, TestInputObject, undefined);
+    });
+
     it('returns for valid input', () => {
       test({ foo: 123 }, TestInputObject, { foo: 123 });
     });

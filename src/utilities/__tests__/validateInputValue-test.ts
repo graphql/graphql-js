@@ -430,6 +430,28 @@ describe('validateInputValue', () => {
       isOneOf: true,
     });
 
+    it('rejects a second OneOf field read from the prototype', () => {
+      const input = Object.assign(Object.create({ bar: 2 }), { foo: 1 });
+      test(input, TestInputObject, [
+        {
+          error:
+            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+          path: [],
+        },
+      ]);
+    });
+
+    it('rejects a lone non-enumerable field', () => {
+      const input = Object.defineProperty({}, 'foo', { value: 123 });
+      test(input, TestInputObject, [
+        {
+          error:
+            'Within OneOf Input Object type "TestInputObject", exactly one field must be specified, and the value for that field must be non-null.',
+          path: [],
+        },
+      ]);
+    });
+
     it('no error for a valid input', () => {
       test({ foo: 123 }, TestInputObject, []);
     });
