@@ -3630,7 +3630,7 @@ export class GraphQLEnumType /* <T> */ {
       const valueStr = inspect(inputValue);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-string value: ${valueStr}.` +
-          (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
+          didYouMeanEnumValue(this, valueStr, hideSuggestions),
       );
     }
 
@@ -3638,7 +3638,7 @@ export class GraphQLEnumType /* <T> */ {
     if (enumValue == null) {
       throw new GraphQLError(
         `Value "${inputValue}" does not exist in "${this.name}" enum.` +
-          (hideSuggestions ? '' : didYouMeanEnumValue(this, inputValue)),
+          didYouMeanEnumValue(this, inputValue, hideSuggestions),
       );
     }
     return enumValue.value;
@@ -3678,7 +3678,7 @@ export class GraphQLEnumType /* <T> */ {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Enum "${this.name}" cannot represent non-enum value: ${valueStr}.` +
-          (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
+          didYouMeanEnumValue(this, valueStr, hideSuggestions),
         { nodes: valueNode },
       );
     }
@@ -3688,7 +3688,7 @@ export class GraphQLEnumType /* <T> */ {
       const valueStr = print(valueNode);
       throw new GraphQLError(
         `Value "${valueStr}" does not exist in "${this.name}" enum.` +
-          (hideSuggestions ? '' : didYouMeanEnumValue(this, valueStr)),
+          didYouMeanEnumValue(this, valueStr, hideSuggestions),
         { nodes: valueNode },
       );
     }
@@ -3794,7 +3794,11 @@ export class GraphQLEnumType /* <T> */ {
 function didYouMeanEnumValue(
   enumType: GraphQLEnumType,
   unknownValueStr: string,
+  hideSuggestions: Maybe<boolean>,
 ): string {
+  if (hideSuggestions) {
+    return '';
+  }
   const suggestedValues = suggestionList(unknownValueStr, enumType.getValues());
 
   return didYouMean('the enum value', suggestedValues);
