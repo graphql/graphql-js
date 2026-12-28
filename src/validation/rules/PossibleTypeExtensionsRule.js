@@ -1,3 +1,4 @@
+import { forEachKey } from '../../jsutils/forEachKey';
 import inspect from '../../jsutils/inspect';
 import invariant from '../../jsutils/invariant';
 import didYouMean from '../../jsutils/didYouMean';
@@ -72,12 +73,12 @@ export function PossibleTypeExtensionsRule(
         );
       }
     } else {
-      let allTypeNames = Object.keys(definedTypes);
-      if (schema) {
-        allTypeNames = allTypeNames.concat(Object.keys(schema.getTypeMap()));
-      }
-
-      const suggestedTypes = suggestionList(typeName, allTypeNames);
+      const suggestedTypes = suggestionList(typeName, (add) => {
+        forEachKey(definedTypes, add);
+        if (schema) {
+          forEachKey(schema.getTypeMap(), add);
+        }
+      });
       context.reportError(
         new GraphQLError(
           `Cannot extend type "${typeName}" because it is not defined.` +

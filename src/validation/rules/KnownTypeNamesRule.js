@@ -1,3 +1,4 @@
+import { forEachKey } from '../../jsutils/forEachKey';
 import didYouMean from '../../jsutils/didYouMean';
 import suggestionList from '../../jsutils/suggestionList';
 
@@ -38,10 +39,6 @@ export function KnownTypeNamesRule(
     }
   }
 
-  const typeNames = Object.keys(existingTypesMap).concat(
-    Object.keys(definedTypes),
-  );
-
   return {
     NamedType(node, _1, parent, _2, ancestors) {
       const typeName = node.name.value;
@@ -54,10 +51,13 @@ export function KnownTypeNamesRule(
 
         const suggestedTypes = context.hideSuggestions
           ? []
-          : suggestionList(
-              typeName,
-              isSDL ? standardTypeNames.concat(typeNames) : typeNames,
-            );
+          : suggestionList(typeName, (add) => {
+              if (isSDL) {
+                standardTypeNames.forEach(add);
+              }
+              forEachKey(existingTypesMap, add);
+              forEachKey(definedTypes, add);
+            });
         context.reportError(
           new GraphQLError(
             `Unknown type "${typeName}".` + didYouMean(suggestedTypes),
