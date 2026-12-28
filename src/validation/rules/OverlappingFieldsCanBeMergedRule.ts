@@ -216,12 +216,16 @@ interface FragmentSpread {
   scope: VariableScope | undefined;
   definition: FragmentDefinitionNode | undefined;
 }
-type FragmentSpreads = ReadonlyArray<FragmentSpread>;
+interface ScopedSelections {
+  scope: VariableScope | undefined;
+  fields: SelectionGroups<FieldDetails>;
+  spreads: ReadonlyArray<FragmentSpread>;
+}
 
 interface CollectFieldsResult {
   groupedFieldSet: SelectionGroups<FieldDetails>;
   spreads: ReadonlyArray<FragmentSpreadNode>;
-  byScope?: Map<VariableScope | undefined, FragmentSpreads>;
+  byScope?: Map<VariableScope | undefined, ScopedSelections>;
 }
 type ArgumentNodes =
   | ReadonlyArray<ArgumentNode>
@@ -310,12 +314,13 @@ function findConflictsWithinSelectionSet(
     (collectFieldsResult.groupedFieldSet.size !== 0 ||
       collectFieldsResult.spreads.length > 1)
   ) {
-    const fragmentSpreads = getFragmentSpreads(
+    const selections = getScopedSelections(
       validationContext,
       ruleContext,
       collectFieldsResult,
       scope,
     );
+    const fragmentSpreads = selections.spreads;
     for (let i = 0; i < fragmentSpreads.length; i++) {
       collectConflictsBetweenFieldsAndFragment(
         validationContext,
@@ -398,23 +403,21 @@ function collectConflictsBetweenFieldsAndFragment(
     return;
   }
 
-  const collectFieldsResult2 = collectFragmentFields(
+  const selections = getScopedSelections(
     validationContext,
     ruleContext,
-    fragment,
+    collectFieldsResult,
+    scope,
   );
-  const referencedFragmentSpreads = getFragmentSpreads(
+  const fragmentSelections = getScopedSelections(
     validationContext,
     ruleContext,
-    collectFieldsResult2,
+    collectFragmentFields(validationContext, ruleContext, fragment),
     fragmentSpread.scope,
   );
 
   // Do not compare a selection set to itself in the same variable scope.
-  if (
-    collectFieldsResult === collectFieldsResult2 &&
-    scope === fragmentSpread.scope
-  ) {
+  if (selections === fragmentSelections) {
     return;
   }
 
@@ -423,13 +426,11 @@ function collectConflictsBetweenFieldsAndFragment(
     ruleContext,
     conflicts,
     areMutuallyExclusive,
-    collectFieldsResult,
-    scope,
-    collectFieldsResult2,
-    fragmentSpread.scope,
+    selections,
+    fragmentSelections,
   );
 
-  for (const referencedFragmentSpread of referencedFragmentSpreads) {
+  for (const referencedFragmentSpread of fragmentSelections.spreads) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
       ruleContext,
@@ -507,26 +508,16 @@ function collectConflictsBetweenFragments(
     return;
   }
 
-  const collectFieldsResult1 = collectFragmentFields(
+  const selections1 = getScopedSelections(
     validationContext,
     ruleContext,
-    fragment1,
-  );
-  const referencedFragmentSpreads1 = getFragmentSpreads(
-    validationContext,
-    ruleContext,
-    collectFieldsResult1,
+    collectFragmentFields(validationContext, ruleContext, fragment1),
     fragmentSpread1.scope,
   );
-  const collectFieldsResult2 = collectFragmentFields(
+  const selections2 = getScopedSelections(
     validationContext,
     ruleContext,
-    fragment2,
-  );
-  const referencedFragmentSpreads2 = getFragmentSpreads(
-    validationContext,
-    ruleContext,
-    collectFieldsResult2,
+    collectFragmentFields(validationContext, ruleContext, fragment2),
     fragmentSpread2.scope,
   );
 
@@ -535,14 +526,12 @@ function collectConflictsBetweenFragments(
     ruleContext,
     conflicts,
     areMutuallyExclusive,
-    collectFieldsResult1,
-    fragmentSpread1.scope,
-    collectFieldsResult2,
-    fragmentSpread2.scope,
+    selections1,
+    selections2,
   );
 
   // Follow spreads on both sides, keeping the other fragment fixed.
-  for (const referencedFragmentSpread2 of referencedFragmentSpreads2) {
+  for (const referencedFragmentSpread2 of selections2.spreads) {
     collectConflictsBetweenFragments(
       validationContext,
       ruleContext,
@@ -553,7 +542,7 @@ function collectConflictsBetweenFragments(
     );
   }
 
-  for (const referencedFragmentSpread1 of referencedFragmentSpreads1) {
+  for (const referencedFragmentSpread1 of selections1.spreads) {
     collectConflictsBetweenFragments(
       validationContext,
       ruleContext,
@@ -597,7 +586,7 @@ function findConflictsBetweenSubSelectionSets(
     parentType1,
     selectionSet1,
   );
-  const fragmentSpreads1 = getFragmentSpreads(
+  const selections1 = getScopedSelections(
     validationContext,
     ruleContext,
     collectFieldsResult1,
@@ -609,7 +598,7 @@ function findConflictsBetweenSubSelectionSets(
     parentType2,
     selectionSet2,
   );
-  const fragmentSpreads2 = getFragmentSpreads(
+  const selections2 = getScopedSelections(
     validationContext,
     ruleContext,
     collectFieldsResult2,
@@ -622,14 +611,12 @@ function findConflictsBetweenSubSelectionSets(
     ruleContext,
     conflicts,
     areMutuallyExclusive,
-    collectFieldsResult1,
-    scope1,
-    collectFieldsResult2,
-    scope2,
+    selections1,
+    selections2,
   );
 
   // Compare the first set's fields with the second set's named fragments.
-  for (const fragmentSpread2 of fragmentSpreads2) {
+  for (const fragmentSpread2 of selections2.spreads) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
       ruleContext,
@@ -642,7 +629,7 @@ function findConflictsBetweenSubSelectionSets(
   }
 
   // Compare the second set's fields with the first set's named fragments.
-  for (const fragmentSpread1 of fragmentSpreads1) {
+  for (const fragmentSpread1 of selections1.spreads) {
     collectConflictsBetweenFieldsAndFragment(
       validationContext,
       ruleContext,
@@ -655,8 +642,8 @@ function findConflictsBetweenSubSelectionSets(
   }
 
   // Compare the named fragments from one set with those from the other.
-  for (const fragmentSpread1 of fragmentSpreads1) {
-    for (const fragmentSpread2 of fragmentSpreads2) {
+  for (const fragmentSpread1 of selections1.spreads) {
+    for (const fragmentSpread2 of selections2.spreads) {
       collectConflictsBetweenFragments(
         validationContext,
         ruleContext,
@@ -718,15 +705,13 @@ function collectConflictsBetween(
   ruleContext: RuleContext,
   conflicts: Array<Conflict>,
   parentFieldsAreMutuallyExclusive: boolean,
-  collectFieldsResult1: CollectFieldsResult,
-  scope1: VariableScope | undefined,
-  collectFieldsResult2: CollectFieldsResult,
-  scope2: VariableScope | undefined,
+  first: ScopedSelections,
+  second: ScopedSelections,
 ): void {
   forEachPairBetween(
     ruleContext,
-    collectFieldsResult1.groupedFieldSet,
-    collectFieldsResult2.groupedFieldSet,
+    first.fields,
+    second.fields,
     (responseName, field1, field2) => {
       const conflict = findConflict(
         validationContext,
@@ -734,9 +719,9 @@ function collectConflictsBetween(
         parentFieldsAreMutuallyExclusive,
         responseName,
         field1,
-        scope1,
+        first.scope,
         field2,
-        scope2,
+        second.scope,
       );
       if (conflict) {
         conflicts.push(conflict);
@@ -1234,12 +1219,12 @@ function collectFieldsImpl(
 }
 
 // Resolve a source collection's spreads in the enclosing variable scope.
-function getFragmentSpreads(
+function getScopedSelections(
   validationContext: ValidationContext,
   ruleContext: RuleContext,
   collectFieldsResult: CollectFieldsResult,
   scope: VariableScope | undefined,
-): FragmentSpreads {
+): ScopedSelections {
   const byScope = (collectFieldsResult.byScope ??= new Map());
   const cached = byScope.get(scope);
   if (cached) {
@@ -1250,7 +1235,7 @@ function getFragmentSpreads(
     VariableScope | undefined,
     Map<FragmentDefinitionNode | undefined, FragmentSpread>
   >();
-  const result: Array<FragmentSpread> = [];
+  const spreads: Array<FragmentSpread> = [];
   for (const spreadNode of collectFieldsResult.spreads) {
     const spread = getFragmentSpread(
       validationContext,
@@ -1266,12 +1251,17 @@ function getFragmentSpreads(
     const previous = byDefinition.get(spread.definition);
     if (previous === undefined) {
       byDefinition.set(spread.definition, spread);
-      result.push(spread);
+      spreads.push(spread);
     } else {
       // Keep first-occurrence order and the last occurrence's error location.
       previous.node = spread.node;
     }
   }
+  const result = {
+    scope,
+    fields: collectFieldsResult.groupedFieldSet,
+    spreads,
+  };
   byScope.set(scope, result);
   return result;
 }
