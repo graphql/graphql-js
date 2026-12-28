@@ -25,15 +25,46 @@ describe('Printer: Query document', () => {
     );
   });
 
-  it('limits error indentation to 100 levels', () => {
+  it('limits indentation to 100 levels when requested', () => {
     const source = '['.repeat(200) + '0' + ']'.repeat(200);
     const ast = parseValue(source);
-    const printed = printForError(ast);
+    const printed = print(ast, { maxIndentDepth: 100 });
 
     expect(print(ast)).to.include('\n' + ' '.repeat(201));
     expect(printed).to.include('\n' + ' '.repeat(200));
     expect(printed).to.not.include('\n' + ' '.repeat(201));
     expect(printed.replaceAll(/\s/g, '')).to.equal(source);
+  });
+
+  it('truncates error previews only when they exceed 1000 characters', () => {
+    const exact = parseValue('"' + 'a'.repeat(998) + '"');
+    expect(printForError(exact)).to.equal(print(exact));
+
+    const longer = parseValue('"' + 'a'.repeat(999) + '"');
+    expect(printForError(longer)).to.equal(
+      print(longer).slice(0, 1000) + '...',
+    );
+  });
+
+  it('keeps a whole Unicode character at the error preview boundary', () => {
+    const prefix = '"' + 'a'.repeat(997);
+    const emoji = '\u{1F600}';
+    expect(printForError(parseValue(prefix + emoji + 'x"'))).to.equal(
+      prefix + emoji + '...',
+    );
+    expect(printForError(parseValue(prefix + 'a' + emoji + 'x"'))).to.equal(
+      prefix + 'a...',
+    );
+  });
+
+  it('truncates multiline lists and block strings in error previews', () => {
+    const list = parseValue('[' + '1 '.repeat(2100) + ']');
+    const blockString = parseValue('[["""' + 'a\n'.repeat(250) + '"""]]');
+    for (const value of [list, blockString]) {
+      expect(printForError(value)).to.equal(
+        print(value).slice(0, 1000) + '...',
+      );
+    }
   });
 
   it('prints minimal ast', () => {
