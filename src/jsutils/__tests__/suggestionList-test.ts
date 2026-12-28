@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
-import { suggestionList } from '../suggestionList.ts';
+import { SuggestionBudget, suggestionList } from '../suggestionList.ts';
 
 function expectSuggestions(input: string, options: Iterable<string>) {
   return expect(suggestionList(input, options));
@@ -137,5 +137,54 @@ describe('suggestionList', () => {
       'some',
       'more',
     ]).to.deep.equal(['customer', 'stomer', 'some', 'store']);
+  });
+
+  describe('with a suggestion budget', () => {
+    it('Returns a complete ranking that uses the exact budget', () => {
+      const budget = new SuggestionBudget(3);
+
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal(['a']);
+      expect(budget.exhausted).to.equal(true);
+    });
+
+    it('Discards partial rankings until the complete list fits the budget', () => {
+      // Ranking "ab" and "ac" costs 18 units and comparing their distances costs 1.
+      for (let limit = 0; limit < 19; ++limit) {
+        const budget = new SuggestionBudget(limit);
+        expect(suggestionList('ab', ['ab', 'ac'], budget)).to.deep.equal([]);
+      }
+
+      const budget = new SuggestionBudget(19);
+      expect(suggestionList('ab', ['ab', 'ac'], budget)).to.deep.equal([
+        'ab',
+        'ac',
+      ]);
+      expect(budget.exhausted).to.equal(true);
+    });
+
+    it('Propagates an error from the candidate iterator', () => {
+      const error = new Error('Suggestion budget exceeded');
+      function* options(): Generator<string> {
+        yield 'a';
+        throw error;
+      }
+
+      expect(() => suggestionList('a', options())).to.throw(error);
+    });
+
+    it('Skips later lookups that share an exhausted budget', () => {
+      const budget = new SuggestionBudget(3);
+      suggestionList('a', ['a'], budget);
+
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal([]);
+      expectSuggestions('a', ['a']).to.deep.equal(['a']);
+    });
+
+    it('Skips the cost of lowercasing an input that is too long to match', () => {
+      const budget = new SuggestionBudget(8);
+
+      expect(suggestionList('watermelon', ['a'], budget)).to.deep.equal([]);
+      expect(suggestionList('a', ['a'], budget)).to.deep.equal(['a']);
+    });
   });
 });
