@@ -1,5 +1,6 @@
 import { enumerableKeys } from './enumerableKeys';
 
+const MAX_STRING_LENGTH = 100;
 const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 
@@ -12,19 +13,36 @@ export function inspect(value: unknown): string {
   return formatValue(value, []);
 }
 
+/** @internal */
+export function truncateString(value: string): string {
+  if (value.length <= MAX_STRING_LENGTH) {
+    return value;
+  }
+  // Drop a trailing high surrogate so the preview ends on a character boundary.
+  return (
+    value.slice(0, MAX_STRING_LENGTH).replace(/[\uD800-\uDBFF]$/, '') + '...'
+  );
+}
+
 function formatValue(
   value: unknown,
   seenValues: ReadonlyArray<unknown>,
 ): string {
   switch (typeof value) {
     case 'string':
-      return JSON.stringify(value);
-    case 'function':
-      return value.name ? `[function ${value.name}]` : '[function]';
+      return JSON.stringify(truncateString(value));
+    case 'symbol':
+      return `Symbol(${truncateString(value.description ?? '')})`;
+    case 'function': {
+      const name = value.name;
+      return typeof name === 'string' && name !== ''
+        ? `[function ${truncateString(name)}]`
+        : '[function]';
+    }
     case 'object':
       return formatObjectValue(value, seenValues);
     default:
-      return String(value);
+      return truncateString(String(value));
   }
 }
 
@@ -49,7 +67,7 @@ function formatObjectValue(
     // check for infinite recursion
     if (jsonValue !== value) {
       return typeof jsonValue === 'string'
-        ? jsonValue
+        ? truncateString(jsonValue)
         : formatValue(jsonValue, seenValues);
     }
   } else if (Array.isArray(value)) {
@@ -70,7 +88,7 @@ function formatObject(
   const properties = [];
   for (const key of enumerableKeys(object)) {
     if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-      return '[' + getObjectTag(object) + ']';
+      return '[' + truncateString(getObjectTag(object)) + ']';
     }
 
     if (properties.length === MAX_ITEMS) {
@@ -79,7 +97,9 @@ function formatObject(
     }
 
     const value = (object as { [key: string]: unknown })[key];
-    properties.push(key + ': ' + formatValue(value, seenValues));
+    properties.push(
+      truncateString(key) + ': ' + formatValue(value, seenValues),
+    );
   }
   return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
