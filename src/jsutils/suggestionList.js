@@ -1,21 +1,34 @@
 import naturalCompare from './naturalCompare';
 
+type Candidate = string | { +name: string, ... };
+type Candidates =
+  | $ReadOnlyArray<Candidate>
+  | ((add: (candidate: Candidate) => void) => void);
+
 /**
  * Given an invalid input string and a list of valid options, returns a filtered
  * list of valid options sorted based on their similarity with the input.
  */
 export default function suggestionList(
   input: string,
-  options: $ReadOnlyArray<string>,
+  options: Candidates,
 ): Array<string> {
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
 
   const threshold = Math.floor(input.length * 0.4) + 1;
-  for (const option of options) {
+  const add = (candidate: Candidate) => {
+    const option = typeof candidate === 'string' ? candidate : candidate.name;
     const distance = lexicalDistance.measure(option, threshold);
     if (distance !== undefined) {
       optionsByDistance[option] = distance;
+    }
+  };
+  if (typeof options === 'function') {
+    options(add);
+  } else {
+    for (const candidate of options) {
+      add(candidate);
     }
   }
 
