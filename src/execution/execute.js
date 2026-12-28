@@ -8,6 +8,7 @@ import devAssert from '../jsutils/devAssert';
 import ignoreRejection from '../jsutils/ignoreRejection';
 import isPromise from '../jsutils/isPromise';
 import isObjectLike from '../jsutils/isObjectLike';
+import type { ListIterator } from '../jsutils/safeArrayFrom';
 import safeArrayFrom from '../jsutils/safeArrayFrom';
 import promiseReduce from '../jsutils/promiseReduce';
 import promiseForObject from '../jsutils/promiseForObject';
@@ -887,7 +888,9 @@ function completeListValue(
       result,
       completeListItem,
       (iterator) => {
-        if (failedIndex !== undefined) {
+        if (failedIndex === undefined) {
+          closeListIterator(iterator);
+        } else {
           collectIteratorPromises(iterator);
           failedIndex = undefined;
         }
@@ -964,7 +967,15 @@ function completeListValue(
   }
 }
 
-function collectIteratorPromises(iterator: Iterator<mixed>): void {
+function closeListIterator(iterator: ListIterator): void {
+  try {
+    ignoreRejection(iterator.return?.());
+  } catch (_error) {
+    // Preserve the error that stopped list completion.
+  }
+}
+
+function collectIteratorPromises(iterator: ListIterator): void {
   try {
     // eslint-disable-next-line no-constant-condition
     while (true) {
@@ -975,7 +986,7 @@ function collectIteratorPromises(iterator: Iterator<mixed>): void {
       ignoreRejection(step.value);
     }
   } catch (_error) {
-    // Preserve the error that stopped list completion.
+    closeListIterator(iterator);
   }
 }
 

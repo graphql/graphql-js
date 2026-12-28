@@ -186,6 +186,71 @@ describe('Execute: Discarded list items', () => {
     });
   });
 
+  it('Preserves the item error when an iterator without return throws', () => {
+    const items = [null].values();
+    const list = {
+      [Symbol.iterator]: () => ({
+        next() {
+          const step = items.next();
+          if (step.done) {
+            throw new Error('Cannot read');
+          }
+          return step;
+        },
+      }),
+    };
+    expectListItemError(list, 0);
+  });
+
+  it('Observes a rejected return when draining an interrupted list fails', () => {
+    let pulls = 0;
+    let closed = false;
+    const list = {
+      [Symbol.iterator]: () => ({
+        next() {
+          if (++pulls === 1) {
+            return { value: null };
+          }
+          throw new Error('Cannot read');
+        },
+        return() {
+          closed = true;
+          return Promise.reject(new Error('Cannot close'));
+        },
+      }),
+    };
+    expectListItemError(list, 0);
+    expect(closed).to.equal(true);
+  });
+
+  it('Closes a list after a failed pull and preserves the original error', () => {
+    const calls = [];
+    const listField = {
+      [Symbol.iterator]() {
+        return this;
+      },
+      next() {
+        calls.push('next');
+        throw new Error('Cannot read');
+      },
+      return() {
+        calls.push('return');
+        throw new Error('Cannot close');
+      },
+    };
+    expect(complete(listField)).to.deep.equal({
+      data: { listField: null },
+      errors: [
+        {
+          message: 'Cannot read',
+          locations: [{ line: 1, column: 3 }],
+          path: ['listField'],
+        },
+      ],
+    });
+    expect(calls).to.deep.equal(['next', 'return']);
+  });
+
   it('Drains a generator after a non-null item fails', () => {
     const calls: Array<string> = [];
     function* values() {
