@@ -307,12 +307,14 @@ function maybeUseDefaultValue(
 }
 
 /** @internal */
+// eslint-disable-next-line max-params
 export function getFragmentVariableValues(
   fragmentSpreadNode: FragmentSpreadNode,
   fragmentSignatures: ReadOnlyObjMap<GraphQLVariableSignature>,
   variableValues: VariableValues,
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): FragmentVariableValues {
   const argNodeMap = getArgumentNodeMap(fragmentSpreadNode.arguments ?? []);
   const sources: ObjMap<FragmentVariableValueSource> = Object.create(null);
@@ -343,6 +345,7 @@ export function getFragmentVariableValues(
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
   }
 
@@ -360,6 +363,7 @@ export function getFragmentVariableValues(
  * @param variableValues - Operation variable values returned by getVariableValues.
  * @param fragmentVariableValues - Fragment variable values for the current fragment scope.
  * @param hideSuggestions - Whether suggestion text should be omitted from errors.
+ * @param suggestionBudget - Shared work allowance for computing error suggestions.
  * @returns A map of coerced argument values.
  * @example
  * ```ts
@@ -418,12 +422,14 @@ export function getFragmentVariableValues(
  * getArgumentValues(fieldDef, fieldNode); // throws an error
  * ```
  */
+// eslint-disable-next-line max-params
 export function getArgumentValues(
   def: GraphQLField<unknown, unknown> | GraphQLDirective,
   node: FieldNode | DirectiveNode,
   variableValues?: Maybe<VariableValues>,
   fragmentVariableValues?: Maybe<FragmentVariableValues>,
   hideSuggestions?: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): ObjMap<unknown> {
   const coercedValues: ObjMap<unknown> = Object.create(null);
   if (def.args.length === 0) {
@@ -443,6 +449,7 @@ export function getArgumentValues(
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
   }
   return coercedValues;
@@ -468,7 +475,8 @@ function coerceArgument(
   argumentNode: ArgumentNode | FragmentArgumentNode | undefined,
   variableValues: Maybe<VariableValues>,
   fragmentVariableValues: Maybe<FragmentVariableValues>,
-  hideSuggestions?: Maybe<boolean>,
+  hideSuggestions: Maybe<boolean>,
+  suggestionBudget?: SuggestionBudget,
 ): void {
   const argType = argDef.type;
   const onArgDefaultValueError = (
@@ -498,6 +506,7 @@ function coerceArgument(
       argDef,
       onArgDefaultValueError,
       hideSuggestions,
+      suggestionBudget,
     );
     return;
   }
@@ -522,6 +531,7 @@ function coerceArgument(
         argDef,
         onArgDefaultValueError,
         hideSuggestions,
+        suggestionBudget,
       );
       return;
     }
@@ -555,6 +565,7 @@ function coerceArgument(
       variableValues,
       fragmentVariableValues,
       hideSuggestions,
+      suggestionBudget,
     );
     /* node:coverage ignore next */
     invariant(false, 'Invalid argument');

@@ -1,6 +1,7 @@
 import { AccumulatorMap } from '../jsutils/AccumulatorMap.ts';
 import { memoize3 } from '../jsutils/memoize3.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
+import { SuggestionBudget } from '../jsutils/suggestionList.ts';
 
 import type {
   DirectiveNode,
@@ -77,6 +78,7 @@ interface CollectFieldsContext {
   runtimeType: GraphQLObjectType;
   visitedFragmentNames: VisitedFragmentNames;
   hideSuggestions: boolean;
+  suggestionBudget: SuggestionBudget;
   forbiddenDirectiveInstances: Array<DirectiveNode>;
   forbidSkipAndInclude: boolean;
 }
@@ -100,6 +102,7 @@ export function collectFields(
   hideSuggestions: boolean,
   forbidSkipAndInclude = false,
   visit: typeof visitSelectionSets = visitSelectionSets,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): {
   groupedFieldSet: GroupedFieldSet;
   newDeferUsages: ReadonlyArray<DeferUsage>;
@@ -114,6 +117,7 @@ export function collectFields(
     runtimeType,
     visitedFragmentNames: new Map(),
     hideSuggestions,
+    suggestionBudget,
     forbiddenDirectiveInstances: [],
     forbidSkipAndInclude,
   };
@@ -134,7 +138,9 @@ export type SubfieldCollector = (
 ) => ReturnType<typeof collectSubfields>;
 
 /** @internal */
-export function createSubfieldCollector(): SubfieldCollector {
+export function createSubfieldCollector(
+  suggestionBudget?: SuggestionBudget,
+): SubfieldCollector {
   return memoize3((args, returnType, fieldDetailsList) =>
     collectSubfields(
       args.schema,
@@ -143,6 +149,7 @@ export function createSubfieldCollector(): SubfieldCollector {
       returnType,
       fieldDetailsList,
       args.hideSuggestions,
+      suggestionBudget,
     ),
   );
 }
@@ -165,6 +172,7 @@ export function collectSubfields(
   returnType: GraphQLObjectType,
   fieldDetailsList: FieldDetailsList,
   hideSuggestions: boolean,
+  suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): {
   groupedFieldSet: GroupedFieldSet;
   newDeferUsages: ReadonlyArray<DeferUsage>;
@@ -176,6 +184,7 @@ export function collectSubfields(
     runtimeType: returnType,
     visitedFragmentNames: new Map(),
     hideSuggestions,
+    suggestionBudget,
     forbiddenDirectiveInstances: [],
     forbidSkipAndInclude: false,
   };
@@ -221,6 +230,7 @@ export function visitSelectionSets(
     runtimeType,
     visitedFragmentNames,
     hideSuggestions,
+    suggestionBudget,
   } = context;
 
   for (const selection of selectionSet.selections) {
@@ -347,6 +357,7 @@ export function visitSelectionSets(
             variableValues,
             fragmentVariableValues,
             hideSuggestions,
+            suggestionBudget,
           );
         }
 

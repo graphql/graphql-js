@@ -11,6 +11,7 @@ import { inspect } from '../../jsutils/inspect.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import type { PromiseOrValue } from '../../jsutils/PromiseOrValue.ts';
 import { promiseWithResolvers } from '../../jsutils/promiseWithResolvers.ts';
+import { DEFAULT_SUGGESTION_BUDGET } from '../../jsutils/suggestionList.ts';
 
 import type { FieldNode } from '../../language/ast.ts';
 import { Kind } from '../../language/kinds.ts';
@@ -41,6 +42,7 @@ import { createSharedExecutionContext } from '../createSharedExecutionContext.ts
 import {
   execute as executeThrowingOnIncremental,
   executeIgnoringIncremental,
+  executeRootSelectionSet,
   executeSync as executeSyncWrappingThrowingOnIncremental,
   experimentalExecuteIncrementally,
   validateExecutionArgs,
@@ -48,7 +50,7 @@ import {
 import type { ExecutionArgs } from '../ExecutionArgs.ts';
 import type { ExecutionResult } from '../Executor.ts';
 // eslint-disable-next-line import/no-deprecated
-import { collectSubfields, getStreamUsage } from '../Executor.ts';
+import { collectSubfields, Executor, getStreamUsage } from '../Executor.ts';
 import { IncrementalExecutor } from '../incremental/IncrementalExecutor.ts';
 import { legacyExecuteIncrementally } from '../legacyIncremental/legacyExecuteIncrementally.ts';
 
@@ -1724,5 +1726,104 @@ describe('Execute: Handles basic execution tasks', () => {
     const third = getStreamUsage(validatedExecutionArgs, [{ node }]);
 
     expect(third).to.not.equal(first);
+  });
+});
+
+describe('Execute: Suggestion budget', () => {
+  const schema = buildSchema(`
+    enum Color { RED }
+    type Query { nested: Query, color(value: Color): Color }
+  `);
+  const message =
+    'Argument "Query.color(value:)" has invalid value: Value "REDD" does not exist in "Color" enum.';
+
+  it('honors hideSuggestions for root fragment arguments', () => {
+    const document = parse(
+      `
+        { ...F(value: REDD) }
+        fragment F($value: Color) on Query { color(value: $value) }
+      `,
+      { experimentalFragmentArguments: true },
+    );
+    const result = executeSync({ schema, document, hideSuggestions: true });
+
+    expect(result.errors?.map((error) => error.message)).to.deep.equal([
+      'Variable "$value" defined by fragment "F" has invalid value: Value "REDD" does not exist in "Color" enum.',
+    ]);
+  });
+
+  it('shares the budget with incremental child executors', () => {
+    const args = validateExecutionArgs({
+      schema,
+      document: parse('{ color(value: REDD) }'),
+    });
+    assert('schema' in args);
+    const parent = new IncrementalExecutor(args);
+    parent.sharedExecutionContext.suggestionBudget.spend(
+      DEFAULT_SUGGESTION_BUDGET,
+    );
+
+    const child = parent.getCreateSubExecutor()();
+    const result = child.executeRootSelectionSet();
+    assert('errors' in result);
+    expect(result.errors?.map((error) => error.message)).to.deep.equal([
+      message,
+    ]);
+  });
+
+  it('uses the execution budget for fragment arguments when collecting subfields', () => {
+    const args = validateExecutionArgs({
+      schema,
+      document: parse(
+        `
+          query {
+            nested {
+              ...F(value: REDD)
+            }
+          }
+          fragment F($value: Color) on Query {
+            color(value: $value)
+          }
+        `,
+        { experimentalFragmentArguments: true },
+      ),
+      rootValue: { nested: {} },
+    });
+    assert('schema' in args);
+    const executor = new Executor(args);
+    executor.sharedExecutionContext.suggestionBudget.spend(
+      DEFAULT_SUGGESTION_BUDGET,
+    );
+
+    const result = executor.executeRootSelectionSet();
+    assert('errors' in result);
+    expect(result.errors?.map((error) => error.message)).to.deep.equal([
+      'Variable "$value" defined by fragment "F" has invalid value: Value "REDD" does not exist in "Color" enum.',
+    ]);
+  });
+
+  it('gives overlapping executions of the same validated arguments separate budgets', async () => {
+    const args = validateExecutionArgs({
+      schema,
+      document: parse('{ nested { color(value: REDD) } }'),
+      rootValue: { nested: Promise.resolve({}) },
+    });
+    assert('schema' in args);
+    const executor = new Executor(args);
+    executor.sharedExecutionContext.suggestionBudget.spend(
+      DEFAULT_SUGGESTION_BUDGET,
+    );
+
+    const [first, second] = await Promise.all([
+      executor.executeRootSelectionSet(),
+      executeRootSelectionSet(args),
+    ]);
+
+    expect(first.errors?.map((error) => error.message)).to.deep.equal([
+      message,
+    ]);
+    expect(second.errors?.map((error) => error.message)).to.deep.equal([
+      message + ' Did you mean the enum value "RED"?',
+    ]);
   });
 });
