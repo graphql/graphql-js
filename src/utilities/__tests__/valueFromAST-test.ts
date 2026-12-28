@@ -129,6 +129,14 @@ describe('valueFromAST', () => {
     expectValueFrom('value', returnUndefinedScalar).to.equal(undefined);
   });
 
+  it('skips suggestions for an invalid enum literal', (t) => {
+    const color = new GraphQLEnumType({ name: 'Color', values: { RED: {} } });
+    const getValues = t.mock.method(color, 'getValues');
+
+    expectValueFrom('"RED"', color).to.equal(undefined);
+    expect(getValues.mock.callCount()).to.equal(0);
+  });
+
   it('converts enum values according to input coercion rules', () => {
     const testEnum = new GraphQLEnumType({
       name: 'TestColor',
