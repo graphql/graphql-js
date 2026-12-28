@@ -113,9 +113,6 @@ export function OverlappingFieldsCanBeMergedRule(
     // Reuse each value node's structural comparison key and the names of the
     // variables it references across argument comparisons.
     valueInfoByNode: new Map(),
-    // Look up prepared spread information by its written node so revisiting
-    // the node does not rebuild its argument key.
-    fragmentSpreadInfoByNode: new Map(),
     // For spreads of the same fragment, reuse the variable references and
     // scope cache when the supplied values for declared arguments match.
     fragmentSpreadInfoByKey: new Map(),
@@ -208,7 +205,14 @@ interface OverlappingGroup<T> {
 // Equivalent spreads share a scope. The signature identifies declarations;
 // object identity distinguishes scopes with different fragment arguments.
 type VariableScope = FragmentSignature;
+// One written call, with the same argument representation used for a field.
 interface FragmentSpread {
+  node: FragmentSpreadNode;
+  signature: Maybe<FragmentSignature>;
+  arguments: ArgumentInfo | undefined;
+  info?: FragmentSpreadInfo;
+}
+interface ResolvedFragmentSpread {
   node: FragmentSpreadNode;
   scope: VariableScope | undefined;
   scopedFragment: VariableScope | undefined;
@@ -216,12 +220,12 @@ interface FragmentSpread {
 interface ScopedSelections {
   scope: VariableScope | undefined;
   fields: SelectionGroups<FieldDetails>;
-  spreads: ReadonlyArray<FragmentSpread>;
+  spreads: ReadonlyArray<ResolvedFragmentSpread>;
 }
 
 interface CollectFieldsResult {
   groupedFieldSet: SelectionGroups<FieldDetails>;
-  spreads: Array<FragmentSpreadNode>;
+  spreads: Array<FragmentSpread>;
   byScope?: Map<VariableScope | undefined, ScopedSelections>;
 }
 type ArgumentNodes =
@@ -232,7 +236,6 @@ interface ArgumentInfo {
   values: Map<string, ValueNode>;
 }
 interface FragmentSpreadInfo {
-  signature: Maybe<FragmentSignature>;
   values: ReadonlyArray<ValueInfo>;
   // Cache the resulting fragment scope by the arguments' enclosing scope.
   // An undefined key means no local references; an undefined value means
@@ -250,7 +253,6 @@ interface RuleContext {
     Map<SelectionSetNode, CollectFieldsResult>
   >;
   valueInfoByNode: Map<ValueNode, ValueInfo>;
-  fragmentSpreadInfoByNode: Map<FragmentSpreadNode, FragmentSpreadInfo>;
   fragmentSpreadInfoByKey: Map<string, FragmentSpreadInfo>;
   remainingComplexityBudget: number;
 }
@@ -306,7 +308,6 @@ function findConflictsWithinSelectionSet(
       collectFieldsResult.spreads.length > 1)
   ) {
     const selections = getScopedSelections(
-      validationContext,
       ruleContext,
       collectFieldsResult,
       scope,
@@ -404,8 +405,8 @@ function collectConflictsBetweenFragments(
   ruleContext: RuleContext,
   conflicts: Array<Conflict>,
   areMutuallyExclusive: boolean,
-  fragmentSpread1: FragmentSpread,
-  fragmentSpread2: FragmentSpread,
+  fragmentSpread1: ResolvedFragmentSpread,
+  fragmentSpread2: ResolvedFragmentSpread,
 ): void {
   const firstFragment = fragmentSpread1.scopedFragment;
   const secondFragment = fragmentSpread2.scopedFragment;
@@ -534,7 +535,6 @@ function findConflictsBetweenSubSelectionSets(
     selectionSet1,
   );
   const selections1 = getScopedSelections(
-    validationContext,
     ruleContext,
     collectFieldsResult1,
     scope1,
@@ -546,7 +546,6 @@ function findConflictsBetweenSubSelectionSets(
     selectionSet2,
   );
   const selections2 = getScopedSelections(
-    validationContext,
     ruleContext,
     collectFieldsResult2,
     scope2,
@@ -1120,7 +1119,6 @@ function collectFragmentSelections(
     fragment.selectionSet,
   );
   return getScopedSelections(
-    validationContext,
     ruleContext,
     fields,
     scopedFragment.variableDefinitions.size !== 0 ? scopedFragment : undefined,
@@ -1160,7 +1158,16 @@ function collectFieldsImpl(
         break;
       }
       case Kind.FRAGMENT_SPREAD: {
-        result.spreads.push(selection);
+        const signature = validationContext.getFragmentSignatureByName()(
+          selection.name.value,
+        );
+        result.spreads.push({
+          node: selection,
+          signature,
+          arguments: signature
+            ? getArgumentInfo(selection.arguments)
+            : undefined,
+        });
         break;
       }
       case Kind.INLINE_FRAGMENT: {
@@ -1182,7 +1189,6 @@ function collectFieldsImpl(
 
 // Resolve a source collection's spreads in the enclosing variable scope.
 function getScopedSelections(
-  validationContext: ValidationContext,
   ruleContext: RuleContext,
   collectFieldsResult: CollectFieldsResult,
   scope: VariableScope | undefined,
@@ -1195,16 +1201,12 @@ function getScopedSelections(
 
   const spreadsByScope = new Map<
     VariableScope | undefined,
-    Map<FragmentDefinitionNode | undefined, FragmentSpread>
+    Map<FragmentDefinitionNode | undefined, ResolvedFragmentSpread>
   >();
-  const spreads: Array<FragmentSpread> = [];
-  for (const spreadNode of collectFieldsResult.spreads) {
-    const spread = getFragmentSpread(
-      validationContext,
-      ruleContext,
-      spreadNode,
-      scope,
-    );
+  const spreads: Array<ResolvedFragmentSpread> = [];
+  for (const call of collectFieldsResult.spreads) {
+    spendComplexityBudget(ruleContext, 1);
+    const spread = getFragmentSpread(ruleContext, call, scope);
     let byDefinition = spreadsByScope.get(spread.scope);
     if (byDefinition === undefined) {
       byDefinition = new Map();
@@ -1229,28 +1231,21 @@ function getScopedSelections(
 }
 
 function getFragmentSpread(
-  validationContext: ValidationContext,
   ruleContext: RuleContext,
-  fragmentSpreadNode: FragmentSpreadNode,
+  spread: FragmentSpread,
   scope: VariableScope | undefined,
-): FragmentSpread {
-  // New enclosing scopes can repeat spread resolution, including cache hits.
-  spendComplexityBudget(ruleContext, 1);
-  let fragmentSpreadInfo =
-    ruleContext.fragmentSpreadInfoByNode.get(fragmentSpreadNode);
+): ResolvedFragmentSpread {
+  let fragmentSpreadInfo = spread.info;
   if (fragmentSpreadInfo === undefined) {
-    const signature = validationContext.getFragmentSignatureByName()(
-      fragmentSpreadNode.name.value,
-    );
-    const argumentInfo = getArgumentInfo(fragmentSpreadNode.arguments);
+    const argumentInfo = spread.arguments;
     const parts: Array<string> = [];
     const values: Array<ValueInfo> = [];
-    if (signature && argumentInfo !== undefined) {
+    if (argumentInfo !== undefined) {
       const argMap = argumentInfo.values;
       // Order only supplied, declared arguments, once per source spread.
       const names: Array<string> = [];
       for (const name of argMap.keys()) {
-        if (signature.variableDefinitions.has(name)) {
+        if (spread.signature?.variableDefinitions.has(name)) {
           names.push(name);
         }
       }
@@ -1266,7 +1261,7 @@ function getFragmentSpread(
       }
     }
     const fragmentSpreadInfoKey = JSON.stringify([
-      signature?.definition.name.value,
+      spread.signature?.definition.name.value,
       parts,
     ]);
     fragmentSpreadInfo = ruleContext.fragmentSpreadInfoByKey.get(
@@ -1274,7 +1269,6 @@ function getFragmentSpread(
     );
     if (fragmentSpreadInfo === undefined) {
       fragmentSpreadInfo = {
-        signature,
         values,
         byScope: new Map(),
       };
@@ -1283,10 +1277,7 @@ function getFragmentSpread(
         fragmentSpreadInfo,
       );
     }
-    ruleContext.fragmentSpreadInfoByNode.set(
-      fragmentSpreadNode,
-      fragmentSpreadInfo,
-    );
+    spread.info = fragmentSpreadInfo;
   }
 
   // The source key fixes the variable names. Any local reference identifies
@@ -1300,13 +1291,13 @@ function getFragmentSpread(
     : undefined;
   let fragmentScope = fragmentSpreadInfo.byScope.get(variableScope);
   if (!fragmentSpreadInfo.byScope.has(variableScope)) {
-    fragmentScope = getVariableScope(fragmentSpreadInfo.signature);
+    fragmentScope = getVariableScope(spread.signature);
     fragmentSpreadInfo.byScope.set(variableScope, fragmentScope);
   }
   return {
-    node: fragmentSpreadNode,
+    node: spread.node,
     scope: fragmentScope,
-    scopedFragment: fragmentScope ?? fragmentSpreadInfo.signature ?? undefined,
+    scopedFragment: fragmentScope ?? spread.signature ?? undefined,
   };
 }
 
