@@ -80,6 +80,11 @@ describe('Type System: Specified scalar types', () => {
         'Int cannot represent non 32-bit signed integer value: -9876504321',
       );
 
+      const prefix = '9'.repeat(1000);
+      expect(() => parseLiteral(prefix + '9')).to.throw(
+        `Int cannot represent non 32-bit signed integer value: ${prefix}...`,
+      );
+
       expect(() => parseLiteral('1.0')).to.throw(
         'Int cannot represent non-integer value: 1.0',
       );
