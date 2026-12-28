@@ -14,14 +14,15 @@ export function inspect(value: unknown): string {
 }
 
 /** @internal */
-export function truncateString(value: string): string {
-  if (value.length <= MAX_STRING_LENGTH) {
+export function truncateString(
+  value: string,
+  maxLength = MAX_STRING_LENGTH,
+): string {
+  if (value.length <= maxLength) {
     return value;
   }
   // Drop a trailing high surrogate so the preview ends on a character boundary.
-  return (
-    value.slice(0, MAX_STRING_LENGTH).replace(/[\uD800-\uDBFF]$/, '') + '...'
-  );
+  return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '') + '...';
 }
 
 function formatValue(
