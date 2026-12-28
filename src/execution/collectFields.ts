@@ -36,6 +36,10 @@ import { getArgumentValues, getFragmentVariableValues } from './values.ts';
  */
 export const DEFAULT_MAX_GROUPS_PER_FIELD = 100;
 
+// When distinct deferred visits to one named fragment exceed this limit,
+// execute all new defers inline at this response position.
+const MAX_DEFERRED_VISITS_PER_FRAGMENT = 100;
+
 /** @internal */
 export interface DeferUsage {
   directiveNode: DirectiveNode;
@@ -93,6 +97,7 @@ interface CollectFieldsContext {
   suggestionBudget: SuggestionBudget;
   forbiddenDirectiveInstances: Array<DirectiveNode>;
   forbidSkipAndInclude: boolean;
+  inlineNewDefers?: boolean;
 }
 
 /**
@@ -137,7 +142,11 @@ export function collectFields(
   visit(context, selectionSet, groupedFieldSet, newDeferUsages);
   return {
     groupedFieldSet,
-    newDeferUsages: finishDeferUsages(groupedFieldSet, newDeferUsages),
+    newDeferUsages: finishDeferUsages(
+      groupedFieldSet,
+      newDeferUsages,
+      context.inlineNewDefers,
+    ),
     forbiddenDirectiveInstances: context.forbiddenDirectiveInstances,
   };
 }
@@ -222,7 +231,11 @@ export function collectSubfields(
 
   return {
     groupedFieldSet: subGroupedFieldSet,
-    newDeferUsages: finishDeferUsages(subGroupedFieldSet, newDeferUsages),
+    newDeferUsages: finishDeferUsages(
+      subGroupedFieldSet,
+      newDeferUsages,
+      context.inlineNewDefers,
+    ),
   };
 }
 
@@ -284,7 +297,7 @@ export function visitSelectionSets(
         }
 
         const newDeferUsage = getDeferUsage(
-          variableValues,
+          context,
           fragmentVariableValues,
           selection,
           deferUsage,
@@ -329,32 +342,47 @@ export function visitSelectionSets(
         }
 
         const newDeferUsage = getDeferUsage(
-          variableValues,
+          context,
           fragmentVariableValues,
           selection,
           deferUsage,
         );
 
-        const maybeNewDeferUsage = newDeferUsage ?? deferUsage;
+        let fragmentDeferUsage = newDeferUsage ?? deferUsage;
         let visitedDeferSet = visitedFragmentNames.get(fragName);
         if (!visitedDeferSet) {
           visitedDeferSet = new Set();
           visitedFragmentNames.set(fragName, visitedDeferSet);
         }
 
+        if (visitedDeferSet.has(null)) {
+          continue;
+        }
         if (
-          visitedDeferSet.has(null) ||
-          (maybeNewDeferUsage &&
-            visitedDeferSet.has(maybeNewDeferUsage.directiveNode))
+          fragmentDeferUsage &&
+          visitedDeferSet.size >=
+            Math.min(
+              MAX_DEFERRED_VISITS_PER_FRAGMENT,
+              maxGroupsPerField ?? Infinity,
+            ) &&
+          !visitedDeferSet.has(fragmentDeferUsage.directiveNode)
+        ) {
+          context.inlineNewDefers = true;
+        }
+        if (context.inlineNewDefers) {
+          fragmentDeferUsage = parentField?.deferUsage;
+        }
+        if (
+          fragmentDeferUsage &&
+          visitedDeferSet.has(fragmentDeferUsage.directiveNode)
         ) {
           continue;
         }
-
-        if (newDeferUsage) {
+        if (newDeferUsage && fragmentDeferUsage === newDeferUsage) {
           newDeferUsages.push(newDeferUsage);
         }
 
-        visitedDeferSet.add(maybeNewDeferUsage?.directiveNode ?? null);
+        visitedDeferSet.add(fragmentDeferUsage?.directiveNode ?? null);
 
         const fragmentVariableSignatures = fragment.variableSignatures;
         let newFragmentVariableValues: FragmentVariableValues | undefined;
@@ -374,7 +402,7 @@ export function visitSelectionSets(
           fragment.definition.selectionSet,
           groupedFieldSet,
           newDeferUsages,
-          maybeNewDeferUsage,
+          fragmentDeferUsage,
           newFragmentVariableValues,
           recurse,
           parentField,
@@ -385,14 +413,19 @@ export function visitSelectionSets(
   }
 }
 
-// New groups have not been announced yet. If an overlap exceeds the limit,
-// deliver all selections at this position under their inherited defers.
+// New groups have not been announced yet. If a field exceeds its group limit
+// or a fragment exceeds its visit limit, deliver all selections at this position
+// under their inherited defers.
 // Collections for child objects make their own decisions.
 function finishDeferUsages(
   fields: AccumulatorMap<string, FieldDetails>,
   newDeferUsages: Array<DeferUsage>,
+  inlineNewDefers: boolean = false,
 ): Array<DeferUsage> {
-  if (newDeferUsages.length === 0 || !hasExcessGroups(fields)) {
+  if (
+    newDeferUsages.length === 0 ||
+    (!inlineNewDefers && !hasExcessGroups(fields))
+  ) {
     return newDeferUsages;
   }
 
@@ -460,7 +493,7 @@ export function countDeferGroups(
  * @internal
  */
 function getDeferUsage(
-  variableValues: VariableValues,
+  context: CollectFieldsContext,
   fragmentVariableValues: FragmentVariableValues | undefined,
   node: FragmentSpreadNode | InlineFragmentNode,
   parentDeferUsage: DeferUsage | undefined,
@@ -476,11 +509,11 @@ function getDeferUsage(
   const defer = getArgumentValues(
     GraphQLDeferDirective,
     directiveNode,
-    variableValues,
+    context.variableValues,
     fragmentVariableValues,
   );
 
-  if (defer.if === false) {
+  if (defer.if === false || context.inlineNewDefers) {
     return;
   }
 
