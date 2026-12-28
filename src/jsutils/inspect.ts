@@ -7,7 +7,12 @@ const MAX_RECURSIVE_DEPTH = 2;
  * @internal
  */
 export function inspect(value: unknown): string {
-  return formatValue(value, []);
+  try {
+    return formatValue(value, []);
+  } catch {
+    // A getter or custom formatter can throw while reporting another error.
+    return '[unavailable]';
+  }
 }
 
 function formatValue(

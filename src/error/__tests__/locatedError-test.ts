@@ -6,6 +6,18 @@ import { GraphQLError } from '../GraphQLError.ts';
 import { locatedError } from '../locatedError.ts';
 
 describe('locatedError', () => {
+  it('keeps the field path if inspecting a thrown value fails', () => {
+    const value = {
+      get message() {
+        throw new Error('Cannot read message.');
+      },
+    };
+    const error = locatedError(value, undefined, ['field']);
+
+    expect(error.message).to.equal('Unexpected error value: [unavailable]');
+    expect(error.path).to.deep.equal(['field']);
+  });
+
   it('passes GraphQLError through', () => {
     const e = new GraphQLError('msg', { path: ['path', 3, 'to', 'field'] });
 
