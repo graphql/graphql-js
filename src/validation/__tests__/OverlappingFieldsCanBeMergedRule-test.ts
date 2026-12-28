@@ -2398,6 +2398,35 @@ second line"""
       `);
     });
 
+    it('compares every supplied fragment argument when merging fields that use a fragment variable', () => {
+      const schema = buildSchema(
+        'type Query { child: Query, value(arg: Int): Int, f(arg: Int): Int }',
+      );
+      const query = (innerY: number) => `
+        {
+          ...F(x: 1, y: 1)
+          child { ...F(x: 1, y: ${innerY}) }
+        }
+        fragment F($x: Int, $y: Int) on Query {
+          value(arg: $x)
+          child { value(arg: $x) }
+          f(arg: $y)
+        }
+      `;
+      // The commandAndOwnerPets example in graphql-spec#1081 changes the
+      // argument the field uses. Here both value fields still receive $x.
+      // SameVariableScope calls SameArguments on the two spreads of F, so
+      // changing only y makes the fields at child.value conflict.
+      expectValidWithSchema(schema, query(1));
+      const errors = validate(
+        schema,
+        parse(query(2), { experimentalFragmentArguments: true }),
+      );
+      expect(errors.map((error) => error.message)).to.deep.equal([
+        'Fields "child" conflict because subfields "value" conflict because they have differing arguments. Use different aliases on the fields to fetch both if this was intentional.',
+      ]);
+    });
+
     it('compares a shared selection set in distinct variable scopes', () => {
       const schema = buildSchema(
         'type Query { child: Query, value(arg: Int): Int }',
