@@ -1,4 +1,3 @@
-import { invariant } from '../jsutils/invariant.ts';
 import type { ConstValueNode } from '../language/ast.ts';
 import type { GraphQLArgument, GraphQLInputField } from '../type/definition.ts';
 // eslint-disable-next-line import/no-deprecated
@@ -8,20 +7,24 @@ import { valueToLiteral } from './valueToLiteral.ts';
 export function getDefaultValueAST(
   argOrInputField: GraphQLArgument | GraphQLInputField,
 ): ConstValueNode | undefined {
-  const type = argOrInputField.type;
-  const defaultInput = argOrInputField.default;
-  if (defaultInput) {
-    const literal =
-      defaultInput.literal ?? valueToLiteral(defaultInput.value, type);
-    if (!(literal != null)) invariant(false, 'Invalid default value');
-    return literal;
+  const { type, default: defaultInput, defaultValue } = argOrInputField;
+  if (!defaultInput && defaultValue === undefined) {
+    return;
   }
-  const defaultValue = argOrInputField.defaultValue;
-  if (defaultValue !== undefined) {
-    // eslint-disable-next-line import/no-deprecated
-    const valueAST = astFromValue(defaultValue, type);
-    if (!(valueAST != null)) invariant(false, 'Invalid default value');
-    return valueAST;
+  let options: ErrorOptions | undefined;
+  try {
+    const literal = defaultInput
+      ? (defaultInput.literal ?? valueToLiteral(defaultInput.value, type))
+      : // eslint-disable-next-line import/no-deprecated
+        astFromValue(defaultValue, type);
+    if (literal != null) {
+      return literal;
+    }
+  } catch (cause) {
+    options = { cause };
   }
-  return undefined;
+  throw new Error(
+    `Cannot convert default value for "${argOrInputField}" to a literal of type "${type}".`,
+    options,
+  );
 }

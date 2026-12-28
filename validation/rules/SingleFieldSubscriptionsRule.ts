@@ -1,10 +1,10 @@
 /** @category Validation Rules */
+import { truncateString } from '../../jsutils/inspect.ts';
 import type { ObjMap } from '../../jsutils/ObjMap.ts';
 import { GraphQLError } from '../../error/GraphQLError.ts';
 import type { FieldNode, OperationDefinitionNode } from '../../language/ast.ts';
 import { Kind } from '../../language/kinds.ts';
 import type { ASTVisitor } from '../../language/visitor.ts';
-import { GraphQLDeferDirective } from '../../type/directives.ts';
 import type {
   FieldDetailsList,
   FragmentDetails,
@@ -64,7 +64,6 @@ export function SingleFieldSubscriptionsRule(
   context: ValidationContext,
 ): ASTVisitor {
   let fragments: ObjMap<FragmentDetails> | undefined;
-  // Reserve traversal and directive work before visiting each selection set.
   const visitSelectionSets: typeof visitSelectionSetsImpl = (
     visitContext,
     selectionSet,
@@ -73,15 +72,11 @@ export function SingleFieldSubscriptionsRule(
     deferUsage,
     fragmentVariableValues,
   ) => {
-    context.spendFragmentWork(selectionSet.selections.length);
-    for (const selection of selectionSet.selections) {
-      const directives = selection.directives;
-      if (directives !== undefined) {
-        context.spendFragmentWork(directives.length);
-        const defer = directives.find(
-          (directive) => directive.name.value === GraphQLDeferDirective.name,
-        );
-        context.spendFragmentWork(defer?.arguments?.length ?? 0);
+    // Subscription validation checks directive names without reading arguments.
+    context.spendFragmentWork(selectionSet.selections);
+    for (const { directives } of selectionSet.selections) {
+      if (directives && directives.length > 0) {
+        context.spendFragmentWork(directives);
       }
     }
     visitSelectionSetsImpl(
@@ -100,7 +95,9 @@ export function SingleFieldSubscriptionsRule(
         const schema = context.getSchema();
         const subscriptionType = schema.getSubscriptionType();
         if (subscriptionType) {
-          const operationName = node.name ? node.name.value : null;
+          const operationName = node.name
+            ? truncateString(node.name.value)
+            : null;
           const variableValues: VariableValues = {
             sources: Object.create(null),
             coerced: Object.create(null),

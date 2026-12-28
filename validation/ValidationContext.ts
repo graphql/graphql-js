@@ -1,5 +1,6 @@
 /** @category Validation Context */
 import type { Maybe } from '../jsutils/Maybe.ts';
+import { memoize1 } from '../jsutils/memoize1.ts';
 import type { ObjMap } from '../jsutils/ObjMap.ts';
 import { SetMap } from '../jsutils/SetMap.ts';
 import { SuggestionBudget } from '../jsutils/suggestionList.ts';
@@ -29,6 +30,7 @@ import type { GraphQLSchema } from '../type/schema.ts';
 import type { FragmentSignature } from '../utilities/TypeInfo.ts';
 import { TypeInfo, visitWithTypeInfo } from '../utilities/TypeInfo.ts';
 import { validationAbortedError } from './validationAbortedError.ts';
+type FragmentWorkItems = ReadonlyArray<unknown> | ReadonlySet<string>;
 type NodeWithSelectionSet = OperationDefinitionNode | FragmentDefinitionNode;
 /** @internal */
 export interface VariableUsage {
@@ -47,13 +49,15 @@ export interface VariableUsage {
  * @internal
  */
 export class ASTValidationContext {
+  // This budget is shared across operations because validate() checks the whole document.
   private _remainingFragmentWork = 50000;
+  private _visitedFragmentCollections?: WeakSet<FragmentWorkItems>;
   private _suggestionBudget = new SuggestionBudget();
   private _ast: DocumentNode;
   private _onError: (error: GraphQLError) => void;
   private _fragments: ObjMap<FragmentDefinitionNode> | undefined;
   private _fragmentSpreads: Map<SelectionSetNode, Array<FragmentSpreadNode>>;
-  private _recursivelyReferencedFragments: SetMap<
+  private _recursivelyReferencedFragments?: SetMap<
     string,
     Array<FragmentDefinitionNode>
   >;
@@ -61,7 +65,6 @@ export class ASTValidationContext {
     this._ast = ast;
     this._fragments = undefined;
     this._fragmentSpreads = new Map();
-    this._recursivelyReferencedFragments = new SetMap();
     this._onError = onError;
   }
   get [Symbol.toStringTag](): string {
@@ -118,45 +121,90 @@ export class ASTValidationContext {
   getRecursivelyReferencedFragments(
     operation: OperationDefinitionNode,
   ): ReadonlyArray<FragmentDefinitionNode> {
-    return this.getRecursivelyReferencedFragmentsForOperations([operation]);
+    const spreads = this.getFragmentSpreads(operation.selectionSet);
+    return this._getReferencedFragments(getDirectFragmentNames(spreads), this);
   }
   getRecursivelyReferencedFragmentsForOperations(
-    operations: ReadonlyArray<OperationDefinitionNode>,
+    operations?: ReadonlyArray<OperationDefinitionNode>,
   ): ReadonlyArray<FragmentDefinitionNode> {
-    const fragmentNames = new Set(
-      operations.flatMap(({ selectionSet }) =>
-        this.getFragmentSpreads(selectionSet).map(({ name }) => name.value),
-      ),
-    );
-    let fragments = this._recursivelyReferencedFragments.get(fragmentNames);
-    if (!fragments) {
-      fragments = [];
-      this.spendFragmentWork(fragmentNames.size);
-      const collectedNames = new Set(fragmentNames);
-      for (const fragName of collectedNames) {
-        const fragment = this.getFragment(fragName);
-        if (fragment) {
-          fragments.push(fragment);
-          const spreads = this.getFragmentSpreads(fragment.selectionSet);
-          this.spendFragmentWork(spreads.length);
-          for (const spread of spreads) {
-            collectedNames.add(spread.name.value);
-          }
-        }
+    const names = new Set<string>();
+    for (const node of operations ?? this.getDocument().definitions) {
+      if (node.kind === Kind.OPERATION_DEFINITION) {
+        addFragmentNames(names, this.getFragmentSpreads(node.selectionSet));
       }
-      this._recursivelyReferencedFragments.set(fragmentNames, fragments);
     }
-    return fragments;
+    // The whole document needs only one walk. Selected operations can
+    // revisit the same fragments in different groups.
+    return this._getReferencedFragments(names, operations ? this : undefined);
   }
   /** @internal */
-  spendFragmentWork(cost: number): void {
-    this._remainingFragmentWork -= cost;
-    /* node:coverage ignore next 3 */
+  spendFragmentWork(items: FragmentWorkItems): void {
+    const size = 'length' in items ? items.length : items.size;
+    if (size === 0) {
+      return;
+    }
+    // The first walk of each collection is free across the document.
+    const visited = (this._visitedFragmentCollections ??= new WeakSet());
+    if (!visited.has(items)) {
+      visited.add(items);
+      return;
+    }
+    this._remainingFragmentWork -= size;
     if (this._remainingFragmentWork < 0) {
       throw validationAbortedError;
     }
   }
+  private _getReferencedFragments(
+    fragmentNames: Set<string>,
+    budget?: ASTValidationContext,
+  ): ReadonlyArray<FragmentDefinitionNode> {
+    const cache = (this._recursivelyReferencedFragments ??= new SetMap());
+    const cached = cache.get(fragmentNames);
+    if (cached) {
+      return cached;
+    }
+    const fragments: Array<FragmentDefinitionNode> = [];
+    const collectedNames = new Set(fragmentNames);
+    for (const fragName of collectedNames) {
+      const fragment = this.getFragment(fragName);
+      if (!fragment) {
+        continue;
+      }
+      fragments.push(fragment);
+      const spreads = this.getFragmentSpreads(fragment.selectionSet);
+      addFragmentNames(collectedNames, spreads, budget);
+    }
+    cache.set(fragmentNames, fragments);
+    return fragments;
+  }
 }
+function addFragmentNames(
+  names: Set<string>,
+  spreads: ReadonlyArray<FragmentSpreadNode>,
+  budget?: ASTValidationContext,
+): void {
+  if (spreads.length === 1) {
+    budget?.spendFragmentWork(spreads);
+    names.add(spreads[0].name.value);
+  } else if (spreads.length > 1) {
+    const direct = getDirectFragmentNames(spreads);
+    budget?.spendFragmentWork(direct);
+    for (const name of direct) {
+      names.add(name);
+    }
+  }
+}
+// Reachability only depends on distinct names. The unused-fragment check
+// and operations that share fragments can reuse them.
+const getDirectFragmentNames = memoize1(
+  (spreads: ReadonlyArray<FragmentSpreadNode>) => {
+    const names = new Set<string>();
+    for (const { name } of spreads) {
+      names.add(name.value);
+    }
+    return names;
+  },
+);
 /** @internal */
 export type ASTValidationRule = (context: ASTValidationContext) => ASTVisitor;
 /** @internal */
@@ -187,6 +235,8 @@ export class SDLValidationContext extends ASTValidationContext {
 export type SDLValidationRule = (context: SDLValidationContext) => ASTVisitor;
 /** Options used when constructing a {@link ValidationContext}. */
 interface ValidationContextOptions {
+  /** Maximum work from reusing named fragments in one operation. */
+  maxFragmentReuseWork?: number;
   /** Whether suggestion text should be omitted from errors. */
   hideSuggestions?: Maybe<boolean>;
   /**
@@ -203,12 +253,13 @@ export class ValidationContext extends ASTValidationContext {
     NodeWithSelectionSet,
     ReadonlyArray<VariableUsage>
   >;
-  private _recursiveVariableUsages: Map<
+  private _recursiveVariableUsages?: Map<
     OperationDefinitionNode | ReadonlyArray<FragmentDefinitionNode>,
     ReadonlyArray<VariableUsage>
   >;
   private _hideSuggestions: boolean;
   private _allowEmptySelectionSets: boolean;
+  private _maxFragmentReuseWork: number;
   /**
    * Creates a ValidationContext instance.
    * @param schema - Schema used to validate the document.
@@ -300,9 +351,9 @@ export class ValidationContext extends ASTValidationContext {
     this._schema = schema;
     this._typeInfo = typeInfo;
     this._variableUsages = new Map();
-    this._recursiveVariableUsages = new Map();
     this._hideSuggestions = hideSuggestions ?? false;
     this._allowEmptySelectionSets = allowEmptySelectionSets ?? true;
+    this._maxFragmentReuseWork = options.maxFragmentReuseWork ?? 50000;
   }
   /**
    * Returns the value used by `Object.prototype.toString`.
@@ -317,6 +368,13 @@ export class ValidationContext extends ASTValidationContext {
    */
   get hideSuggestions(): boolean {
     return this._hideSuggestions;
+  }
+  /**
+   * Returns the fragment reuse limit for each operation.
+   * @returns The maximum work allowed for repeated fragment expansions.
+   */
+  get maxFragmentReuseWork(): number {
+    return this._maxFragmentReuseWork;
   }
   /**
    * Returns whether empty selection sets on composite types are allowed.
@@ -478,22 +536,31 @@ export class ValidationContext extends ASTValidationContext {
   getRecursiveVariableUsages(
     operation: OperationDefinitionNode,
   ): ReadonlyArray<VariableUsage> {
-    let usages = this._recursiveVariableUsages.get(operation);
+    if (this.getFragmentSpreads(operation.selectionSet).length === 0) {
+      return this.getVariableUsages(operation);
+    }
+    this._recursiveVariableUsages ??= new Map();
+    const cache = this._recursiveVariableUsages;
+    let usages = cache.get(operation);
     if (!usages) {
       const fragments = this.getRecursivelyReferencedFragments(operation);
-      let fragmentUsages = this._recursiveVariableUsages.get(fragments);
+      let fragmentUsages = cache.get(fragments);
       if (!fragmentUsages) {
-        this.spendFragmentWork(fragments.length);
+        this.spendFragmentWork(fragments);
         fragmentUsages = fragments.flatMap((frag) => {
           const localUsages = this.getVariableUsages(frag);
-          this.spendFragmentWork(localUsages.length);
+          this.spendFragmentWork(localUsages);
           return localUsages;
         });
-        this._recursiveVariableUsages.set(fragments, fragmentUsages);
+        cache.set(fragments, fragmentUsages);
       }
-      this.spendFragmentWork(fragmentUsages.length);
-      usages = this.getVariableUsages(operation).concat(fragmentUsages);
-      this._recursiveVariableUsages.set(operation, usages);
+      this.spendFragmentWork(fragmentUsages);
+      usages = this.getVariableUsages(operation);
+      if (fragmentUsages.length > 0) {
+        usages =
+          usages.length === 0 ? fragmentUsages : usages.concat(fragmentUsages);
+      }
+      cache.set(operation, usages);
     }
     return usages;
   }

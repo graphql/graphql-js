@@ -710,7 +710,10 @@ export class TypeInfo {
       case Kind.ARGUMENT: {
         let argDef;
         let argType: unknown;
-        const fieldOrDirective = this.getDirective() ?? this.getFieldDef();
+        // The directive is null outside a directive and undefined for an unknown one.
+        const directive = this.getDirective();
+        const fieldOrDirective =
+          directive === null ? this.getFieldDef() : directive;
         if (fieldOrDirective) {
           argDef = fieldOrDirective.args.find(
             (arg) => arg.name === node.name.value,

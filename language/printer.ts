@@ -1,4 +1,5 @@
 /** @category Printing */
+import { truncateString } from '../jsutils/inspect.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ASTNode } from './ast.ts';
 import { printBlockString } from './blockString.ts';
@@ -51,9 +52,16 @@ export function print(
     options?.maxIndentDepth ?? Infinity,
   );
 }
+const MAX_ERROR_LENGTH = 1000;
 /** @internal */
 export function printForError(ast: ASTNode): string {
-  return print(ast, { maxIndentDepth: 100 });
+  const buffer = reduce(
+    ast,
+    printErrorASTReducer,
+    MAX_ERROR_LENGTH + MAX_LINE_LENGTH,
+    (leaf) => leaf.length,
+  );
+  return render(buffer, 100, MAX_ERROR_LENGTH);
 }
 // The wrapping limit applies to total string length, including newlines.
 const MAX_LINE_LENGTH = 80;
@@ -94,7 +102,11 @@ class PrintBuffer {
   }
 }
 const EMPTY = new PrintBuffer();
-function render(buffer: PrintBuffer, maxDepth: number): string {
+function render(
+  buffer: PrintBuffer,
+  maxDepth: number,
+  maxLength = Infinity,
+): string {
   let output = '';
   let text = '';
   let depth = 0;
@@ -116,9 +128,15 @@ function render(buffer: PrintBuffer, maxDepth: number): string {
       const newline =
         !part.isBlockString && depth >= maxDepth ? ' ' : '\n' + indentation;
       for (let i = 1; i < lines.length; i++) {
+        if (output.length + text.length > maxLength) {
+          break;
+        }
         output += text;
         text = newline + lines[i];
       }
+    }
+    if (output.length + text.length > maxLength) {
+      return output + truncateString(text, maxLength - output.length);
     }
     if (part.dedentAfter) {
       depth--;
@@ -222,10 +240,7 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
   IntValue: ({ value }) => new PrintBuffer(value),
   FloatValue: ({ value }) => new PrintBuffer(value),
   StringValue: ({ value, block: isBlockString }) =>
-    new PrintBuffer(
-      isBlockString === true ? printBlockString(value) : printString(value),
-      isBlockString === true,
-    ),
+    printStringValue(value, isBlockString === true),
   BooleanValue: ({ value }) => new PrintBuffer(value ? 'true' : 'false'),
   NullValue: () => new PrintBuffer('null'),
   EnumValue: ({ value }) => new PrintBuffer(value),
@@ -421,6 +436,32 @@ const printDocASTReducer: Required<ASTReducer<PrintBuffer>> = {
   DirectiveArgumentCoordinate: ({ name, argumentName }) =>
     join(['@', name, wrap('(', argumentName, ':)')]),
 };
+const printErrorASTReducer: Required<ASTReducer<PrintBuffer>> = {
+  ...printDocASTReducer,
+  StringValue({ value, block: isBlockString }) {
+    // Escaping never shortens a string, so characters beyond this prefix
+    // cannot appear in the preview.
+    let prefix = value.slice(0, MAX_ERROR_LENGTH);
+    if (
+      isBlockString &&
+      value.length > MAX_ERROR_LENGTH &&
+      /^[ \t]/.test(value) &&
+      /[\r\n]/.test(value)
+    ) {
+      // With a leading space or tab, printBlockString adds a newline after
+      // the opening quotes only for multiline values. Preserve that choice
+      // even if the first newline falls outside the preview.
+      prefix += '\n';
+    }
+    return printStringValue(prefix, isBlockString === true);
+  },
+};
+function printStringValue(value: string, isBlockString: boolean): PrintBuffer {
+  return new PrintBuffer(
+    isBlockString ? printBlockString(value) : printString(value),
+    isBlockString,
+  );
+}
 /**
  * Given maybeArray, print an empty string if it is null or empty, otherwise
  * print all items together separated by separator if provided

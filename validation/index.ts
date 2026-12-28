@@ -72,6 +72,7 @@ export { ValuesOfCorrectTypeRule } from './rules/ValuesOfCorrectTypeRule.ts';
 export { VariablesAreInputTypesRule } from './rules/VariablesAreInputTypesRule.ts';
 // Spec Section: "All Variable Usages Are Allowed"
 export { VariablesInAllowedPositionRule } from './rules/VariablesInAllowedPositionRule.ts';
+export { MaxFragmentReuseRule } from './rules/MaxFragmentReuseRule.ts';
 export { MaxIntrospectionDepthRule } from './rules/MaxIntrospectionDepthRule.ts';
 // SDL-specific validation rules
 export { LoneSchemaDefinitionRule } from './rules/LoneSchemaDefinitionRule.ts';

@@ -62,7 +62,7 @@ export const GraphQLInt: GraphQLScalarType<number> =
       const num = parseInt(valueNode.value, 10);
       if (num > GRAPHQL_MAX_INT || num < GRAPHQL_MIN_INT) {
         throw new GraphQLError(
-          `Int cannot represent non 32-bit signed integer value: ${valueNode.value}`,
+          `Int cannot represent non 32-bit signed integer value: ${print(valueNode)}`,
           { nodes: valueNode },
         );
       }
@@ -124,7 +124,7 @@ export const GraphQLFloat: GraphQLScalarType<number> =
       const num = parseFloat(valueNode.value);
       if (!Number.isFinite(num)) {
         throw new GraphQLError(
-          `Float cannot represent non-finite value: ${valueNode.value}`,
+          `Float cannot represent non-finite value: ${print(valueNode)}`,
           { nodes: valueNode },
         );
       }
@@ -376,7 +376,7 @@ function coerceIntFromString(value: string): number {
 function coerceIntFromBigInt(value: bigint): number {
   if (value > GRAPHQL_MAX_INT || value < GRAPHQL_MIN_INT) {
     throw new GraphQLError(
-      `Int cannot represent non 32-bit signed integer value: ${String(value)}`,
+      `Int cannot represent non 32-bit signed integer value: ${inspect(value)}`,
     );
   }
   return Number(value);

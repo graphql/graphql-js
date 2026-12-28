@@ -1,5 +1,6 @@
 /** @category Validation Rules */
 import { didYouMean } from '../../jsutils/didYouMean.ts';
+import { truncateString } from '../../jsutils/inspect.ts';
 import { suggestionList } from '../../jsutils/suggestionList.ts';
 import { GraphQLError } from '../../error/GraphQLError.ts';
 import { Kind } from '../../language/kinds.ts';
@@ -66,7 +67,7 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
               );
           context.reportError(
             new GraphQLError(
-              `Unknown argument "${argName}" on fragment "${fragmentSignature.definition.name.value}".` +
+              `Unknown argument "${truncateString(argName)}" on fragment "${truncateString(fragmentSignature.definition.name.value)}".` +
                 didYouMean(suggestions),
               { nodes: argNode },
             ),
@@ -82,9 +83,10 @@ export function KnownArgumentNamesRule(context: ValidationContext): ASTVisitor {
         const suggestions = context.hideSuggestions
           ? []
           : suggestionList(argName, fieldDef.args, context.suggestionBudget);
+        const printedArg = truncateString(argName);
         context.reportError(
           new GraphQLError(
-            `Unknown argument "${argName}" on field "${fieldDef}".` +
+            `Unknown argument "${printedArg}" on field "${fieldDef}".` +
               didYouMean(suggestions),
             { nodes: argNode },
           ),
@@ -126,15 +128,15 @@ export function KnownArgumentNamesOnDirectivesRule(
         for (const argNode of directiveNode.arguments) {
           const argName = argNode.name.value;
           if (!knownArgs.has(argName)) {
-            const suggestion = context.hideSuggestions
-              ? ''
-              : didYouMean(
-                  suggestionList(argName, knownArgs, context.suggestionBudget),
-                );
+            const suggestions = context.hideSuggestions
+              ? []
+              : suggestionList(argName, knownArgs, context.suggestionBudget);
+            const printedDirective = truncateString(directiveName);
+            const printedArg = truncateString(argName);
             context.reportError(
               new GraphQLError(
-                `Unknown argument "${argName}" on directive "@${directiveName}".` +
-                  suggestion,
+                `Unknown argument "${printedArg}" on directive "@${printedDirective}".` +
+                  didYouMean(suggestions),
                 { nodes: argNode },
               ),
             );

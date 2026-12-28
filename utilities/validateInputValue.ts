@@ -1,7 +1,7 @@
 /** @category Values */
 import { didYouMean } from '../jsutils/didYouMean.ts';
 import { enumerableKeys } from '../jsutils/enumerableKeys.ts';
-import { inspect } from '../jsutils/inspect.ts';
+import { inspect, truncateString } from '../jsutils/inspect.ts';
 import { isIterableObject } from '../jsutils/isIterableObject.ts';
 import { isObjectLike } from '../jsutils/isObjectLike.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
@@ -12,8 +12,14 @@ import { addPath, pathToArray } from '../jsutils/Path.ts';
 import { SuggestionBudget, suggestionList } from '../jsutils/suggestionList.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
-import type { ASTNode, ValueNode, VariableNode } from '../language/ast.ts';
+import type {
+  ASTNode,
+  ObjectFieldNode,
+  ValueNode,
+  VariableNode,
+} from '../language/ast.ts';
 import { Kind } from '../language/kinds.ts';
+import { isConstValueNode } from '../language/predicates.ts';
 import { printForError as print } from '../language/printer.ts';
 import type { GraphQLInputType } from '../type/definition.ts';
 import {
@@ -94,7 +100,7 @@ export function validateInputValue(
   hideSuggestions?: Maybe<boolean>,
   suggestionBudget: SuggestionBudget = new SuggestionBudget(),
 ): void {
-  return validateInputValueImpl(
+  validateInputValueImpl(
     inputValue,
     type,
     onError,
@@ -103,6 +109,8 @@ export function validateInputValue(
     undefined,
   );
 }
+// A OneOf checks for null after counting the fields. Return null for both
+// an explicit null and a value that coerces to null.
 // eslint-disable-next-line max-params
 function validateInputValueImpl(
   inputValue: unknown,
@@ -111,7 +119,7 @@ function validateInputValueImpl(
   hideSuggestions: Maybe<boolean>,
   suggestionBudget: SuggestionBudget,
   path: Path | undefined,
-): void {
+): null | undefined {
   if (isNonNullType(type)) {
     if (inputValue === undefined) {
       reportInvalidValue(
@@ -139,7 +147,7 @@ function validateInputValueImpl(
     );
   }
   if (inputValue == null) {
-    return;
+    return null;
   }
   if (isListType(type)) {
     if (!isIterableObject(inputValue)) {
@@ -175,18 +183,26 @@ function validateInputValueImpl(
       return;
     }
     const fieldDefs = type.getFields();
+    let printedValue: string | undefined;
+    // Schema lookup can also find inherited and non-enumerable fields.
+    let matchedFieldCount = 0;
+    let nullField: string | undefined;
+    // TODO: In v18, use Object.hasOwn for ordinary and OneOf input objects.
+    // Read enumerable and non-enumerable own fields. Ignore inherited fields.
+    // For OneOf, drop the separate count of enumerable keys.
     for (const field of Object.values(fieldDefs)) {
       const fieldValue = inputValue[field.name];
       if (fieldValue === undefined) {
         if (isRequiredInputField(field)) {
           reportInvalidValue(
             onError,
-            `Expected value of type "${type}" to include required field "${field.name}", found: ${inspect(inputValue)}.`,
+            `Expected value of type "${type}" to include required field "${field.name}", found: ${(printedValue ??= inspect(inputValue))}.`,
             path,
           );
         }
       } else {
-        validateInputValueImpl(
+        matchedFieldCount++;
+        const result = validateInputValueImpl(
           fieldValue,
           field.type,
           onError,
@@ -194,15 +210,19 @@ function validateInputValueImpl(
           suggestionBudget,
           addPath(path, field.name, type.name),
         );
+        if (result === null) {
+          nullField = field.name;
+        }
       }
     }
-    const fields: Array<string> = [];
+    let suppliedKeyCount = 0;
     // Ensure every provided field is defined.
     for (const fieldName of Object.keys(inputValue)) {
-      if (inputValue[fieldName] === undefined) {
-        continue;
-      }
-      if (!Object.hasOwn(fieldDefs, fieldName)) {
+      if (Object.hasOwn(fieldDefs, fieldName)) {
+        if (type.isOneOf && inputValue[fieldName] !== undefined) {
+          suppliedKeyCount++;
+        }
+      } else if (inputValue[fieldName] !== undefined) {
         const suggestion = suggestInputField(
           fieldDefs,
           fieldName,
@@ -211,28 +231,23 @@ function validateInputValueImpl(
         );
         reportInvalidValue(
           onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${inspect(inputValue)}.`,
+          `Expected value of type "${type}" not to include unknown field "${truncateString(fieldName)}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(printedValue ??= inspect(inputValue))}.`,
           path,
         );
-        continue;
       }
-      fields.push(fieldName);
     }
     if (type.isOneOf) {
-      if (fields.length !== 1) {
+      if (suppliedKeyCount !== 1 || matchedFieldCount !== 1) {
         reportInvalidValue(
           onError,
           getOneOfInputObjectErrorMessage(type),
           path,
         );
-      }
-      const field = fields[0];
-      const value = inputValue[field];
-      if (value === null) {
+      } else if (nullField !== undefined) {
         reportInvalidValue(
           onError,
           getOneOfInputObjectErrorMessage(type),
-          addPath(path, field, type.name),
+          addPath(path, nullField, type.name),
         );
       }
     }
@@ -261,14 +276,12 @@ function validateInputValueImpl(
     if (result === undefined) {
       reportInvalidValue(
         onError,
-        `Expected value of type "${type}"${
-          caughtError != null
-            ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-            : ', found'
-        }: ${inspect(inputValue)}.`,
+        getInvalidScalarMessage(type, inspect(inputValue), caughtError),
         path,
         originalError,
       );
+    } else if (result === null) {
+      return null;
     }
   }
 }
@@ -387,7 +400,7 @@ export function validateInputLiteral(
     variables,
     fragmentVariableValues,
   };
-  return validateInputLiteralImpl(
+  validateInputLiteralImpl(
     context,
     valueNode,
     type,
@@ -402,13 +415,15 @@ interface ValidationContext {
   variables?: Maybe<VariableValues>;
   fragmentVariableValues?: Maybe<FragmentVariableValues>;
 }
+// As in validateInputValueImpl, let the OneOf check for null after counting
+// the fields.
 function validateInputLiteralImpl(
   context: ValidationContext,
   valueNode: ValueNode,
   type: GraphQLInputType,
   hideSuggestions: Maybe<boolean>,
   path: Path | undefined,
-): void {
+): null | undefined {
   if (valueNode.kind === Kind.VARIABLE) {
     if (context.static) {
       // If no variable values are provided, this is being validated statically,
@@ -421,14 +436,14 @@ function validateInputLiteralImpl(
       if (value === undefined) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to type "${type}" to provide a runtime value.`,
+          `Expected variable "$${truncateString(valueNode.name.value)}" provided to type "${type}" to provide a runtime value.`,
           valueNode,
           path,
         );
       } else if (value === null) {
         reportInvalidLiteral(
           context.onError,
-          `Expected variable "$${valueNode.name.value}" provided to non-null type "${type}" not to be null.`,
+          `Expected variable "$${truncateString(valueNode.name.value)}" provided to non-null type "${type}" not to be null.`,
           valueNode,
           path,
         );
@@ -457,7 +472,7 @@ function validateInputLiteralImpl(
     );
   }
   if (valueNode.kind === Kind.NULL) {
-    return;
+    return null;
   }
   if (isListType(type)) {
     if (valueNode.kind !== Kind.LIST) {
@@ -493,13 +508,15 @@ function validateInputLiteralImpl(
     }
     const fieldDefs = type.getFields();
     const fieldNodes = keyMap(valueNode.fields, (field) => field.name.value);
+    let printedValue: string | undefined;
+    let nullField: ObjectFieldNode | undefined;
     for (const field of Object.values(fieldDefs)) {
       const fieldNode = fieldNodes[field.name];
       if (fieldNode === undefined) {
         if (isRequiredInputField(field)) {
           reportInvalidLiteral(
             context.onError,
-            `Expected value of type "${type}" to include required field "${field.name}", found: ${print(valueNode)}.`,
+            `Expected value of type "${type}" to include required field "${field.name}", found: ${(printedValue ??= print(valueNode))}.`,
             valueNode,
             path,
           );
@@ -517,14 +534,14 @@ function validateInputLiteralImpl(
             if (value === undefined) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`,
+                `Expected variable "$${truncateString(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" to provide a runtime value.`,
                 valueNode,
                 path,
               );
             } else if (value === null) {
               reportInvalidLiteral(
                 context.onError,
-                `Expected variable "$${variableName}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`,
+                `Expected variable "$${truncateString(variableName)}" provided to field "${field.name}" for OneOf Input Object type "${type}" not to be null.`,
                 valueNode,
                 path,
               );
@@ -533,19 +550,21 @@ function validateInputLiteralImpl(
             continue;
           }
         }
-        validateInputLiteralImpl(
+        const result = validateInputLiteralImpl(
           context,
           fieldValueNode,
           field.type,
           hideSuggestions,
           addPath(path, field.name, type.name),
         );
+        if (result === null) {
+          nullField = fieldNode;
+        }
       }
     }
-    const fields = valueNode.fields;
-    const knownFields: Array<(typeof fields)[number]> = [];
+    let providedFieldCount = 0;
     // Ensure every provided field is defined.
-    for (const fieldNode of fields) {
+    for (const fieldNode of valueNode.fields) {
       const fieldName = fieldNode.name.value;
       if (!Object.hasOwn(fieldDefs, fieldName)) {
         const suggestion = suggestInputField(
@@ -556,33 +575,31 @@ function validateInputLiteralImpl(
         );
         reportInvalidLiteral(
           context.onError,
-          `Expected value of type "${type}" not to include unknown field "${fieldName}"${suggestion ? `.${suggestion} Found` : ', found'}: ${print(valueNode)}.`,
+          `Expected value of type "${type}" not to include unknown field "${truncateString(fieldName)}"${suggestion ? `.${suggestion} Found` : ', found'}: ${(printedValue ??= print(valueNode))}.`,
           fieldNode,
           path,
         );
       } else {
-        knownFields.push(fieldNode);
+        providedFieldCount++;
       }
     }
     if (type.isOneOf) {
-      const isNotExactlyOneField = knownFields.length !== 1;
-      if (isNotExactlyOneField) {
+      if (providedFieldCount !== 1) {
         reportInvalidLiteral(
           context.onError,
           getOneOfInputObjectErrorMessage(type),
           valueNode,
           path,
         );
-        return;
-      }
-      const fieldValueNode = knownFields[0].value;
-      if (fieldValueNode.kind === Kind.NULL) {
-        const fieldName = knownFields[0].name.value;
+      } else if (
+        nullField !== undefined &&
+        (!context.static || isConstValueNode(nullField.value))
+      ) {
         reportInvalidLiteral(
           context.onError,
           getOneOfInputObjectErrorMessage(type),
-          valueNode,
-          addPath(path, fieldName, undefined),
+          nullField.value.kind === Kind.NULL ? valueNode : nullField.value,
+          addPath(path, nullField.name.value, type.name),
         );
       }
     }
@@ -607,7 +624,7 @@ function validateInputLiteralImpl(
             )
           : leafType.coerceInputLiteral(literal);
       } else {
-        result = leafType.parseLiteral(valueNode, undefined);
+        result = leafType.parseLiteral(valueNode, context.variables?.coerced);
       }
     } catch (error) {
       if (error instanceof GraphQLError) {
@@ -620,15 +637,13 @@ function validateInputLiteralImpl(
     if (result === undefined) {
       reportInvalidLiteral(
         context.onError,
-        `Expected value of type "${type}"${
-          caughtError != null
-            ? `, but encountered error "${getCaughtErrorMessage(caughtError)}"; found`
-            : ', found'
-        }: ${print(valueNode)}.`,
+        getInvalidScalarMessage(type, print(valueNode), caughtError),
         valueNode,
         path,
         originalError,
       );
+    } else if (result === null) {
+      return null;
     }
   }
 }
@@ -657,14 +672,31 @@ function reportInvalidLiteral(
     pathToArray(path),
   );
 }
-function getCaughtErrorMessage(caughtError: unknown): string {
+function getInvalidScalarMessage(
+  type: GraphQLInputType,
+  value: string,
+  caughtError: unknown,
+): string {
+  const message =
+    caughtError == null ? undefined : getCaughtErrorMessage(caughtError);
+  return `Expected value of type "${type}"${
+    message === undefined
+      ? ', found'
+      : `, but encountered error "${message}"; found`
+  }: ${value}.`;
+}
+function getCaughtErrorMessage(caughtError: unknown): string | undefined {
   if (isObjectLike(caughtError)) {
     const message = caughtError.message;
     if (typeof message === 'string' && message !== '') {
       return message;
     }
   }
-  return String(caughtError);
+  try {
+    return String(caughtError);
+  } catch {
+    // A scalar can throw an object without a toString method.
+  }
 }
 function getOneOfInputObjectErrorMessage(type: GraphQLInputType): string {
   return `Within OneOf Input Object type "${type}", exactly one field must be specified, and the value for that field must be non-null.`;

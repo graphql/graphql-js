@@ -918,11 +918,12 @@ export class IncrementalExecutor<
   }
   completeStreamItem(
     itemPath: Path,
-    item: unknown,
+    rawItem: unknown,
     fieldDetailsList: FieldDetailsList,
     info: GraphQLResolveInfo,
     itemType: GraphQLOutputType,
   ): PromiseLike<StreamItemResult> | StreamItemResult {
+    const item = this.observeListItem(rawItem, itemType, itemPath, info);
     let pending: PromiseLike<unknown>;
     if (isPromiseLike(item)) {
       pending = this.completePromisedValue(

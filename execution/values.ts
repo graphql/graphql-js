@@ -1,4 +1,5 @@
 /** @category Values */
+import { truncateString } from '../jsutils/inspect.ts';
 import { invariant } from '../jsutils/invariant.ts';
 import type { Maybe } from '../jsutils/Maybe.ts';
 import type { ObjMap, ReadOnlyObjMap } from '../jsutils/ObjMap.ts';
@@ -44,9 +45,8 @@ import { getVariableSignature } from './getVariableSignature.ts';
  * Coerced variable values prepared for execution.
  *
  * The `coerced` map contains runtime values keyed by variable name. The
- * `sources` map records whether each value came from request input, an operation
- * default, or a fragment-variable default so utilities can preserve defaults
- * when replacing variables in literals.
+ * `sources` map records each operation variable's signature and any supplied
+ * input so utilities can preserve defaults when replacing variables in literals.
  */
 export interface VariableValues {
   /** Source metadata for each variable value keyed by variable name. */
@@ -216,7 +216,7 @@ function coerceVariableValues(
           (error, path) => {
             onError(
               new GraphQLError(
-                `Variable "$${varName}" has invalid default value${printPathArray(path)}: ${error.message}`,
+                `Variable "$${truncateString(varName)}" has invalid default value${printPathArray(path)}: ${error.message}`,
                 { nodes: varDefNode, originalError: error },
               ),
             );
@@ -236,13 +236,15 @@ function coerceVariableValues(
     if (coercedValue !== undefined) {
       coerced[varName] = coercedValue;
     } else {
+      let reportedValidationError = false;
       validateInputValue(
         value,
         varType,
         (error, path) => {
+          reportedValidationError = true;
           onError(
             new GraphQLError(
-              `Variable "$${varName}" has invalid value${printPathArray(path)}: ${error.message}`,
+              `Variable "$${truncateString(varName)}" has invalid value${printPathArray(path)}: ${error.message}`,
               { nodes: varDefNode, originalError: error },
             ),
           );
@@ -250,6 +252,16 @@ function coerceVariableValues(
         hideSuggestions,
         suggestionBudget,
       );
+      // Coercion may have consumed an iterator before validation can
+      // report which item was invalid.
+      if (!reportedValidationError) {
+        onError(
+          new GraphQLError(
+            `Variable "$${truncateString(varName)}" has invalid value for type "${varType}".`,
+            { nodes: varDefNode },
+          ),
+        );
+      }
     }
   }
   return { sources, coerced };
@@ -555,7 +567,7 @@ function printArgumentOrFragmentVariable(
 ): string {
   return isArgument(argDef)
     ? `Argument "${argDef}"`
-    : `Variable "$${argDef.name}" defined by fragment "${node.name.value}"`;
+    : `Variable "$${truncateString(argDef.name)}" defined by fragment "${truncateString(node.name.value)}"`;
 }
 /**
  * Prepares an object map of argument values given a directive definition

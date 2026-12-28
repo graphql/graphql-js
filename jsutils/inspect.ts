@@ -1,4 +1,6 @@
-const MAX_ARRAY_LENGTH = 10;
+import { enumerableKeys } from './enumerableKeys.ts';
+const MAX_STRING_LENGTH = 100;
+const MAX_ITEMS = 10;
 const MAX_RECURSIVE_DEPTH = 2;
 /**
  * Used to print values in error messages.
@@ -6,7 +8,23 @@ const MAX_RECURSIVE_DEPTH = 2;
  * @internal
  */
 export function inspect(value: unknown): string {
-  return formatValue(value, []);
+  try {
+    return formatValue(value, []);
+  } catch {
+    // A getter or custom formatter can throw while reporting another error.
+    return '[unavailable]';
+  }
+}
+/** @internal */
+export function truncateString(
+  value: string,
+  maxLength: number = MAX_STRING_LENGTH,
+): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+  // Drop a trailing high surrogate so the preview ends on a character boundary.
+  return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '') + '...';
 }
 function formatValue(
   value: unknown,
@@ -14,13 +32,19 @@ function formatValue(
 ): string {
   switch (typeof value) {
     case 'string':
-      return JSON.stringify(value);
-    case 'function':
-      return value.name ? `[function ${value.name}]` : '[function]';
+      return JSON.stringify(truncateString(value));
+    case 'symbol':
+      return `Symbol(${truncateString(value.description ?? '')})`;
+    case 'function': {
+      const name = value.name;
+      return typeof name === 'string' && name !== ''
+        ? `[function ${truncateString(name)}]`
+        : '[function]';
+    }
     case 'object':
       return formatObjectValue(value, seenValues);
     default:
-      return String(value);
+      return truncateString(String(value));
   }
 }
 function formatObjectValue(
@@ -34,12 +58,13 @@ function formatObjectValue(
     return '[Circular]';
   }
   const seenValues = [...previouslySeenValues, value];
-  if (isJSONable(value)) {
+  // A formatter can return a fresh object on every call.
+  if (previouslySeenValues.length <= MAX_RECURSIVE_DEPTH && isJSONable(value)) {
     const jsonValue = value.toJSON();
     // check for infinite recursion
     if (jsonValue !== value) {
       return typeof jsonValue === 'string'
-        ? jsonValue
+        ? truncateString(jsonValue)
         : formatValue(jsonValue, seenValues);
     }
   } else if (Array.isArray(value)) {
@@ -56,17 +81,25 @@ function formatObject(
   object: object,
   seenValues: ReadonlyArray<unknown>,
 ): string {
-  const entries = Object.entries(object);
-  if (entries.length === 0) {
-    return '{}';
+  const properties = [];
+  for (const key of enumerableKeys(object)) {
+    if (seenValues.length > MAX_RECURSIVE_DEPTH) {
+      return '[' + truncateString(getObjectTag(object)) + ']';
+    }
+    if (properties.length === MAX_ITEMS) {
+      properties.push('...');
+      break;
+    }
+    const value = (
+      object as {
+        [key: string]: unknown;
+      }
+    )[key];
+    properties.push(
+      truncateString(key) + ': ' + formatValue(value, seenValues),
+    );
   }
-  if (seenValues.length > MAX_RECURSIVE_DEPTH) {
-    return '[' + getObjectTag(object) + ']';
-  }
-  const properties = entries.map(
-    ([key, value]) => key + ': ' + formatValue(value, seenValues),
-  );
-  return '{ ' + properties.join(', ') + ' }';
+  return properties.length === 0 ? '{}' : '{ ' + properties.join(', ') + ' }';
 }
 function formatArray(
   array: ReadonlyArray<unknown>,
@@ -78,7 +111,7 @@ function formatArray(
   if (seenValues.length > MAX_RECURSIVE_DEPTH) {
     return '[Array]';
   }
-  const len = Math.min(MAX_ARRAY_LENGTH, array.length);
+  const len = Math.min(MAX_ITEMS, array.length);
   const remaining = array.length - len;
   const items = [];
   for (let i = 0; i < len; ++i) {

@@ -59,10 +59,11 @@ export function valueToLiteral(
   type: GraphQLInputType,
 ): ConstValueNode | undefined {
   if (isNonNullType(type)) {
-    if (value == null) {
+    const literal = valueToLiteral(value, type.ofType);
+    if (literal?.kind === Kind.NULL) {
       return; // Invalid: intentionally return no value.
     }
-    return valueToLiteral(value, type.ofType);
+    return literal;
   }
   // Like JSON, a null literal is produced for both null and undefined.
   if (value == null) {
@@ -83,25 +84,25 @@ export function valueToLiteral(
     return { kind: Kind.LIST, values };
   }
   if (isInputObjectType(type)) {
-    if (!isObjectLike(value)) {
+    if (!isObjectLike(value) || Array.isArray(value)) {
       return; // Invalid: intentionally return no value.
     }
     const fields: Array<ConstObjectFieldNode> = [];
     const fieldDefs = type.getFields();
-    const hasUndefinedField = Object.keys(value).some(
-      (name) => value[name] !== undefined && !Object.hasOwn(fieldDefs, name),
+    const hasUnknownField = Object.keys(value).some(
+      (name) => !Object.hasOwn(fieldDefs, name) && value[name] !== undefined,
     );
-    if (hasUndefinedField) {
+    if (hasUnknownField) {
       return; // Invalid: intentionally return no value.
     }
-    for (const field of Object.values(type.getFields())) {
+    for (const field of Object.values(fieldDefs)) {
       const fieldValue = value[field.name];
       if (fieldValue === undefined) {
         if (isRequiredInputField(field)) {
           return; // Invalid: intentionally return no value.
         }
       } else {
-        const fieldNode = valueToLiteral(value[field.name], field.type);
+        const fieldNode = valueToLiteral(fieldValue, field.type);
         if (!fieldNode) {
           return; // Invalid: intentionally return no value.
         }
@@ -112,17 +113,22 @@ export function valueToLiteral(
         });
       }
     }
+    if (
+      type.isOneOf &&
+      (fields.length !== 1 || fields[0].value.kind === Kind.NULL)
+    ) {
+      return; // Invalid: intentionally return no value.
+    }
     return { kind: Kind.OBJECT, fields };
   }
   const leafType = assertLeafType(type);
-  if (leafType.valueToLiteral) {
-    try {
-      return leafType.valueToLiteral(value);
-    } catch (_error) {
-      return; // Invalid: intentionally ignore error and return no value.
-    }
+  try {
+    return leafType.valueToLiteral
+      ? leafType.valueToLiteral(value)
+      : defaultScalarValueToLiteral(value);
+  } catch (_error) {
+    // Invalid: ignore error and intentionally return no value.
   }
-  return defaultScalarValueToLiteral(value);
 }
 /**
  * The default implementation to convert scalar values to literals.

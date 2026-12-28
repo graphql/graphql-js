@@ -95,14 +95,16 @@ export function coerceInputValue(
     const fieldDefs = type.getFields();
     let definedFieldCount = 0;
     for (const fieldName of Object.keys(inputValue)) {
-      if (inputValue[fieldName] === undefined) {
-        continue;
-      }
-      definedFieldCount++;
-      if (!Object.hasOwn(fieldDefs, fieldName)) {
+      if (Object.hasOwn(fieldDefs, fieldName)) {
+        if (type.isOneOf && inputValue[fieldName] !== undefined) {
+          definedFieldCount++;
+        }
+      } else if (inputValue[fieldName] !== undefined) {
         return; // Invalid: intentionally return no value.
       }
     }
+    // TODO: In v18, use Object.hasOwn for ordinary and OneOf input objects.
+    // Read enumerable and non-enumerable own fields. Ignore inherited fields.
     for (const field of Object.values(fieldDefs)) {
       const fieldValue = inputValue[field.name];
       if (fieldValue === undefined) {
@@ -123,6 +125,7 @@ export function coerceInputValue(
     }
     if (type.isOneOf) {
       const keys = Object.keys(coercedValue);
+      // OneOf requires one enumerable own key and one coerced field.
       if (definedFieldCount !== 1 || keys.length !== 1) {
         return; // Invalid: intentionally return no value.
       }

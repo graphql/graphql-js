@@ -1,4 +1,5 @@
 /** @category Validation Rules */
+import { truncateString } from '../../jsutils/inspect.ts';
 import { GraphQLError } from '../../error/GraphQLError.ts';
 import type { ASTVisitor } from '../../language/visitor.ts';
 import { getFragmentGraph } from '../getFragmentGraph.ts';
@@ -44,8 +45,10 @@ export function NoFragmentCyclesRule(
     FragmentDefinition(node) {
       const cycles = getFragmentGraph(context).cyclesByRoot.get(node);
       for (const { spread, via, truncated } of cycles ?? []) {
-        const spreadName = spread.name.value;
-        const viaPath = via.map((s) => '"' + s.name.value + '"').join(', ');
+        const spreadName = truncateString(spread.name.value);
+        const viaPath = via
+          .map((s) => '"' + truncateString(s.name.value) + '"')
+          .join(', ');
         context.reportError(
           new GraphQLError(
             `Cannot spread fragment "${spreadName}" within itself` +

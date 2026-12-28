@@ -1,4 +1,5 @@
 /** @category Validation Rules */
+import { truncateString } from '../../jsutils/inspect.ts';
 import type { Maybe } from '../../jsutils/Maybe.ts';
 import { GraphQLError } from '../../error/GraphQLError.ts';
 import type { ValueNode, VariableDefinitionNode } from '../../language/ast.ts';
@@ -54,24 +55,31 @@ import type { ValidationContext, VariableUsage } from '../ValidationContext.ts';
 export function VariablesInAllowedPositionRule(
   context: ValidationContext,
 ): ASTVisitor {
-  let varDefMap: Map<string, VariableDefinitionNode>;
+  const { definitions } = context.getDocument();
+  let hasFragmentVariables: boolean | undefined;
   return {
     OperationDefinition: {
-      enter(operation) {
-        varDefMap = new Map();
-        if (operation.variableDefinitions) {
-          for (const varDef of operation.variableDefinitions) {
-            varDefMap.set(varDef.variable.name.value, varDef);
+      leave(operation) {
+        const variableDefinitions = operation.variableDefinitions ?? [];
+        if (variableDefinitions.length === 0) {
+          hasFragmentVariables ??= definitions.some(
+            (definition) =>
+              definition.kind === Kind.FRAGMENT_DEFINITION &&
+              (definition.variableDefinitions?.length ?? 0) > 0,
+          );
+          if (!hasFragmentVariables) {
+            return;
           }
         }
-      },
-      leave(operation) {
+        const varDefMap = new Map<string, VariableDefinitionNode>();
+        for (const varDef of variableDefinitions) {
+          varDefMap.set(varDef.variable.name.value, varDef);
+        }
         const usages = context.getRecursiveVariableUsages(operation);
         for (const usage of usages) {
           const { node, type, fragmentVariableDefinition } = usage;
           const varName = node.name.value;
-          let varDef = fragmentVariableDefinition;
-          varDef ??= varDefMap.get(varName);
+          const varDef = fragmentVariableDefinition ?? varDefMap.get(varName);
           if (varDef && type) {
             // A var type is allowed if it is the same or more strict (e.g. is
             // a subtype of) than the expected type. It can be more strict if
@@ -92,7 +100,7 @@ export function VariablesInAllowedPositionRule(
             ) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" of type "${varType}" used in position expecting type "${type}".`,
+                  `Variable "$${truncateString(varName)}" of type "${varType}" used in position expecting type "${type}".`,
                   { nodes: [varDef, node] },
                 ),
               );
@@ -100,7 +108,7 @@ export function VariablesInAllowedPositionRule(
             if (isOneOfFieldPosition(usage) && isNullableType(varType)) {
               context.reportError(
                 new GraphQLError(
-                  `Variable "$${varName}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`,
+                  `Variable "$${truncateString(varName)}" is of type "${varType}" but must be non-nullable to be used for OneOf Input Object "${getNamedType(usage.parentType)}".`,
                   { nodes: [varDef, node] },
                 ),
               );

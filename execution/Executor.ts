@@ -11,6 +11,7 @@ import type { PromiseOrValue } from '../jsutils/PromiseOrValue.ts';
 import { promiseReduce } from '../jsutils/promiseReduce.ts';
 import type { PromiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
 import { promiseWithResolvers } from '../jsutils/promiseWithResolvers.ts';
+import { toError } from '../jsutils/toError.ts';
 import { ensureGraphQLError } from '../error/ensureGraphQLError.ts';
 import type { GraphQLFormattedError } from '../error/GraphQLError.ts';
 import { GraphQLError } from '../error/GraphQLError.ts';
@@ -602,9 +603,9 @@ export class Executor<
     );
     // Get the resolve function, regardless of if its result is normal or abrupt (error).
     try {
-      // Build a JS object of arguments from the field.arguments AST, using the
-      // variables scope to fulfill any variable references.
-      // TODO: find a way to memoize, in case this field is within a List type.
+      // TODO: Document that resolvers should treat arguments and all nested
+      // values, including custom scalar values, as read-only because field
+      // argument coercion may be memoized in the future.
       const args = getArgumentValues(
         fieldDef,
         firstNode,
@@ -1092,7 +1093,7 @@ export class Executor<
   }
   // Append the item and return its promise when completion is asynchronous.
   completeMaybePromisedListItemValue(
-    item: unknown,
+    rawItem: unknown,
     completedResults: Array<unknown>,
     itemType: GraphQLOutputType,
     fieldDetailsList: FieldDetailsList,
@@ -1100,6 +1101,7 @@ export class Executor<
     itemPath: Path,
     positionContext: TPositionContext | undefined,
   ): PromiseLike<unknown> | undefined {
+    const item = this.observeListItem(rawItem, itemType, itemPath, info);
     if (isPromiseLike(item)) {
       const pending = this.completePromisedValue(
         itemType,
@@ -1135,6 +1137,34 @@ export class Executor<
     } catch (rawError) {
       this.handleFieldError(rawError, itemType, fieldDetailsList, itemPath);
       completedResults.push(null);
+    }
+  }
+  observeListItem(
+    value: unknown,
+    type: GraphQLOutputType,
+    path: Path,
+    info: GraphQLResolveInfo,
+  ): unknown {
+    try {
+      const hook = this.validatedExecutionArgs.hooks?.beforeCompleteListItem;
+      if (hook === undefined) {
+        return value;
+      }
+      const result: unknown = hook(path, info);
+      if (result !== undefined && isPromiseLike(result)) {
+        this.sharedExecutionContext.asyncWorkTracker.add(result);
+        throw new TypeError(
+          'beforeCompleteListItem must complete synchronously.',
+        );
+      }
+      this.validatedExecutionArgs.externalAbortSignal?.throwIfAborted();
+      return value;
+    } catch (error) {
+      this.sharedExecutionContext.asyncWorkTracker.collectListValue(
+        value,
+        type,
+      );
+      return toError(error);
     }
   }
   handleCompletionRejection(
