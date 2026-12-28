@@ -1,5 +1,42 @@
 import naturalCompare from './naturalCompare';
 
+/** @internal */
+export const DEFAULT_SUGGESTION_BUDGET = 10_000_000;
+
+class SuggestionBudgetExceededError extends Error {
+  budget: SuggestionBudget | void;
+}
+
+/**
+ * Limits the work spent scanning names, computing edit distances, and
+ * sorting candidates across error suggestions.
+ * @internal
+ */
+export class SuggestionBudget {
+  remaining: number;
+
+  constructor(limit: number = DEFAULT_SUGGESTION_BUDGET) {
+    this.remaining = limit;
+  }
+
+  isExhausted(): boolean {
+    return this.remaining <= 0;
+  }
+
+  spend(units: number): void {
+    if (units > this.remaining) {
+      this.remaining = 0;
+      const error = new SuggestionBudgetExceededError(
+        'Suggestion budget exceeded',
+      );
+      error.name = 'SuggestionBudgetExceededError';
+      error.budget = this;
+      throw error;
+    }
+    this.remaining -= units;
+  }
+}
+
 type Candidate = string | { +name: string, ... };
 type Candidates =
   | $ReadOnlyArray<Candidate>
@@ -8,22 +45,57 @@ type Candidates =
 /**
  * Given an invalid input string and a list of valid options, returns a filtered
  * list of valid options sorted based on their similarity with the input.
+ *
+ * @internal
  */
 export default function suggestionList(
   input: string,
   options: Candidates,
+  budget: SuggestionBudget = new SuggestionBudget(),
 ): Array<string> {
-  return rankedSuggestions(input, options);
+  return withSuggestionBudget(budget, () =>
+    rankedSuggestions(input, options, budget),
+  );
 }
 
-function rankedSuggestions(input: string, options: Candidates): Array<string> {
+/**
+ * Returns no suggestions if the budget runs out before the list is complete.
+ * @internal
+ */
+export function withSuggestionBudget(
+  budget: SuggestionBudget,
+  getSuggestions: () => Array<string>,
+): Array<string> {
+  if (budget.isExhausted()) {
+    return [];
+  }
+  try {
+    return getSuggestions();
+  } catch (error) {
+    if (
+      !(error instanceof SuggestionBudgetExceededError) ||
+      error.budget !== budget
+    ) {
+      throw error;
+    }
+    return [];
+  }
+}
+
+function rankedSuggestions(
+  input: string,
+  options: Candidates,
+  budget: SuggestionBudget,
+): Array<string> {
+  budget.spend(1);
   const optionsByDistance = Object.create(null);
   const lexicalDistance = new LexicalDistance(input);
 
   const threshold = Math.floor(input.length * 0.4) + 1;
   const add = (candidate: Candidate) => {
     const option = typeof candidate === 'string' ? candidate : candidate.name;
-    const distance = lexicalDistance.measure(option, threshold);
+    budget.spend(1 + option.length);
+    const distance = lexicalDistance.measure(option, threshold, budget);
     if (distance !== undefined) {
       optionsByDistance[option] = distance;
     }
@@ -38,6 +110,7 @@ function rankedSuggestions(input: string, options: Candidates): Array<string> {
 
   return Object.keys(optionsByDistance).sort((a, b) => {
     const distanceDiff = optionsByDistance[a] - optionsByDistance[b];
+    budget.spend(distanceDiff === 0 ? 1 + a.length + b.length : 1);
     return distanceDiff !== 0 ? distanceDiff : naturalCompare(a, b);
   });
 }
@@ -55,6 +128,8 @@ function rankedSuggestions(input: string, options: Candidates): Array<string> {
  * of 1.
  *
  * This distance can be useful for detecting typos in input or sorting
+ *
+ * @internal
  */
 class LexicalDistance {
   _input: string;
@@ -67,7 +142,11 @@ class LexicalDistance {
     this._rows = [[], [], []];
   }
 
-  measure(option: string, threshold: number): number | void {
+  measure(
+    option: string,
+    threshold: number,
+    budget: SuggestionBudget,
+  ): number | void {
     if (this._input === option) {
       return 0;
     }
@@ -79,9 +158,11 @@ class LexicalDistance {
       return undefined;
     }
 
-    const inputLowerCase =
-      this._inputLowerCase ??
-      (this._inputLowerCase = this._input.toLowerCase());
+    if (this._inputLowerCase === undefined) {
+      budget.spend(this._input.length);
+      this._inputLowerCase = this._input.toLowerCase();
+    }
+    const inputLowerCase = this._inputLowerCase;
     // Any case change counts as a single edit
     if (inputLowerCase === optionLowerCase) {
       return 1;
@@ -92,6 +173,7 @@ class LexicalDistance {
       return undefined;
     }
 
+    budget.spend(Math.min(inputLowerCase.length, optionLowerCase.length) + 1);
     let a = stringToArray(optionLowerCase);
     let b =
       this._inputArray ?? (this._inputArray = stringToArray(inputLowerCase));
@@ -110,6 +192,7 @@ class LexicalDistance {
     }
 
     for (let i = 1; i <= aLength; i++) {
+      budget.spend(bLength + 1);
       const upRow = rows[(i - 1) % 3];
       const currentRow = rows[i % 3];
 
