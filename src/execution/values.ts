@@ -207,14 +207,21 @@ function coerceVariableValues(
       continue;
     }
 
+    // Missing and unknown fields can produce several errors at one input path.
+    let previousPath: string | undefined;
+    let prefix = '';
     coercedValues[varName] = coerceInputValueImpl(
       value,
       varType,
       (path, invalidValue, error) => {
-        let prefix =
-          `Variable "$${varName}" got invalid value ` + inspect(invalidValue);
-        if (path.length > 0) {
-          prefix += ` at "${varName}${printPathArray(path)}"`;
+        const inputPath = printPathArray(path);
+        if (inputPath !== previousPath) {
+          prefix =
+            `Variable "$${varName}" got invalid value ` + inspect(invalidValue);
+          if (path.length > 0) {
+            prefix += ` at "${varName}${inputPath}"`;
+          }
+          previousPath = inputPath;
         }
         onError(
           new GraphQLError(prefix + '; ' + error.message, {
