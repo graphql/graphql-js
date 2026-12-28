@@ -150,7 +150,7 @@ interface OverlappingFields {
 interface RuleContext {
   remainingComplexityBudget: number;
   stringifiedValues: Map<ValueNode, string>;
-  comparedFragmentPairs: PairSet;
+  comparedFragmentPairs: PairSet<string>;
   cachedCollectFieldsResults: Map<
     ?GraphQLNamedType,
     Map<SelectionSetNode, CollectFieldsResult>,
@@ -1047,40 +1047,32 @@ function spendComplexityBudget(ruleContext: RuleContext, cost: number): void {
  * A way to keep track of pairs of things when the ordering of the pair does
  * not matter. We do this by maintaining a sort of double adjacency sets.
  */
-class PairSet {
-  _data: ObjMap<ObjMap<boolean>>;
+class PairSet<T> {
+  _data: Map<T, Map<T, boolean>>;
 
   constructor() {
-    this._data = Object.create(null);
+    this._data = new Map();
   }
 
-  has(a: string, b: string, areMutuallyExclusive: boolean): boolean {
-    const first = this._data[a];
-    const result = first && first[b];
+  has(a: T, b: T, weaklyPresent: boolean): boolean {
+    return this._has(a, b, weaklyPresent) || this._has(b, a, weaklyPresent);
+  }
+
+  _has(a: T, b: T, weaklyPresent: boolean): boolean {
+    const result = this._data.get(a)?.get(b);
     if (result === undefined) {
       return false;
     }
 
-    // areMutuallyExclusive being false is a superset of being true,
-    // hence if we want to know if this PairSet "has" these two with no
-    // exclusivity, we have to ensure it was added as such.
-    if (areMutuallyExclusive === false) {
-      return result === false;
-    }
-    return true;
+    return weaklyPresent ? true : weaklyPresent === result;
   }
 
-  add(a: string, b: string, areMutuallyExclusive: boolean): void {
-    this._pairSetAdd(a, b, areMutuallyExclusive);
-    this._pairSetAdd(b, a, areMutuallyExclusive);
-  }
-
-  _pairSetAdd(a: string, b: string, areMutuallyExclusive: boolean): void {
-    let map = this._data[a];
-    if (!map) {
-      map = Object.create(null);
-      this._data[a] = map;
+  add(a: T, b: T, weaklyPresent: boolean): void {
+    const map = this._data.get(a);
+    if (map === undefined) {
+      this._data.set(a, new Map([[b, weaklyPresent]]));
+    } else {
+      map.set(b, weaklyPresent);
     }
-    map[b] = areMutuallyExclusive;
   }
 }
