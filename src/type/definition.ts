@@ -4632,8 +4632,7 @@ function didYouMeanEnumValue(
   enumType: GraphQLEnumType,
   unknownValueStr: string,
 ): string {
-  const allNames = enumType.getValues().map((value) => value.name);
-  const suggestedValues = suggestionList(unknownValueStr, allNames);
+  const suggestedValues = suggestionList(unknownValueStr, enumType.getValues());
 
   return didYouMean('the enum value', suggestedValues);
 }

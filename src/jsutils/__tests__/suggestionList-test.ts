@@ -17,6 +17,20 @@ describe('suggestionList', () => {
     expectSuggestions('input', []).to.deep.equal([]);
   });
 
+  it('Reads each candidate name before requesting the next candidate', () => {
+    function* candidates() {
+      const candidate = { name: 'grey' };
+      yield candidate;
+      candidate.name = 'gray';
+      yield candidate;
+    }
+
+    expect(suggestionList('gray', candidates())).to.deep.equal([
+      'gray',
+      'grey',
+    ]);
+  });
+
   it('Accepts an iterable of names', () => {
     const options = new Set(['grey', 'gray']);
     expectSuggestions('grey', options).to.deep.equal(['grey', 'gray']);
