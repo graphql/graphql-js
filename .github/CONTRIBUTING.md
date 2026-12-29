@@ -237,15 +237,17 @@ bump conflicts, keep the alpha version in both package files and regenerate
 `src/version.ts` with `node resources/gen-version.ts`.
 
 The branch starts at the unpublished `18.0.0-alpha.0`. To prepare the first
-alpha or the next one, start with a clean `18-alpha` tracking the current
-upstream branch, set `GH_TOKEN` for the changelog, and run
+release, start with a clean `18-alpha` tracking the current upstream branch.
+On a fresh checkout, run `npm ci --ignore-scripts` first so the release
+script can load its dependencies. Set `GH_TOKEN` for the changelog.
 
 ```bash
 git switch 18-alpha
-git switch -c <my_release_branch>
+git switch -c release-v18.0.0-alpha.1
 npm run release:prepare -- 18-alpha prerelease --preid alpha
 ```
 
+For later alphas, use a new release branch name and the same command.
 The changelog starts at the previous version bump in the rebased history.
 If needed, pass `--fromRev <commit>` before `18-alpha` to set a different
 first-parent starting point.
