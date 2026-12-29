@@ -60,22 +60,8 @@ export function isPrintableAsBlockString(value: string): boolean {
   let seenNonEmptyLine = false;
 
   for (let i = 0; i < value.length; ++i) {
-    switch (value.codePointAt(i)) {
-      case 0x0000:
-      case 0x0001:
-      case 0x0002:
-      case 0x0003:
-      case 0x0004:
-      case 0x0005:
-      case 0x0006:
-      case 0x0007:
-      case 0x0008:
-      case 0x000b:
-      case 0x000c:
-      case 0x000e:
-      case 0x000f:
-        return false; // Has non-printable characters
-
+    const code = value.charCodeAt(i);
+    switch (code) {
       case 0x000d: //  \r
         return false; // Has \r or \r\n which will be replaced as \n
 
@@ -93,6 +79,10 @@ export function isPrintableAsBlockString(value: string): boolean {
         hasIndent ||= isEmptyLine;
         break;
       default:
+        if (code < 0x0020 || (code >= 0x007f && code <= 0x009f)) {
+          return false; // Has non-printable characters
+        }
+
         hasCommonIndent &&= hasIndent;
         isEmptyLine = false;
     }
