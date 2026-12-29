@@ -845,6 +845,26 @@ describe('Type System Printer', () => {
     `);
   });
 
+  it('Prints a description with non-printable control characters', () => {
+    const description = 'a\x10\x1f\x7f\x80\x9fb';
+    const schema = buildSingleFieldSchema({
+      type: GraphQLString,
+      description,
+    });
+
+    expectPrintedSchema(schema).to.equal(dedent`
+      type Query {
+        "a\\u0010\\u001F\\u007F\\u0080\\u009Fb"
+        singleField: String
+      }
+    `);
+
+    expect(
+      buildSchema(printSchema(schema)).getQueryType()?.getFields().singleField
+        .description,
+    ).to.equal(description);
+  });
+
   it('One-line prints a short description', () => {
     const schema = buildSingleFieldSchema({
       type: GraphQLString,

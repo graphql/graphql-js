@@ -164,8 +164,18 @@ describe('isPrintableAsBlockString', () => {
   });
 
   it('rejects strings with non-printable characters', () => {
-    expectNonPrintable('\x00');
-    expectNonPrintable('a\x00b');
+    for (let code = 0x0000; code < 0x0020; ++code) {
+      if (code !== 0x0009 && code !== 0x000a) {
+        expectNonPrintable('a' + String.fromCharCode(code) + 'b');
+      }
+    }
+
+    for (let code = 0x007f; code <= 0x009f; ++code) {
+      expectNonPrintable('a' + String.fromCharCode(code) + 'b');
+    }
+
+    expectPrintable('a\t b\nc');
+    expectPrintable('a\x20\x7e\xa0b');
   });
 
   it('rejects strings with only empty lines', () => {
