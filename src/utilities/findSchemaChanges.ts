@@ -4,6 +4,7 @@ import { inspect } from '../jsutils/inspect.ts';
 import { invariant } from '../jsutils/invariant.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
 
+import { OperationTypeNode } from '../language/ast.ts';
 import { print } from '../language/printer.ts';
 
 import type {
@@ -55,6 +56,8 @@ export const BreakingChangeType = {
   REQUIRED_DIRECTIVE_ARG_ADDED: 'REQUIRED_DIRECTIVE_ARG_ADDED' as const,
   DIRECTIVE_REPEATABLE_REMOVED: 'DIRECTIVE_REPEATABLE_REMOVED' as const,
   DIRECTIVE_LOCATION_REMOVED: 'DIRECTIVE_LOCATION_REMOVED' as const,
+  ROOT_OPERATION_TYPE_REMOVED: 'ROOT_OPERATION_TYPE_REMOVED' as const,
+  ROOT_OPERATION_TYPE_CHANGED: 'ROOT_OPERATION_TYPE_CHANGED' as const,
 } as const;
 
 /** Categories of schema changes that may break existing operations. */
@@ -93,6 +96,7 @@ export const SafeChangeType = {
   ARG_CHANGED_KIND_SAFE: 'ARG_CHANGED_KIND_SAFE' as const,
   ARG_DEFAULT_VALUE_ADDED: 'ARG_DEFAULT_VALUE_ADDED' as const,
   INPUT_FIELD_DEFAULT_VALUE_ADDED: 'INPUT_FIELD_DEFAULT_VALUE_ADDED' as const,
+  ROOT_OPERATION_TYPE_ADDED: 'ROOT_OPERATION_TYPE_ADDED' as const,
 } as const;
 
 /** Categories of schema changes that are considered safe for existing operations. */
@@ -245,9 +249,43 @@ export function findSchemaChanges(
   newSchema: GraphQLSchema,
 ): Array<SchemaChange> {
   return [
+    ...findRootOperationTypeChanges(oldSchema, newSchema),
     ...findTypeChanges(oldSchema, newSchema),
     ...findDirectiveChanges(oldSchema, newSchema),
   ];
+}
+
+function findRootOperationTypeChanges(
+  oldSchema: GraphQLSchema,
+  newSchema: GraphQLSchema,
+): Array<SchemaChange> {
+  const schemaChanges = [];
+
+  for (const operation of Object.values(OperationTypeNode)) {
+    const oldRootType = oldSchema.getRootType(operation);
+    const newRootType = newSchema.getRootType(operation);
+
+    if (oldRootType == null) {
+      if (newRootType != null) {
+        schemaChanges.push({
+          type: SafeChangeType.ROOT_OPERATION_TYPE_ADDED,
+          description: `${newRootType} was added as the ${operation} root type.`,
+        });
+      }
+    } else if (newRootType == null) {
+      schemaChanges.push({
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_REMOVED,
+        description: `${oldRootType} is no longer the ${operation} root type and no type replaces it.`,
+      });
+    } else if (oldRootType.name !== newRootType.name) {
+      schemaChanges.push({
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_CHANGED,
+        description: `The ${operation} root type changed from ${oldRootType} to ${newRootType}.`,
+      });
+    }
+  }
+
+  return schemaChanges;
 }
 
 function findDirectiveChanges(

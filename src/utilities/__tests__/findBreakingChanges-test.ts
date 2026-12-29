@@ -40,6 +40,113 @@ describe('findBreakingChanges', () => {
     expect(findBreakingChanges(oldSchema, oldSchema)).to.deep.equal([]);
   });
 
+  it('should detect if a root operation type was changed', () => {
+    const oldSchema = buildSchema(`
+      type Query {
+        foo: String
+      }
+
+      type QueryRoot {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      schema {
+        query: QueryRoot
+      }
+
+      type Query {
+        foo: String
+      }
+
+      type QueryRoot {
+        foo: String
+      }
+    `);
+    expect(findBreakingChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_CHANGED,
+        description: 'The query root type changed from Query to QueryRoot.',
+      },
+    ]);
+  });
+
+  it('should detect if a root operation type was removed', () => {
+    const oldSchema = buildSchema(`
+      type Query {
+        foo: String
+      }
+
+      type Mutation {
+        foo: String
+      }
+
+      type Subscription {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      schema {
+        query: Query
+      }
+
+      type Query {
+        foo: String
+      }
+
+      type Mutation {
+        foo: String
+      }
+
+      type Subscription {
+        foo: String
+      }
+    `);
+    expect(findBreakingChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_REMOVED,
+        description:
+          'Mutation is no longer the mutation root type and no type replaces it.',
+      },
+      {
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_REMOVED,
+        description:
+          'Subscription is no longer the subscription root type and no type replaces it.',
+      },
+    ]);
+  });
+
+  it('should detect a root operation type removed together with its type', () => {
+    const oldSchema = buildSchema(`
+      type Query {
+        foo: String
+      }
+
+      type Mutation {
+        foo: String
+      }
+    `);
+
+    const newSchema = buildSchema(`
+      type Query {
+        foo: String
+      }
+    `);
+    expect(findBreakingChanges(oldSchema, newSchema)).to.deep.equal([
+      {
+        type: BreakingChangeType.ROOT_OPERATION_TYPE_REMOVED,
+        description:
+          'Mutation is no longer the mutation root type and no type replaces it.',
+      },
+      {
+        type: BreakingChangeType.TYPE_REMOVED,
+        description: 'Mutation was removed.',
+      },
+    ]);
+  });
+
   it('should detect if a standard scalar was removed', () => {
     const oldSchema = buildSchema(`
       type Query {
