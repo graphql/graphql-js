@@ -228,44 +228,33 @@ interfere with one another.
 
 Feel free to reach out via the [graphql-js channel](https://discord.com/channels/625400653321076807/862957336082645006) on the [official Discord server](https://discord.graphql.org/) to discuss issues, pull requests, or anything graphql-js related.
 
-## Release on NPM
+## Releasing a v18 alpha
 
-Releases on maintained release branches are managed by local scripts and GitHub Actions:
+`18-alpha` may be rebased on `17.x.x`. Target alpha changes at `18-alpha`
+and use the normal PR labels. Keep the version bumps when rebasing. Leave
+existing release tags on the commits that were published. If a v17 version
+bump conflicts, keep the alpha version in both package files and regenerate
+`src/version.ts` with `node resources/gen-version.ts`.
+
+The branch starts at the unpublished `18.0.0-alpha.0`. To prepare the first
+alpha or the next one, start with a clean `18-alpha` tracking the current
+upstream branch, set `GH_TOKEN` for the changelog, and run
 
 ```bash
-git switch 17.x.x
+git switch 18-alpha
 git switch -c <my_release_branch>
-export GH_TOKEN=<token> # required to build changelog via GitHub API requests
+npm run release:prepare -- 18-alpha prerelease --preid alpha
 ```
 
-Prepare a stable release:
+The changelog starts at the previous version bump in the rebased history.
+If needed, pass `--fromRev <commit>` before `18-alpha` to set a different
+first-parent starting point.
 
-```bash
-npm run release:prepare -- 17.x.x patch
-```
-
-Or, prepare a beta prerelease:
-
-```bash
-npm run release:prepare -- 17.x.x prerelease --preid beta
-```
-
-Or, prepare an rc prerelease:
-
-```bash
-npm run release:prepare -- 17.x.x prerelease --preid rc
-```
-
-When `--preid` is provided, the release script uses it as the npm publish tag.
-Without a prerelease preid, stable releases from the latest major use the npm
-`latest` tag and are marked as the latest GitHub release. Stable releases from
-older maintained majors use an npm `latest-<major>` tag and are explicitly not
-marked as the latest GitHub release. Users can install those older majors with a
-semver specifier, for example `npm install graphql@16`.
-
-Push `<my_release_branch>`, open a PR from `<my_release_branch>` to the target
-release branch, wait for CI to pass, merge the PR, and then approve the GitHub
-Actions release workflow.
+Open a PR into `18-alpha`, wait for CI, then merge. The release workflow
+skips branch creation and force pushes. Check the version and commit before
+approving the `release` environment. Its deployment policy must allow the
+branch. The workflow publishes a prerelease to npm under `alpha`, to JSR,
+and to GitHub. The `latest` tag and the `npm` and `deno` branches stay on v17.
 
 ## License
 

@@ -204,7 +204,7 @@ function throwUsage(message: string): never {
       'Usage: npm run release:prepare -- [--fromRev <fromRev>] <release-branch> <npm version args>\n' +
       'Examples:\n' +
       '  npm run release:prepare -- 17.x.x patch\n' +
-      '  npm run release:prepare -- 17.x.x prerelease --preid alpha\n' +
+      '  npm run release:prepare -- 18-alpha prerelease --preid alpha\n' +
       '  npm run release:prepare -- 17.x.x prerelease --preid beta\n' +
       '  npm run release:prepare -- --fromRev <fromRev> 17.x.x prerelease --preid rc',
   );

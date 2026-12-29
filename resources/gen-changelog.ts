@@ -114,10 +114,16 @@ function resolveChangeLogConfig(
     : workingTreeReleaseTag;
 
   const commitsList: Array<string> = [];
+  // A rebase moves the previous alpha's version bump off its immutable tag.
+  // Stop at the bump on this branch, including the untagged alpha.0 baseline.
+  const useAlphaHistory =
+    fromRev == null && /^18\.\d+\.\d+-alpha\.\d+$/.test(workingTreeVersion);
   let rangeStart =
     fromRev != null
       ? resolveCommitRefOrThrow(fromRev)
-      : getTaggedVersionCommit(workingTreeVersion);
+      : useAlphaHistory
+        ? null
+        : getTaggedVersionCommit(workingTreeVersion);
 
   let rangeStartReached = false;
   let lastCheckedVersion = workingTreeVersion;
@@ -128,7 +134,12 @@ function resolveChangeLogConfig(
   while (commit != null) {
     const commitVersion = readPackageJSONAtRef(commit).version;
 
-    if (rangeStart == null && commitVersion !== lastCheckedVersion) {
+    if (useAlphaHistory) {
+      if (newerCommit != null && newerVersion !== commitVersion) {
+        rangeStartReached = true;
+        break;
+      }
+    } else if (rangeStart == null && commitVersion !== lastCheckedVersion) {
       rangeStart = getTaggedVersionCommit(commitVersion);
       lastCheckedVersion = commitVersion;
     }
@@ -147,7 +158,7 @@ function resolveChangeLogConfig(
     commit = getFirstParentCommit(commit);
   }
 
-  if (rangeStart == null || !rangeStartReached) {
+  if (!rangeStartReached) {
     throw new Error(
       'Unable to determine changelog range from local first-parent history.\n' +
         'This can happen with a shallow clone, missing tags, or an unreachable fromRev.\n' +
