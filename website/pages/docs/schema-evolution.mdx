@@ -134,6 +134,49 @@ In production tooling, prefer checking the exported change type objects instead
 of matching strings. That lets TypeScript track the known set of change
 categories.
 
+### Compare against the schema clients use
+
+Use the schema deployed to the target environment as the baseline for a release
+check. A branch-point comparison shows what changed since the branch was
+created. It cannot detect a field added by an intervening release that the
+candidate schema omits.
+
+For example, a branch adds `year` to `Book` while an intervening release adds
+`author`. If you deploy the branch schema as built, it removes `author` from the
+schema clients currently use.
+
+```js
+import { buildSchema, findSchemaChanges, parse, validate } from 'graphql';
+
+const queryType = 'type Query { book: Book }';
+const branchPoint = buildSchema(`${queryType} type Book { title: String }`);
+const deployed = buildSchema(
+  `${queryType} type Book { title: String, author: String }`,
+);
+const candidate = buildSchema(
+  `${queryType} type Book { title: String, year: Int }`,
+);
+
+findSchemaChanges(branchPoint, candidate)
+  .map((change) => change.type)
+  .sort();
+// ['FIELD_ADDED', 'TYPE_ADDED']
+
+findSchemaChanges(deployed, candidate)
+  .map((change) => change.type)
+  .sort();
+// ['FIELD_ADDED', 'FIELD_REMOVED', 'TYPE_ADDED']
+
+const clientOperation = parse('{ book { title author } }');
+validate(deployed, clientOperation).length; // 0
+validate(candidate, clientOperation).length; // 1
+```
+
+Compare the schema artifact you intend to deploy, including changes from other
+branches. Record the deployed revision used for the check and repeat the check
+if another release changes it before your rollout. Validate any known client
+operations separately to identify which operations a schema change affects.
+
 ## Deprecate Before Removing
 
 The safest way to remove a field, enum value, argument, input field, or
