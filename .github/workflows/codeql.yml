@@ -1,7 +1,7 @@
 name: CodeQL
 on:
   push:
-    branches: [17.x.x, 16.x.x, 15.x.x]
+    branches: [18-alpha, 17.x.x, 16.x.x, 15.x.x]
   pull_request:
 permissions: {}
 jobs:
