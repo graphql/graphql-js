@@ -2,13 +2,13 @@ name: Release
 on:
   push:
     branches:
-      - 17.x.x
+      - 18-alpha
 permissions: {}
 jobs:
   check-publish:
     name: Check for publish need and prepare artifacts
     # Keep this guard on every job for defense-in-depth in case job dependencies are refactored.
-    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '17.x.x' }}
+    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '18-alpha' && !github.event.created && !github.event.forced }}
     runs-on: ubuntu-latest
     outputs:
       should_publish: ${{ steps.release_metadata.outputs.should_publish }}
@@ -60,7 +60,7 @@ jobs:
           if [ "${{ steps.release_metadata.outputs.should_publish }}" = "true" ]; then
             echo "${{ steps.release_metadata.outputs.package_spec }} is not published yet."
           else
-            echo "${{ steps.release_metadata.outputs.package_spec }} is already published."
+            echo "${{ steps.release_metadata.outputs.package_spec }} will not be published."
           fi
 
       - name: Build NPM package
@@ -96,7 +96,7 @@ jobs:
     name: Publish npm package
     needs: check-publish
     # Keep this guard on every job for defense-in-depth in case job dependencies are refactored.
-    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '17.x.x' && needs.check-publish.outputs.should_publish == 'true' }}
+    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '18-alpha' && needs.check-publish.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -128,7 +128,7 @@ jobs:
     name: Publish JSR package
     needs: check-publish
     # Keep this guard on every job for defense-in-depth in case job dependencies are refactored.
-    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '17.x.x' && needs.check-publish.outputs.should_publish == 'true' }}
+    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '18-alpha' && needs.check-publish.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -154,7 +154,7 @@ jobs:
     name: Create release
     needs: check-publish
     # Keep this guard on every job for defense-in-depth in case job dependencies are refactored.
-    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '17.x.x' && needs.check-publish.outputs.should_publish == 'true' }}
+    if: ${{ !github.event.repository.fork && github.repository == 'graphql/graphql-js' && github.ref_name == '18-alpha' && needs.check-publish.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
     environment: release
     permissions:

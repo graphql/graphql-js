@@ -28,6 +28,10 @@ try {
     throw new Error('package.json is missing a valid "version" field.');
   }
 
+  if (!/^18\.\d+\.\d+-alpha\.\d+$/.test(version)) {
+    throw new Error(`Expected a v18 alpha on 18-alpha, got ${version}.`);
+  }
+
   const tag = `v${version}`;
   const latestVersion = npm().view('graphql', 'dist-tags.latest');
   const distTag = getReleaseDistTag(version, latestVersion);
@@ -46,7 +50,9 @@ try {
   const versions = Array.isArray(parsedVersions)
     ? parsedVersions
     : [parsedVersions];
-  const shouldPublish = !versions.includes(version);
+  // The initial branch version is a baseline for release:prepare.
+  const shouldPublish =
+    version !== '18.0.0-alpha.0' && !versions.includes(version);
   const releaseMetadata: ReleaseMetadata = {
     version,
     tag,
