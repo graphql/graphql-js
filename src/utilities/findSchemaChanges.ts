@@ -3,6 +3,7 @@
 import { inspect } from '../jsutils/inspect.ts';
 import { invariant } from '../jsutils/invariant.ts';
 import { keyMap } from '../jsutils/keyMap.ts';
+import type { Maybe } from '../jsutils/Maybe.ts';
 
 import { print } from '../language/printer.ts';
 
@@ -343,7 +344,7 @@ function findDirectiveChanges(
         });
       }
 
-      if (oldArg.description !== newArg.description) {
+      if (isDescriptionChanged(oldArg.description, newArg.description)) {
         schemaChanges.push({
           type: SafeChangeType.DESCRIPTION_CHANGED,
           description: `Description of @${oldDirective.name}(${oldDirective.name}) has changed to "${newArg.description}".`,
@@ -363,7 +364,9 @@ function findDirectiveChanges(
       });
     }
 
-    if (oldDirective.description !== newDirective.description) {
+    if (
+      isDescriptionChanged(oldDirective.description, newDirective.description)
+    ) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of @${oldDirective.name} has changed to "${newDirective.description}".`,
@@ -420,7 +423,7 @@ function findTypeChanges(
   }
 
   for (const [oldType, newType] of typesDiff.persisted) {
-    if (oldType.description !== newType.description) {
+    if (isDescriptionChanged(oldType.description, newType.description)) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of ${oldType.name} has changed to "${newType.description}".`,
@@ -529,7 +532,7 @@ function findInputObjectTypeChanges(
       });
     }
 
-    if (oldField.description !== newField.description) {
+    if (isDescriptionChanged(oldField.description, newField.description)) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of input-field ${newType}.${newField.name} has changed to "${newField.description}".`,
@@ -586,7 +589,7 @@ function findEnumTypeChanges(
   }
 
   for (const [oldValue, newValue] of valuesDiff.persisted) {
-    if (oldValue.description !== newValue.description) {
+    if (isDescriptionChanged(oldValue.description, newValue.description)) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of enum value ${oldType}.${oldValue.name} has changed to "${newValue.description}".`,
@@ -666,7 +669,7 @@ function findFieldChanges(
       });
     }
 
-    if (oldField.description !== newField.description) {
+    if (isDescriptionChanged(oldField.description, newField.description)) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of field ${oldType}.${oldField.name} has changed to "${newField.description}".`,
@@ -733,7 +736,7 @@ function findArgChanges(
       });
     }
 
-    if (oldArg.description !== newArg.description) {
+    if (isDescriptionChanged(oldArg.description, newArg.description)) {
       schemaChanges.push({
         type: SafeChangeType.DESCRIPTION_CHANGED,
         description: `Description of argument ${oldArg} has changed to "${newArg.description}".`,
@@ -858,6 +861,13 @@ function getDefaultValue(
   if (ast) {
     return print(sortValueNode(ast));
   }
+}
+
+function isDescriptionChanged(
+  oldDescription: Maybe<string>,
+  newDescription: Maybe<string>,
+): boolean {
+  return (oldDescription ?? null) !== (newDescription ?? null);
 }
 
 function diff<T extends { name: string }>(
