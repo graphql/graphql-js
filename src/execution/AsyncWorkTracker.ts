@@ -17,8 +17,20 @@ export class AsyncWorkTracker {
   idle: PromiseWithResolvers<undefined> | undefined;
 
   add(promiseLike: PromiseLike<unknown>): void {
-    promiseLike.then(this.release, this.release);
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        this.release();
+      }
+    };
     ++this.pendingAsyncWorkCount;
+    try {
+      promiseLike.then(release, release);
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   addValues(values: Iterable<unknown>): void {
@@ -84,7 +96,9 @@ export class AsyncWorkTracker {
       if (isPromiseLike(value)) {
         this.add(
           isListType(nullable)
-            ? value.then((items) => discardList(items, nullable.ofType, this))
+            ? Promise.resolve(value).then((items) =>
+                discardList(items, nullable.ofType, this),
+              )
             : value,
         );
       } else if (isListType(nullable)) {
