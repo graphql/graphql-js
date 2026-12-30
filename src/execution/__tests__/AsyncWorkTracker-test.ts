@@ -47,6 +47,72 @@ describe('AsyncWorkTracker', () => {
     await resolveOnNextTick();
     expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
+
+  it('tracks pending work when a synchronous thenable resolves and throws', async () => {
+    const tracker = new AsyncWorkTracker();
+    const pending = promiseWithResolvers<string>();
+    tracker.add(pending.promise);
+
+    tracker.addValues([
+      {
+        then(onFulfilled?: ((value: unknown) => unknown) | null) {
+          onFulfilled?.(undefined);
+          throw new Error('after resolve');
+        },
+      },
+    ]);
+
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
+    const waitPromise = tracker.wait();
+    expect(waitPromise).to.be.instanceOf(Promise);
+    pending.resolve('done');
+    await waitPromise;
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
+  });
+
+  it('ignores duplicate settlements from a custom thenable', async () => {
+    const tracker = new AsyncWorkTracker();
+    const pending = promiseWithResolvers<string>();
+    tracker.add(pending.promise);
+
+    tracker.add({
+      then(onFulfilled, onRejected) {
+        onFulfilled?.(1);
+        onRejected?.(new Error('duplicate'));
+        return new Promise<never>(() => undefined);
+      },
+    });
+
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
+    const waitPromise = tracker.wait();
+    expect(waitPromise).to.be.instanceOf(Promise);
+    pending.resolve('done');
+    await waitPromise;
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
+  });
+
+  it('does not spuriously resolve idle waiter on synchronous thenable settlement', async () => {
+    const tracker = new AsyncWorkTracker();
+    const pending = promiseWithResolvers<string>();
+    tracker.add(pending.promise);
+
+    const waitPromise = tracker.wait();
+    const idleBefore = tracker.idle;
+    expect(idleBefore).to.not.equal(undefined);
+
+    tracker.add({
+      then(onFulfilled) {
+        onFulfilled?.(undefined);
+        return new Promise<never>(() => undefined);
+      },
+    });
+
+    expect(tracker.idle).to.equal(idleBefore);
+    expect(tracker.pendingAsyncWorkCount).to.equal(1);
+    pending.resolve('done');
+    await waitPromise;
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
+  });
 });
 
 describe('promiseAllTrackOnReject', () => {
@@ -392,5 +458,28 @@ describe('AsyncWorkTracker.collectIteratorPromises', () => {
     expect(tracker.wait()).to.be.instanceOf(Promise);
     item.resolve('ok');
     await tracker.wait();
+  });
+
+  it('tracks promised list items when a custom list thenable returns undefined from then', async () => {
+    const tracker = new AsyncWorkTracker();
+    const item = promiseWithResolvers<string>();
+    const listThenable = {
+      then(onFulfilled?: ((value: ReadonlyArray<unknown>) => unknown) | null) {
+        queueMicrotask(() => {
+          onFulfilled?.([item.promise]);
+        });
+      },
+    };
+    tracker.collectListValue(listThenable, new GraphQLList(GraphQLString));
+    expect(tracker.wait()).to.be.instanceOf(Promise);
+    let finished = false;
+    const wait = Promise.resolve(tracker.wait()).then(() => {
+      finished = true;
+    });
+    await setImmediate();
+    expect(finished).to.equal(false);
+    item.resolve('ok');
+    await wait;
+    expect(tracker.pendingAsyncWorkCount).to.equal(0);
   });
 });
