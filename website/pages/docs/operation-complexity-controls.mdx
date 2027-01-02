@@ -125,7 +125,7 @@ const UserType = new GraphQLObjectType({
   name: 'User',
   fields: {
     posts: {
-      type: GraphQLList(PostType),
+      type: new GraphQLList(PostType),
       args: {
         limit: { type: GraphQLInt },
       },

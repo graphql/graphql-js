@@ -115,7 +115,7 @@ const UppercaseDirective = new GraphQLDirective({
   locations: [DirectiveLocation.FIELD],
   args: {
     enabled: {
-      type: GraphQLNonNull(GraphQLBoolean),
+      type: new GraphQLNonNull(GraphQLBoolean),
       defaultValue: true,
       description: 'Whether to apply the transformation.',
     },

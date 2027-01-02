@@ -664,6 +664,24 @@ coercion model:
 The v16 scalar method names still work in v17 and are deprecated for removal in
 v18. See [Advanced Custom Scalars](/docs/advanced-custom-scalars).
 
+Check any scalar you build from another one. `{ ...scalar }` and
+`{ ...scalar.toConfig() }` now copy the v17 methods too, and those take
+precedence over the v16 names. If you override only `serialize`, `parseValue`,
+or `parseLiteral`, your function may never be called, and nothing reports it.
+Override the v17 names instead, and override both input methods so variables and
+literals get the same check:
+
+```js
+import { GraphQLScalarType, GraphQLString } from 'graphql';
+
+const TrimmedString = new GraphQLScalarType({
+  ...GraphQLString.toConfig(),
+  name: 'TrimmedString',
+  coerceInputValue: (value) => GraphQLString.coerceInputValue(value).trim(),
+  coerceInputLiteral: (ast) => GraphQLString.coerceInputLiteral(ast).trim(),
+});
+```
+
 ## Variable Values and Resolver Info
 
 **Breaking change.** `getVariableValues()` now returns `{ variableValues }` on

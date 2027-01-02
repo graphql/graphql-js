@@ -119,7 +119,7 @@ const QueryType = new GraphQLObjectType({
   name: 'Query',
   fields: () => ({
     posts: {
-      type: GraphQLList(PostType),
+      type: new GraphQLList(PostType),
       resolve: () => getPosts(),
     },
   }),
