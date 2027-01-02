@@ -222,20 +222,15 @@ that's already validated against standards.
 If you need domain-specific behavior, you can wrap an existing scalar with custom rules:
 
 ```js
+import { GraphQLScalarType } from 'graphql';
 import { EmailAddressResolver } from 'graphql-scalars';
 
 const StrictEmailAddress = new GraphQLScalarType({
-  ...EmailAddressResolver,
   name: 'StrictEmailAddress',
-  parseValue(value) {
-    const email = EmailAddressResolver.parseValue(value);
-    if (!email.endsWith('@example.com')) {
-      throw new TypeError('Only example.com emails are allowed.');
-    }
-    return email;
-  },
-  parseLiteral(literal, variables) {
-    const email = EmailAddressResolver.parseLiteral(literal, variables);
+  description: 'An email address at example.com.',
+  coerceOutputValue: EmailAddressResolver.coerceOutputValue,
+  coerceInputValue(value) {
+    const email = EmailAddressResolver.coerceInputValue(value);
     if (!email.endsWith('@example.com')) {
       throw new TypeError('Only example.com emails are allowed.');
     }
@@ -243,6 +238,14 @@ const StrictEmailAddress = new GraphQLScalarType({
   },
 });
 ```
+
+Literals go through `coerceInputValue()` too, because this scalar doesn't define
+`coerceInputLiteral()`. GraphQL.js v16 ignores the `coerce*` names and would accept
+any value here, so use `serialize` and `parseValue` on v16.
+
+Avoid spreading an existing scalar and then overriding `parseValue`. In v17 the
+spread also copies `coerceInputValue`, which takes precedence, so your
+`parseValue` is never called for variables.
 
 By following these best practices and using trusted tools where needed, you can build custom
 scalars that are reliable, maintainable, and easy for clients to work with.

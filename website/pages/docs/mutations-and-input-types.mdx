@@ -321,6 +321,7 @@ app.listen(4000, () => {
   <Tabs.Tab>
 
 ```js
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { createHandler } from 'graphql-http/lib/use/express';
 import {
@@ -331,15 +332,6 @@ import {
   GraphQLInputObjectType,
   GraphQLNonNull,
 } from 'graphql';
-
-// If Message had any complex fields, we'd put them on this object.
-class Message {
-  constructor(id, { content, author }) {
-    this.id = id;
-    this.content = content;
-    this.author = author;
-  }
-}
 
 // Maps username to content
 const fakeDatabase = {};
@@ -395,7 +387,6 @@ const schema = new GraphQLSchema({
         },
         resolve: (_, { input }) => {
           // Create a random id for our "database".
-          import { randomBytes } from 'crypto';
           const id = randomBytes(10).toString('hex');
           fakeDatabase[id] = input;
           return {
